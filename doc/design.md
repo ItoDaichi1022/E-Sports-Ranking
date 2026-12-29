@@ -125,6 +125,19 @@
   `is_tournament_admin()` も同じ理由で `security definer` にしてある
   （`tournament_organizers` の読み取りポリシーに引っかからないようにするため）。
 
+### Discordボットの書き込み口
+
+ボットは `service_role` の鍵を使うためRLSが効かない。代わりに、`bot_` で始まる関数
+（`supabase/migration-028.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
+**ボットからテーブルへ直接書かず、必ずこの関数を通す**（`discord_tournaments` の登録と
+`bot_notices` の取り消しだけは直接でよい）。
+
+- 対戦表の組み立ては `js/bracket.js` の `createBracket` をボットでも使い、DBは
+  エントリーとの一致を確かめて保存するだけ（`bot_start_tournament`）。
+- 結果は勝者が申告して即確定（`bot_report_result`）。不戦勝は開始の10分後から
+  選手が申請し、運営が認めて確定する（`bot_request_walkover`・`bot_resolve_walkover`）。
+- 催促は開始の20分後に選手、30分後に運営（`bot_due_reminders`）。
+
 ## 5. 選手の識別設計
 
 - **選手 ＝ ユーザーアカウント**。`players.user_id` が `auth.users` を指す。

@@ -185,6 +185,26 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 | [`migration-025.sql`](migration-025.sql) | 大会への通報（`tournament_reports` テーブル） |
 | [`migration-026.sql`](migration-026.sql) | 大会の開催日に時刻を持たせる（`tournaments.date` を日時に変更） |
 | [`migration-027.sql`](migration-027.sql) | 選手の Discord ID（`players.discord_id`。非公開）と、Discordログイン時の自動のつなぎ込み。三位決定戦に敗者が進まない不具合の修正。**先にサイトのコードを公開してから実行する** |
+| [`migration-028.sql`](migration-028.sql) | Discordボットの土台（`tournaments.best_of`・`final_best_of`、ボット専用の表3つと `bot_` で始まる関数）。サイトの動きは変わらない |
+
+028 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
+
+```sql
+-- 028を戻す
+begin;
+do $$
+declare f regprocedure;
+begin
+  for f in select oid::regprocedure from pg_proc
+           where pronamespace = 'public'::regnamespace and proname like 'bot\_%' loop
+    execute format('drop function %s', f);
+  end loop;
+end $$;
+drop table if exists walkover_requests, bot_notices, discord_tournaments;
+alter table tournaments drop column if exists best_of, drop column if exists final_best_of;
+commit;
+notify pgrst, 'reload schema';
+```
 
 補足:
 
