@@ -186,8 +186,28 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 | [`migration-026.sql`](migration-026.sql) | 大会の開催日に時刻を持たせる（`tournaments.date` を日時に変更） |
 | [`migration-027.sql`](migration-027.sql) | 選手の Discord ID（`players.discord_id`。非公開）と、Discordログイン時の自動のつなぎ込み。三位決定戦に敗者が進まない不具合の修正。**先にサイトのコードを公開してから実行する** |
 | [`migration-028.sql`](migration-028.sql) | Discordボットの土台（`tournaments.best_of`・`final_best_of`、ボット専用の表3つと `bot_` で始まる関数）。サイトの動きは変わらない |
+| [`migration-029.sql`](migration-029.sql) | 大会の操作をDiscordへ移す準備（大会の作成・編集・中止、結果の修正・確定、チャンネルの片づけの `bot_` 関数と、`tournaments.finished_at`）。**028 のあとに実行する**。サイトの動きは変わらない |
 
-028 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
+029 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
+
+```sql
+-- 029を戻す
+begin;
+drop function if exists
+  bot_create_tournament(text, jsonb), bot_open_tournament(uuid, text, text, text),
+  bot_update_tournament(uuid, text, jsonb), bot_delete_tournament(uuid, text),
+  bot_set_result(uuid, uuid, text, uuid, int, boolean), bot_finish_tournament(uuid, text),
+  bot_due_channel_deletions(), bot_channel_deleted(uuid), bot_save_placements(uuid),
+  bot_clear_match_json(jsonb, text), bot_check_open_limit(uuid),
+  bot_apply_settings(tournaments, jsonb);
+drop trigger if exists tournaments_finished_at_trigger on tournaments;
+drop function if exists touch_tournament_finished_at();
+alter table tournaments drop column if exists finished_at;
+commit;
+notify pgrst, 'reload schema';
+```
+
+028 を取り消すとき（**先に 029 を取り消してから**。ボットを動かす前なら、消えて困るデータはありません）:
 
 ```sql
 -- 028を戻す
@@ -205,6 +225,9 @@ alter table tournaments drop column if exists best_of, drop column if exists fin
 commit;
 notify pgrst, 'reload schema';
 ```
+
+029 まで当てたあとに 028 を実行し直すと、028 の確認欄のうち「関数がそろっている」だけ
+`false` になります（029 で関数が増えたためで、異常ではありません）。
 
 補足:
 

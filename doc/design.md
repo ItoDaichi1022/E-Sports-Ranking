@@ -128,15 +128,31 @@
 ### Discordボットの書き込み口
 
 ボットは `service_role` の鍵を使うためRLSが効かない。代わりに、`bot_` で始まる関数
-（`supabase/migration-028.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
-**ボットからテーブルへ直接書かず、必ずこの関数を通す**（`discord_tournaments` の登録と
-`bot_notices` の取り消しだけは直接でよい）。
+（`supabase/migration-028.sql`・`029.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
+**ボットからテーブルへ直接書かず、必ずこの関数を通す**（`bot_notices` の
+取り消しだけは直接でよい）。
 
 - 対戦表の組み立ては `js/bracket.js` の `createBracket` をボットでも使い、DBは
   エントリーとの一致を確かめて保存するだけ（`bot_start_tournament`）。
 - 結果は勝者が申告して即確定（`bot_report_result`）。不戦勝は開始の10分後から
   選手が申請し、運営が認めて確定する（`bot_request_walkover`・`bot_resolve_walkover`）。
 - 催促は開始の20分後に選手、30分後に運営（`bot_due_reminders`）。
+
+**大会の操作はすべてDiscordで行い、サイトは記録を見る場所にする**（サイト側の操作画面は、
+ボットが動いてから外す。`doc/removal-list.md`）。
+
+- 作成は `bot_create_tournament`（準備中で作る）→ チャンネルとエントリーの投稿を作る →
+  `bot_open_tournament`（募集開始）の順。途中で失敗したら `bot_delete_tournament` で取り消す。
+  作った人がその大会の運営になる。同時に開けるのは1人1つまで（サイト運営は制限なし）。
+- 結果の入力・修正は `bot_set_result`。勝者が変わって先の試合の結果まで消えるときは
+  `55006` を返すので、ボットは確認を出してから `p_allow_clear` を真にして呼び直す。
+- 全試合のあと、運営が `bot_finish_tournament` で確定する。終わった大会を直して
+  未確定の試合ができると、進行中に戻る（もう一度確定する）。
+- 中止は `bot_delete_tournament`。終わった大会を消せるのはサイト運営だけ。
+- チャンネルは終了の7日後に消す（`bot_due_channel_deletions`・`bot_channel_deleted`）。
+  大会をサイト側から消した場合、チャンネルIDの記録も一緒に消える。ボットは、大会用カテゴリの中で
+  `discord_tournaments` に無いチャンネルも片づけること（作成の途中のものを消さないよう、
+  作られてから時間がたったものだけ）。
 
 ## 5. 選手の識別設計
 

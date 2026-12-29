@@ -7,12 +7,11 @@
 
 ## 消してはいけないもの
 
-- **運営用の結果修正**は、選手の入力と同じ対戦画面（`js/matchChat.js`）の中にある。
-  チャットを丸ごと消すと一緒に消える。残すのは `adminConfirmForm`（結果・不戦勝の確定）、
-  `editConfirmedRow`（確定した結果の取り消し）、`scoreboardRow`（配信用スコアボードの入口）、
-  それを開く `openMatchChat` と `js/bracketView.js` の鉛筆ボタン。
-- `js/entries.js` の `adminControls`・`closeRecruitmentAndStart`・`seedEntrants`・
-  `renderRecruitPage`・締切の表示は運営と一覧の機能なので残す。
+- 配信用スコアボードの入口（`js/matchChat.js` の `scoreboardRow`）。対戦画面の中にあるので、
+  画面ごと消すと一緒に消える。
+- `js/entries.js` の `renderRecruitPage` と締切の表示は、大会を見るための機能。
+- `js/bracket.js` の `createBracket` と `js/entries.js` の `seedEntrants` は、ボットが使う。
+- 利用停止（BAN）と通報の画面、通報された大会をサイト運営が消す操作。
 - `apply_match_result_json`（DB）は、ボット用の結果報告の関数からも使う見込み。
 - `tournament_entries` と `matches` のテーブルは、ボットの書き込み先なので残す。
 
@@ -36,7 +35,7 @@
 | `js/db.js` | `reportMatchResult` |
 | DB（関数） | `report_match_result`、`my_entrant_id`、`round_is_started` |
 
-`scoreInput` は運営用の `adminConfirmForm` でも使っているので残す。
+`scoreInput` は運営用の `adminConfirmForm` でも使っているので、4 と一緒に消す。
 
 ## 3. 「運営に報告」ボタン
 
@@ -50,6 +49,17 @@
 | DB | `match_chat_reports` テーブルと、RLSの `reports_select`・`reports_insert`・`reports_update` |
 
 選手ページと大会ページの「通報する」（`player_reports`・`tournament_reports`）は別の機能で、**残す**。
+
+## 4. 大会の運営の操作（ボットの `bot_` 関数へ移したもの）
+
+| 場所 | 消すもの | 代わり |
+|---|---|---|
+| `index.html`・`js/app.js` | 大会の作成フォーム | `bot_create_tournament`・`bot_open_tournament` |
+| `index.html`・`js/app.js` | 大会情報の編集フォーム | `bot_update_tournament` |
+| `js/entries.js` | `adminControls`、`closeRecruitmentAndStart` | `bot_open_tournament`・`bot_start_tournament` |
+| `js/bracketView.js`・`js/app.js` | 回戦の開始と配信台決め、組み合わせの入れ替え | `bot_start_round`（入れ替えは未対応） |
+| `js/matchChat.js` | `adminConfirmForm`、`editConfirmedRow` | `bot_set_result` |
+| `js/app.js` | `renderResultSection` の「結果を確定する」「確定を取り消す」 | `bot_finish_tournament`・`bot_set_result` |
 
 ## 一緒に直す文章
 
