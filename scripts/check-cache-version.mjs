@@ -486,10 +486,7 @@ const VIEW_CSS_EXPECTED = {
   'view-players': ['characters.css'],
   // プロフィールの島と背景（js/app.js の playerHeroHtml）
   'view-player-detail': ['characters.css'],
-  // ガイド本文に埋め込んだ対戦カード・チャット・報告の「見本」が、本物と
-  // 同じクラスで組んである（pages/guide.html の .guide-chat-mock ほか）ので、
-  // ガイド自身のCSSだけでは足りない
-  'view-guide': ['guide.css', 'bracket.css'],
+  'view-guide': ['guide.css'],
   'view-setup': ['guide.css'],
   'view-terms': ['legal.css'],
   'view-privacy': ['legal.css'],

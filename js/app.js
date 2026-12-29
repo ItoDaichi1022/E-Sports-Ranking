@@ -36,7 +36,7 @@ import {
 import { STATUS_LABELS, entrantUnit, entryState } from './tournamentState.js';
 import {
   auth, initAuth, isAdmin, isOwner, canManageTournament, isLoggedIn, needsOnboarding,
-  accountLabel, signInWithProvider, signOut, reloadOwnPlayer,
+  accountLabel, signInWithDiscord, signOut, reloadOwnPlayer,
 } from './auth.js';
 import { isConfigured } from './supabaseClient.js';
 import { inAppBrowserNotice } from './inAppBrowser.js';
@@ -79,14 +79,6 @@ let scoreboardMod = null;
 async function loadScoreboard() {
   scoreboardMod ??= await import('/js/scoreboard.js');
   return scoreboardMod;
-}
-
-// 「はじめに」の動く図。本文（pages/guide.html）と同じで、そのページを開いた
-// 人だけが要るものなので、ここでも同じ扱いにする。
-let guideDemoMod = null;
-async function loadGuideDemo() {
-  guideDemoMod ??= await import('/js/guideDemo.js');
-  return guideDemoMod;
 }
 
 // 大会作成画面でのシード順（index 0 = シード1位）。ブラケット生成前の一時的な状態。
@@ -250,7 +242,6 @@ const profileViewEl = $('profile-view');
 const profileFormContainer = $('profile-form-container');
 const profileLoginPanel = $('profile-login-panel');
 const profileLoginErrorEl = $('profile-login-error');
-const profileGoogleBtn = $('profile-google-btn');
 const profileDiscordBtn = $('profile-discord-btn');
 const profileAccountActions = $('profile-account-actions');
 const profileAccountEmail = $('profile-account-email');
@@ -299,7 +290,6 @@ const newsActionsEl = $('news-actions');
 
 const loginDialog = $('login-dialog');
 const loginErrorEl = $('login-error');
-const googleLoginBtn = $('google-login-btn');
 const discordLoginBtn = $('discord-login-btn');
 const loginCancelBtn = $('login-cancel-btn');
 
@@ -478,10 +468,8 @@ let lastRouteKey = null;
 // 装飾の無い状態が見える。開くのは操作のあと（持ち主がボタンを押す）で、
 // その先の全画面演出まではさらに一手あるので、ここでは待たせないほうを採る。
 //
-// 【1画面に複数書ける】data-css は空白区切りで並べられる。使い方ガイドが
-// その例で、ガイド自身のCSSに加えて、本文に埋め込んだ対戦カードやチャットの
-// 見本のために css/bracket.css も要る。1つしか書けなかったころ、ガイドの
-// 見本が素の見た目のまま配られた（v172）。
+// 【1画面に複数書ける】data-css は空白区切りで並べられる。別の画面の部品を
+// 埋め込むときは、その部品のCSSも並べること。忘れると素の見た目のまま配られる。
 const viewCssLoaded = new Set();
 
 function loadViewCss(viewId) {
@@ -524,17 +512,6 @@ function loadStaticPage(viewId) {
       // 中身が入ったいま初めて演出を仕掛けられる（routeFromLocation が呼んだ時点では
       // この器はまだ空で、仕掛ける相手がいなかった）。
       initStage(el);
-
-      // 動く図（.guide-demo）があるページだけ、そのための小さなモジュールを足す。
-      // 本文が届いてからでないと、仕掛ける相手がいない ── initStage と同じ理由。
-      // 図が無いページ（利用規約・プライバシーポリシー）では取りに行かない。
-      if (el.querySelector('.guide-demo')) {
-        loadGuideDemo()
-          .then(({ initGuideDemos }) => initGuideDemos(el))
-          // 図が動かなくても本文は読める。読めなくなるほうが困るので、
-          // ここで転んでもページ全体は巻き込まない。
-          .catch((err) => console.error('動く図を用意できませんでした', err));
-      }
     })
     .catch((err) => {
       // 読めなかったときは、白紙のまま放置せず理由を出して読み直せるようにする
@@ -3733,25 +3710,6 @@ tournamentDeleteBtn.addEventListener('click', async () => {
   navigate('tournaments');
 });
 
-// 「はじめに」の目次。ページ内の移動なので、URLは変えずにスクロールで運ぶ。
-//
-// 目次そのものは pages/guide.html の中にあり、この時点ではまだ存在しない。
-// そこで、常にある入れ物（view-guide）で受けて、中の目次リンクを拾う。
-$('view-guide').addEventListener('click', (e) => {
-  const link = e.target.closest('[data-guide-target]');
-  if (!link) return;
-  e.preventDefault();
-
-  // 動きを減らす設定のときは滑らせない（CSSの prefers-reduced-motion は
-  // JSのスクロールまでは止められないので、ここで見て切り替える）
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // 見出しには scroll-margin-top を入れてあるので、固定ヘッダーの下に隠れない
-  $(link.dataset.guideTarget)?.scrollIntoView({
-    behavior: reduce ? 'auto' : 'smooth',
-    block: 'start',
-  });
-});
-
 playerBackBtn.addEventListener('click', () => {
   history.back();
 });
@@ -3805,12 +3763,12 @@ announcementForm.addEventListener('submit', async (e) => {
 
 // ---- ログイン ----
 //
-// ログイン手段はGoogleとDiscordのみ。どちらもアカウント側でメール確認や
-// パスワード再設定が済んでいるので、こちらで登録フォームを持つ必要がない。
+// ログイン手段はDiscordのみ。選手を players.discord_id で見分けるため、ほかの
+// 手段を足すと、同じ人が別の選手として二重に登録される。
 
 // アプリ内ブラウザ（XやDiscordの中で開くブラウザ）で来た人に、押す前に
 // 「普通のブラウザで開き直してほしい」と伝える。埋め込みブラウザでは
-// Googleが認可画面を出さず、通せても戻ってこられない ── 理由の詳しいところは
+// 認可を通せても戻ってこられないことがある ── 理由の詳しいところは
 // js/inAppBrowser.js の冒頭に書いてある。
 //
 // 【押したあとでは遅いこと】失敗しても例外は出ない。セッションがnullになるだけで、
@@ -3847,33 +3805,17 @@ document.addEventListener('request-login', openLoginDialog);
 entriesLoginBtn.addEventListener('click', openLoginDialog);
 
 // マイページからのログイン。ダイアログを介さず、その場で認可画面へ送る。
-profileGoogleBtn.addEventListener('click', async () => {
-  try {
-    await signInWithProvider('google');
-  } catch (err) {
-    profileLoginErrorEl.textContent = err.message;
-  }
-});
-
 profileDiscordBtn.addEventListener('click', async () => {
   try {
-    await signInWithProvider('discord');
+    await signInWithDiscord();
   } catch (err) {
     profileLoginErrorEl.textContent = err.message;
-  }
-});
-
-googleLoginBtn.addEventListener('click', async () => {
-  try {
-    await signInWithProvider('google');
-  } catch (err) {
-    loginErrorEl.textContent = err.message;
   }
 });
 
 discordLoginBtn.addEventListener('click', async () => {
   try {
-    await signInWithProvider('discord');
+    await signInWithDiscord();
   } catch (err) {
     loginErrorEl.textContent = err.message;
   }

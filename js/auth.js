@@ -64,7 +64,7 @@ export function accountLabel() {
 // 全列を頼むとリクエストごと権限エラー（42501）になる。
 const OWN_PLAYER_COLUMNS =
   'id, user_id, display_name, past_names, game_account_id, bio, avatar_url, main_characters, '
-  + 'sns_x, sns_twitch, sns_youtube, role';
+  + 'sns_x, sns_twitch, sns_youtube, role, banned_at';
 
 function fetchOwnPlayer() {
   return supabase
@@ -117,6 +117,8 @@ async function refreshOwnPlayer() {
         // PLAYER_LIST_COLUMNS）ため、保存の前に db.savePlayer がこの印を見る。
         detailLoaded: true,
         role: data.role ?? 'player',
+        // 利用停止の印。無いと、本人の画面に停止中の案内が出ない（state.js の isBannedPlayer）
+        bannedAt: data.banned_at ?? null,
       }
     : null;
 }
@@ -182,28 +184,12 @@ export async function reloadOwnPlayer() {
 
 // ---- ログイン手段 ----
 
-// 認可画面へ渡す追加パラメータ（プロバイダごと）。
-//
-// Googleは一度ログインした端末だと、次からアカウント選択を挟まずに前回の
-// アカウントで自動的に入ってしまう。複数のGoogleアカウントを使い分けられるよう、
-// 毎回アカウント選択画面を出させる。
-// prompt=consent ではなく select_account を使うのは、権限の再承認まで
-// 毎回求めると余計な手間になるため（選び直したいだけなのでこちらで足りる）。
-//
-// Discordは既定で認可画面が出て、そこからアカウントを切り替えられるので指定しない。
-const OAUTH_QUERY_PARAMS = {
-  google: { prompt: 'select_account' },
-};
-
-// Google / Discord。認可画面へ遷移し、戻ってきたときにセッションが確立される。
-export async function signInWithProvider(provider) {
+// Discordの認可画面へ遷移し、戻ってきたときにセッションが確立される。
+// アカウントの切り替えは認可画面の側でできるので、追加の指定は要らない。
+export async function signInWithDiscord() {
   const { error } = await supabase.auth.signInWithOAuth({
-    provider,
-    options: {
-      redirectTo: redirectUrl(),
-      // 未指定のプロバイダでは undefined になり、URLには何も足されない
-      queryParams: OAUTH_QUERY_PARAMS[provider],
-    },
+    provider: 'discord',
+    options: { redirectTo: redirectUrl() },
   });
   if (error) throw new Error(`ログインに失敗しました: ${error.message}`);
 }

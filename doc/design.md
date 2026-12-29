@@ -38,7 +38,7 @@
 |------|----------|------|
 | ホスティング | Cloudflare Pages | 無料・帯域無制限。ビルド工程なし。URLにアカウント名が出ない |
 | データベース | Supabase (PostgreSQL) | 無料枠500MB |
-| 認証 | Supabase Auth | Google / Discord（OAuthのみ） |
+| 認証 | Supabase Auth | Discord（OAuthのみ） |
 | アクセス制御 | 行レベルセキュリティ (RLS) | 閲覧は全員、書き込みは本人と運営に限定 |
 | 自動更新 | Supabase Realtime | 変更が全端末へプッシュされる |
 | ランキング計算 | ブラウザ内 JavaScript | サーバー計算不要 |

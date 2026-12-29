@@ -2884,9 +2884,8 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
 
    【大会情報の残り物ではなく、ここに居残らせている】大会情報そのものは
    css/bracket.css へ移した。この印だけを style.css に残しているのは、
-   大会詳細（js/app.js）だけでなく使い方ガイド（pages/guide.html の
-   .guide-figure .ranking-mark）でも使うため ── 移すと、どちらか一方で崩れる。
-   両方に配るくらいなら、小さいので共通のまま置いておく。
+   以前は使い方ガイドの図でも使っていたため。いまは大会詳細だけなので、
+   移しても構わない（小さいので共通のまま置いてある）。
    --------------------------------------------------------------------------- */
 
 /* ランキングに反映される大会かどうかの印。大会情報の先頭に置き、
@@ -4138,7 +4137,6 @@ body.nav-open header::after { opacity: 0; }
    掛けてはいけない見出しと、その理由:
      .hero-tagline  … ::after に下線バーを持つ。overflow:hidden で切り落とされる
      .page-eyebrow  … ::before に斜めの光を持つ。同上（こちらは下の視差の担当）
-     .guide-chapter … display:flex で章番号と横に並ぶ。包むと横並びが崩れる
      .hero-title    … ヒーローの登場（下の「ヒーローの登場（JSを通さない）」）が
                        既に動かしている。二重に動かさない。そもそも MASK_SELECTOR は
                        .page-head の中しか見ないので、ここには届かない */
@@ -4362,9 +4360,8 @@ body.nav-open header::after { opacity: 0; }
     to   { transform: translateY(-2.2rem); }
   }
 
-  /* 数字と章番号は控えめに。桁が動きすぎると読み取れなくなる。 */
-  .stage-ready .stage .stat-num,
-  .stage-ready .stage .guide-chapter-num {
+  /* 数字は控えめに。桁が動きすぎると読み取れなくなる。 */
+  .stage-ready .stage .stat-num {
     animation-name: parallax-num-soft;
     animation-timing-function: linear;
     animation-fill-mode: both;
@@ -4409,8 +4406,7 @@ body.nav-open header::after { opacity: 0; }
   .stage-ready .hero-scroll,
   .stage-ready .stage .page-eyebrow,
   .stage-ready .stage .home-step-num,
-  .stage-ready .stage .stat-num,
-  .stage-ready .stage .guide-chapter-num {
+  .stage-ready .stage .stat-num {
     animation: none !important;
   }
 

@@ -10,7 +10,7 @@ https://（自分で決めたプロジェクト名）.pages.dev/
 ```
 
 の形になります（アカウント名は入りません）。プロジェクト名は手順5で決めるので、
-先にサイトを公開してURLを確定させてから、手順4-4でSupabaseに登録すると迷いません。
+先にサイトを公開してURLを確定させてから、手順4-2でSupabaseに登録すると迷いません。
 
 > このリポジトリ内でGitHub PagesのURL（`itodaichi1022.github.io/...`）を使っているのは
 > この説明文だけです。コードはログイン後の戻り先を「今アクセスしているURL」から自動で
@@ -64,27 +64,13 @@ export const SUPABASE_ANON_KEY = 'eyJhbGci...';
 
 左メニューの **Authentication** → **Sign In / Providers** で設定します。
 
-ログインはGoogleとDiscordのみです。**Email** プロバイダは無効にしておいてください
-（アプリ側にメール＋パスワードの入力欄はありません）。
+ログインは**Discordのみ**です。Google・Email など、ほかのプロバイダは無効にしておいてください
+（選手をDiscordのIDで見分けるので、別の手段で入ると同じ人が二重に登録されます）。
 
-### 4-1. Google
-
-1. https://console.cloud.google.com/apis/credentials を開く
-2. プロジェクトが無ければ作る（無料）
-3. 「認証情報を作成」→「OAuth クライアント ID」→ アプリケーションの種類は **ウェブ アプリケーション**
-4. **承認済みのリダイレクト URI** に、Supabaseのコールバックを登録する
-
-   ```
-   https://xxxxxxxx.supabase.co/auth/v1/callback
-   ```
-
-   （`xxxxxxxx` は自分のプロジェクトのもの。Supabaseの Providers → Google 画面にも同じURLが表示されています）
-5. 発行された **クライアント ID** と **クライアント シークレット** を、Supabaseの Providers → Google に貼って有効化
-
-### 4-2. Discord
+### 4-1. Discord
 
 1. https://discord.com/developers/applications で「New Application」
-2. 左メニュー **OAuth2** → **Redirects** に同じコールバックURLを追加
+2. 左メニュー **OAuth2** → **Redirects** にSupabaseのコールバックURLを追加
 
    ```
    https://xxxxxxxx.supabase.co/auth/v1/callback
@@ -92,7 +78,7 @@ export const SUPABASE_ANON_KEY = 'eyJhbGci...';
 
 3. **Client ID** と **Client Secret**（Reset Secret で発行）を、Supabaseの Providers → Discord に貼って有効化
 
-### 4-3. 戻り先URLを登録する
+### 4-2. 戻り先URLを登録する
 
 **Authentication** → **URL Configuration**
 
@@ -122,7 +108,7 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
      リポジトリ直下の [`wrangler.jsonc`](../wrangler.jsonc) と
      [`.assetsignore`](../.assetsignore) に書いてあり、Cloudflareがそれを読む
 5. **Deploy** を押す。1〜2分で `https://プロジェクト名.pages.dev/` に公開される
-6. 公開されたURLをコピーし、**手順4-4に戻ってSupabaseのSite URL / Redirect URLsへ登録する**
+6. 公開されたURLをコピーし、**手順4-2に戻ってSupabaseのSite URL / Redirect URLsへ登録する**
 
 以後は `main` に `git push` するたびに自動でデプロイされます。
 
@@ -134,7 +120,7 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 
 > **独自ドメインを当てる場合**（任意）：プロジェクトの **Custom domains** タブから
 > 追加できます。サブドメインすら見せたくない場合の選択肢です。当てたら、そのURLも
-> 手順4-4のRedirect URLsに追加してください。
+> 手順4-2のRedirect URLsに追加してください。
 
 > **GitHub Pagesを既に有効にしていた場合**：混乱を避けるため、リポジトリの
 > Settings → Pages で Source を `None` にして無効化しておくとよいです（必須ではありません）。
@@ -289,14 +275,14 @@ python -m http.server 8000   # Python があるとき
 ```
 
 `http://localhost:8000/`（`serve` は表示されたポート）を開きます。OAuthを試す場合は、
-手順4-4のRedirect URLsに同じURLを追加しておいてください。
+手順4-2のRedirect URLsに同じURLを追加しておいてください。
 
 ## うまくいかないとき
 
 | 症状 | 原因と対処 |
 |---|---|
 | 「Supabaseの接続先が未設定です」 | 手順3が済んでいない。`js/supabaseClient.js` を確認 |
-| ログイン後に真っ白なページへ飛ぶ | 手順4-4のRedirect URLsに、公開URL（`https://…​.pages.dev/`）が入っていない。デプロイ後にURLが確定するので、手順5の後に登録したか確認 |
+| ログイン後に真っ白なページへ飛ぶ | 手順4-2のRedirect URLsに、公開URL（`https://…​.pages.dev/`）が入っていない。デプロイ後にURLが確定するので、手順5の後に登録したか確認 |
 | Cloudflareで404になる／ページが出ない | 手順5でBuild output directoryが `/`（ルート）になっているか確認。ビルドコマンドは空欄でよい |
 | 「大会作成」がメニューに出ない | 選手登録がまだ。ログインしただけでは出ない（表示名を登録すると出る） |
 | 他人の大会に編集ボタンが出ない | 仕様。その大会の運営に指名されるか、roleが`admin`／`owner`である必要がある |
