@@ -20,6 +20,12 @@ create table if not exists players (
   id              uuid primary key default gen_random_uuid(),
   -- 本人のアカウント。null = 運営が代理登録した選手（本人がまだ紐付いていない）
   user_id         uuid unique references auth.users(id) on delete set null,
+  -- DiscordのユーザーID。桁が大きいので文字列で持つ。null = まだ分からない選手。
+  --
+  -- 【非公開】select のGRANTに入れていない（下の「権限（列単位）」節）。
+  -- 【利用者には書かせない】決まるのは、Discordログインで確認できた値
+  -- （players_fill_discord_id）か、ボット（service_role）の書き込みだけ。
+  discord_id      text constraint players_discord_id_key unique,
   display_name    text not null,
   -- 名前を変更したときの旧名。戦績はidに紐づくので名前が変わっても分断されない
   past_names      text[] not null default '{}',
@@ -66,7 +72,8 @@ create table if not exists players (
   -- admin はサイト全体の運営で、すべての大会を触れる。
   -- player は一般の選手だが、大会は誰でも作れる（作った大会の運営になる）。
   constraint players_role_check check (role in ('player', 'admin', 'owner')),
-  constraint players_display_name_not_blank check (btrim(display_name) <> '')
+  constraint players_display_name_not_blank check (btrim(display_name) <> ''),
+  constraint players_discord_id_format check (discord_id ~ '^[0-9]{15,20}$')
 );
 
 create table if not exists tournaments (
@@ -501,6 +508,80 @@ as $$
   select id from players where user_id = auth.uid();
 $$;
 
+-- そのアカウントの、Discordログインで確認できたID。Discordで入っていなければ null。
+--
+-- 【user_metadata から取らないこと】あちらは本人がブラウザから書き換えられるので、
+-- 他人のIDを名乗れてしまう。auth.identities はログインの処理だけが書く。
+-- 【利用者に実行させないこと】他人の user_id を渡せば、その人のIDが読めてしまう。
+create or replace function discord_id_of_user(p_user_id uuid) returns text
+  language sql
+  security definer
+  stable
+  set search_path = public
+as $$
+  select i.provider_id
+  from auth.identities i
+  where i.user_id = p_user_id and i.provider = 'discord'
+  order by i.created_at
+  limit 1;
+$$;
+
+revoke all on function discord_id_of_user(uuid) from public, anon, authenticated;
+
+-- サイトで選手登録したとき、確認済みの Discord ID を自動で入れる。
+-- 同じIDの選手が既にいれば重複不可の制約で止まるので、二重には作られない。
+create or replace function players_fill_discord_id() returns trigger
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+begin
+  if new.discord_id is null and new.user_id is not null then
+    new.discord_id := discord_id_of_user(new.user_id);
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists players_fill_discord_id_trigger on players;
+create trigger players_fill_discord_id_trigger
+  before insert on players
+  for each row execute function players_fill_discord_id();
+
+-- ログインした人に、同じ Discord ID の選手（ボットが登録した行）をつなぐ。
+-- 戻り値はその人の選手ID。つなぐ相手がいなければ null（＝これから選手登録）。
+--
+-- 引数は取らない。IDを渡せる形にすると、他人のIDを名乗って乗っ取れてしまう。
+-- 既に別のアカウントがつながっている行には触らない。
+create or replace function claim_discord_player() returns uuid
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+declare
+  v_player  uuid;
+  v_discord text;
+begin
+  v_player := current_player_id();
+  if auth.uid() is null or v_player is not null then
+    return v_player;
+  end if;
+
+  v_discord := discord_id_of_user(auth.uid());
+  if v_discord is null then
+    return null;
+  end if;
+
+  update players set user_id = auth.uid()
+    where discord_id = v_discord and user_id is null
+    returning id into v_player;
+  return v_player;
+end;
+$$;
+
+revoke all on function claim_discord_player() from public, anon;
+grant execute on function claim_discord_player() to authenticated;
+
 -- この大会を管理できるか。大会にぶら下がるものの書き込みは、すべてこれで判定する。
 --
 -- サイト全体の運営（admin / owner）はどの大会にも通る。それ以外は
@@ -797,7 +878,18 @@ create trigger announcements_touch_trigger
 revoke all on all tables in schema public from anon, authenticated;
 
 -- 閲覧は全員（ログアウト状態のゲストを含む）
-grant select on players, tournaments, tournament_teams, tournament_entries, brackets, matches, tournament_rounds, published_rankings, announcements
+-- players だけは読める列を1つずつ挙げ、非公開の discord_id を外してある。
+-- RLSは「どの行か」しか絞れないので、列を隠すのは GRANT の仕事になる。
+--
+-- 【players に列を足したら、ここにも足すこと】足さないと画面から読めない
+-- （42501 になる）。逆に discord_id は決して足さないこと。
+-- insert / update の GRANT は元から列ごとなので、discord_id は書き込めない。
+grant select (id, user_id, display_name, past_names, game_account_id, bio, avatar_url,
+              main_characters, sns_x, sns_twitch, sns_youtube, role, created_at,
+              banned_at, banned_by, search_text)
+  on players to anon, authenticated;
+
+grant select on tournaments, tournament_teams, tournament_entries, brackets, matches, tournament_rounds, published_rankings, announcements
   to anon, authenticated;
 
 -- 報告はポリシー側で運営と本人に絞る。anon にも select を与えるのは、
@@ -1258,16 +1350,29 @@ create or replace function admin_link_player_account(target_player_id uuid, targ
   security definer
   set search_path = public
 as $$
+declare
+  v_discord text;
 begin
   if not is_admin() then
     raise exception '運営権限が必要です。' using errcode = 'insufficient_privilege';
   end if;
 
-  -- user_idはUNIQUEなので、同じアカウントが他の行を掴んでいたら先に外す
-  update players set user_id = null
+  -- Discordアカウント1つを1人として扱う。別の Discord ID が入っている選手へは
+  -- つながない（IDとアカウントが食い違い、本人がログインできなくなるため）。
+  v_discord := discord_id_of_user(target_user_id);
+  if exists (select 1 from players
+             where id = target_player_id and discord_id <> v_discord) then
+    raise exception 'この選手には別のDiscordアカウントが登録されています。'
+      using errcode = 'check_violation';
+  end if;
+
+  -- user_id も discord_id もUNIQUEなので、同じアカウントが他の行を掴んでいたら先に外す
+  update players set user_id = null, discord_id = null
     where user_id = target_user_id and id <> target_player_id;
 
-  update players set user_id = target_user_id where id = target_player_id;
+  update players
+     set user_id = target_user_id, discord_id = coalesce(v_discord, discord_id)
+   where id = target_player_id;
 end;
 $$;
 
@@ -1303,7 +1408,12 @@ begin
   delete from players where id = source_player_id;
 
   update players set
-    user_id         = src.user_id,
+    -- 統合元にアカウントが無い（ボットが登録した行）ときは、統合先のものを残す。
+    -- ただし Discord ID が入れ替わる場合は、古いアカウントも一緒に外す ──
+    -- 残すと、新しいIDの本人がログインしてもつながらない（外せば自動でつながる）。
+    user_id         = case when src.discord_id <> discord_id then src.user_id
+                           else coalesce(src.user_id, user_id) end,
+    discord_id      = coalesce(src.discord_id, discord_id),
     game_account_id = coalesce(src.game_account_id, game_account_id),
     bio             = coalesce(src.bio, bio),
     main_characters = case when array_length(src.main_characters, 1) is null
@@ -1576,7 +1686,7 @@ grant execute on function cancel_team_entry(uuid)                      to authen
 -- ---------------------------------------------------------------------------
 -- 対戦表への結果の反映
 --
--- ブラケットのJSONを組み直す。触るのは「その試合の結果欄」と「勝者を送る先の枠」
+-- ブラケットのJSONを組み直す。触るのは「その試合の結果欄」と「勝者・敗者を送る先の枠」
 -- だけで、それ以外はそのまま写す。js/bracket.js の applyWinner と同じ内容。
 -- ---------------------------------------------------------------------------
 
@@ -1591,16 +1701,20 @@ create or replace function apply_match_result_json(
   immutable
 as $$
 declare
-  v_rounds    jsonb := '[]'::jsonb;
-  v_round     jsonb;
-  v_matches   jsonb;
-  v_match     jsonb;
-  v_next_id   text;
-  v_next_slot int;
+  v_rounds          jsonb := '[]'::jsonb;
+  v_round           jsonb;
+  v_matches         jsonb;
+  v_match           jsonb;
+  v_next_id         text;
+  v_next_slot       int;
+  v_loser_next_id   text;
+  v_loser_next_slot int;
 begin
-  -- 勝者をどの枠へ送るかを先に調べる（決勝なら送り先は無い）
-  select m->>'nextMatchId', (m->>'nextSlot')::int
-    into v_next_id, v_next_slot
+  -- 勝者と敗者をどの枠へ送るかを先に調べる。決勝には勝者の送り先が無く、
+  -- 敗者の送り先があるのは、三位決定戦を行う大会の準決勝だけ。
+  select m->>'nextMatchId', (m->>'nextSlot')::int,
+         m->>'loserNextMatchId', (m->>'loserNextSlot')::int
+    into v_next_id, v_next_slot, v_loser_next_id, v_loser_next_slot
   from jsonb_array_elements(p_data->'rounds') r,
        jsonb_array_elements(r->'matches') m
   where m->>'id' = p_match_id::text;
@@ -1621,6 +1735,10 @@ begin
       elsif v_next_id is not null and v_match->>'id' = v_next_id then
         v_match := v_match || jsonb_build_object(
           case when v_next_slot = 1 then 'player1Id' else 'player2Id' end, p_winner
+        );
+      elsif v_loser_next_id is not null and v_match->>'id' = v_loser_next_id then
+        v_match := v_match || jsonb_build_object(
+          case when v_loser_next_slot = 1 then 'player1Id' else 'player2Id' end, p_loser
         );
       end if;
 

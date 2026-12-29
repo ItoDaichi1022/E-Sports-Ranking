@@ -195,6 +195,10 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 | [`migration-021.sql`](migration-021.sql) | エントリーの締切時刻（`tournaments.entry_deadline`。表示だけで、自動では締め切らない） |
 | [`migration-022.sql`](migration-022.sql) | 準備中（`draft`）の大会を運営以外には返さないようにする（`is_tournament_visible` と閲覧ポリシー） |
 | [`migration-023.sql`](migration-023.sql) | 選手ページからの通報と、アカウントの利用停止（`player_reports` テーブル＋`players.banned_at`。停止は自動では起きず、運営が押して決める） |
+| [`migration-024.sql`](migration-024.sql) | 選手検索をDB側で行うための列と索引（`players.search_text`） |
+| [`migration-025.sql`](migration-025.sql) | 大会への通報（`tournament_reports` テーブル） |
+| [`migration-026.sql`](migration-026.sql) | 大会の開催日に時刻を持たせる（`tournaments.date` を日時に変更） |
+| [`migration-027.sql`](migration-027.sql) | 選手の Discord ID（`players.discord_id`。非公開）と、Discordログイン時の自動のつなぎ込み。三位決定戦に敗者が進まない不具合の修正。**先にサイトのコードを公開してから実行する** |
 
 補足:
 

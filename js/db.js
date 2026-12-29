@@ -1071,8 +1071,13 @@ export async function createOwnPlayer(userId, profile) {
   const { data, error } = await supabase
     .from('players')
     .insert({ user_id: userId, ...toPlayerUpdate(profile) })
-    .select()
+    // 列を挙げずに .select() とすると、非公開の discord_id まで頼んで弾かれる
+    .select(`${PLAYER_LIST_COLUMNS}, bio, sns_x, sns_twitch, sns_youtube`)
     .single();
+  // 登録画面を開いているあいだに、Discord側で先に登録された場合など
+  if (error?.code === '23505') {
+    throw new Error('このアカウントの選手はすでに登録されています。ページを再読み込みしてください。');
+  }
   check(error, '選手登録');
   return toPlayer(data);
 }

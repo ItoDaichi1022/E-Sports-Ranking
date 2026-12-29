@@ -59,6 +59,32 @@ export function accountLabel() {
   return auth.user?.email ?? auth.user?.user_metadata?.name ?? 'ログイン中';
 }
 
+// 自分の選手行から読む列。
+// 【select('*') にしないこと】players.discord_id は非公開で読む権限が無く、
+// 全列を頼むとリクエストごと権限エラー（42501）になる。
+const OWN_PLAYER_COLUMNS =
+  'id, user_id, display_name, past_names, game_account_id, bio, avatar_url, main_characters, '
+  + 'sns_x, sns_twitch, sns_youtube, role';
+
+function fetchOwnPlayer() {
+  return supabase
+    .from('players')
+    .select(OWN_PLAYER_COLUMNS)
+    .eq('user_id', auth.user.id)
+    .maybeSingle();
+}
+
+// Discordのボットが先に登録した選手がいれば、このアカウントにつなぐ。
+// 照合するIDはDB側がログインの記録から取る（supabase/schema.sql の claim_discord_player）。
+//
+// 失敗しても止めない。選手登録の画面へ進むだけで、同じ人が二重に登録されることは
+// DBの重複不可の制約が防いでいる。
+async function claimDiscordPlayer() {
+  const { data, error } = await supabase.rpc('claim_discord_player');
+  if (error) console.warn('[auth] Discordの選手との照合に失敗', error);
+  return Boolean(data);
+}
+
 // 自分の選手行を取り込む。行が無いのは「まだ登録していない」という正常な状態なので、
 // エラーにせず null を入れる（maybeSingle が 0件を許容する）。
 async function refreshOwnPlayer() {
@@ -66,11 +92,10 @@ async function refreshOwnPlayer() {
     auth.player = null;
     return;
   }
-  const { data, error } = await supabase
-    .from('players')
-    .select('*')
-    .eq('user_id', auth.user.id)
-    .maybeSingle();
+  let { data, error } = await fetchOwnPlayer();
+  if (!error && !data && await claimDiscordPlayer()) {
+    ({ data, error } = await fetchOwnPlayer());
+  }
 
   if (error) throw new Error(`アカウント情報の取得に失敗しました: ${error.message}`);
 
@@ -87,7 +112,7 @@ async function refreshOwnPlayer() {
         snsX: data.sns_x ?? '',
         snsTwitch: data.sns_twitch ?? '',
         snsYoutube: data.sns_youtube ?? '',
-        // ここは自分の1行だけなので全列取っている（上の select('*')）。
+        // ここは自分の1行だけなので、自己紹介とSNSまで取っている（OWN_PLAYER_COLUMNS）。
         // state.players の行は自己紹介とSNSを持っていない（js/db.js の
         // PLAYER_LIST_COLUMNS）ため、保存の前に db.savePlayer がこの印を見る。
         detailLoaded: true,

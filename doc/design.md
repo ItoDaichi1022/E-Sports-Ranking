@@ -132,6 +132,9 @@
 - `user_id` が null の行は**運営が代理登録した選手**。旧データから移行してきた選手や、
   アカウントを持たない参加者がこれにあたる。本人がログインしてきたら、
   運営が選手一覧から `admin_merge_players` で対応付ける（初回だけの作業）。
+- **Discordアカウント1つ＝1人**。`players.discord_id` は非公開で、値はDiscordログインの記録
+  （`auth.identities`）かボットの書き込みだけで決まる。ボットが先に登録した選手には、本人が
+  Discordでログインしたときに `claim_discord_player` が自動でつなぐ（`supabase/migration-027.sql`）。
 - **不変の一意キーは `players.id`（uuid）**。試合結果もランキングもこのIDに紐づく。
 - **表示名は可変**。変更すると旧名が `past_names` に残るので、名前が変わっても戦績が分断されない。
 - **ゲームアカウントIDは本人が自由に記入・変更できる表示用の欄**。以前は主キーだったが、
@@ -610,7 +613,7 @@ UPDATEではなく**UPSERT**で行う（UPDATEだと0行で「成功」してし
 **選手は `brackets` に直接書けない**（`brackets_write` は運営限定）。ここを緩めると
 対戦表を丸ごと書き換えられてしまうので、確定の処理は `security definer` の
 `report_match_result` に閉じ込めてある。この関数は「その1試合の結果を入れて、
-勝者を次の枠へ送り、`matches` に1行足す」以外のことができない。JSONの組み直しは
+勝者（三位決定戦があれば準決勝の敗者も）を次の枠へ送り、`matches` に1行足す」以外のことができない。JSONの組み直しは
 `apply_match_result_json` が行い、内容は `js/bracket.js` の `applyWinner` と同じ。
 両者が同時に押しても二重に確定しないよう、関数の頭で `brackets` の行を
 `for update` で押さえてから確定済みかどうかを見る。
