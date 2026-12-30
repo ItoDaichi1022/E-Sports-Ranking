@@ -1,8 +1,3 @@
-// 導入の演出を終わらせる係。exportを持たず、読み込むだけで働く。
-// 一番上に置くのは、飛ばす操作（クリック・キー・スクロール）を受ける耳を
-// できるだけ早く付けるため。演出そのものはCSSが動かしているので、
-// これが遅れても絵は止まらない。
-import './intro.js';
 import {
   state, getPlayerName, isTeamTournament, getEntrantName, getEntrantMemberIds,
   organizerIdsOf,
@@ -13,28 +8,26 @@ import {
 import { renderPlayerTable, updatePlayer } from './players.js';
 import {
   escapeHtml, avatarHtml, safeUrl, cardThumb, setupImagePicker, skeletonCards,
-  createSearchRunner, tournamentWhenText,
+  createSearchRunner, tournamentWhenText, prefersReducedMotion,
 } from './util.js';
 import { allMatchesDecided, finalStandings } from './bracket.js';
 import { rankChangeInfo } from './ranking.js';
-import { getPlayerStats, championLabel, placementLabelOf } from './playerStats.js';
-import { tournamentTier } from './tournamentTier.js';
-import { matchTypeLabel, rankingEligibility, RANKED_MIN_PARTICIPANTS } from './rankingEligibility.js';
+import { getPlayerStats, championLabel } from './playerStats.js';
+import { MATCH_TYPES, matchTypeLabel, rankingEligibility } from './rankingEligibility.js';
 import { renderProfileForm, profileMetaHtml, profileBioHtml, isProfileFormMounted } from './profile.js';
 import { characterImageUrl } from './characters.js';
 import { heroImageUrl } from './imageUrl.js';
 import { keepFormDraft, clearFormDraft } from './formDraft.js';
+import { tournamentCards, renderEntryNote, draftNotice } from './entries.js';
 import {
-  renderRecruitPage, renderEntryNote, entryDeadlineText, draftNotice,
-} from './entries.js';
-import { STATUS_LABELS, entrantUnit, entryState } from './tournamentState.js';
+  STATUS_LABELS, entrantUnit, entrantCountLabel, entryState,
+} from './tournamentState.js';
 import {
   auth, initAuth, isAdmin, isOwner, canManageTournament, isLoggedIn, needsOnboarding,
   accountLabel, signInWithDiscord, signOut, reloadOwnPlayer,
 } from './auth.js';
 import { isConfigured } from './supabaseClient.js';
 import { inAppBrowserNotice } from './inAppBrowser.js';
-import { initStage, renderFeatured, renderStats, prefersReducedMotion } from './stage.js';
 import { iconSvg, makeIconButton, setButtonIcon } from './icons.js';
 import {
   TOURNAMENT_TABS, ROUTE_CHANGE_EVENT, VIEW_ID_OF, matchPath, pathFor, navigate,
@@ -123,6 +116,7 @@ const tournamentsTabEls = {
 const entriesNoteEl = $('entries-note');
 const entriesLoginPanel = $('entries-login-panel');
 const entriesLoginBtn = $('entries-login-btn');
+const entriesLoginErrorEl = $('entries-login-error');
 const entriesContentEl = $('entries-content');
 
 const bracketTitleEl = $('bracket-title');
@@ -152,6 +146,8 @@ const bracketLinkNoteEl = $('bracket-link-note');
 const entrantsLinkEl = $('entrants-link');
 const entrantsLinkTitleEl = $('entrants-link-title');
 const entrantsLinkNoteEl = $('entrants-link-note');
+const streamLinkEl = $('stream-link');
+const streamLinkNoteEl = $('stream-link-note');
 const entrantsTitleEl = $('entrants-title');
 const entrantsMetaEl = $('entrants-meta');
 const entrantsNoteEl = $('entrants-note');
@@ -180,16 +176,15 @@ const syncBarEl = $('sync-bar');
 const accountAvatarEl = $('account-avatar');
 const loginBtn = $('login-btn');
 const logoutBtn = $('logout-btn');
+const navEntriesLink = $('nav-entries-link');
+const navProfileLink = $('nav-profile-link');
 const navReportsLink = $('nav-reports-link');
 const mainNav = $('main-nav');
 const navToggle = $('nav-toggle');
-const navCloseBtn = $('nav-close');
 
-// ホームの「見せる面」のブロック（js/stage.js が中身を作る）
-const homeFeaturedEl = $('home-featured');
-const homeFeaturedSlotEl = $('home-featured-slot');
-const homeStatRowEl = $('home-stat-row');
-
+const homeTournamentsTitleEl = $('home-tournaments-title');
+const homeTournamentsEl = $('home-tournaments');
+const homeNewsEl = $('home-news');
 const announcementListEl = $('announcement-list');
 const announcementNewBtn = $('announcement-new-btn');
 const announcementDialog = $('announcement-dialog');
@@ -245,6 +240,10 @@ function applyAuthUI() {
   const owner = isOwner();
   const loggedIn = isLoggedIn();
   announcementNewBtn.hidden = !admin;
+  // 自分の用事のページは、ログインしている人のメニューにだけ並べる。
+  // 見に来ただけの人には、押してもログインを求められるだけの項目になる。
+  navEntriesLink.hidden = !loggedIn;
+  navProfileLink.hidden = !loggedIn;
   // 届いている通報のページ。運営だけが開ける（DBのRLSも運営以外には0件しか返さない）。
   // メニューから消すのは、行き先そのものを見せないため ── 押しても追い返される
   // リンクが並んでいると、押した人には壊れているようにしか見えない。
@@ -261,9 +260,11 @@ function applyAuthUI() {
   loginBtn.hidden = loggedIn;
   accountAvatarEl.hidden = !loggedIn;
 
-  // ログイン中は名前ではなくアイコンを出す。選手登録がまだなら頭文字が入る。
+  // ログイン中はアイコンを出す。選手登録がまだなら頭文字が入る。
+  // 「マイページ」の文字が見えるのは広い画面だけ（css/style.css の .account-avatar-label）。
   if (loggedIn) {
-    accountAvatarEl.innerHTML = avatarHtml(auth.player ?? { currentName: accountLabel() }, 'sm');
+    accountAvatarEl.innerHTML = `${avatarHtml(auth.player ?? { currentName: accountLabel() }, 'sm')}
+      <span class="account-avatar-label">マイページ</span>`;
     accountAvatarEl.title = admin ? `${accountLabel()}（運営）` : accountLabel();
   } else {
     accountAvatarEl.innerHTML = '';
@@ -420,9 +421,6 @@ function loadStaticPage(viewId) {
       el.innerHTML = html;
       // 二度と取りに行かない印。属性が残っていると、再訪のたびに読み直してしまう。
       delete el.dataset.src;
-      // 中身が入ったいま初めて演出を仕掛けられる（routeFromLocation が呼んだ時点では
-      // この器はまだ空で、仕掛ける相手がいなかった）。
-      initStage(el);
     })
     .catch((err) => {
       // 読めなかったときは、白紙のまま放置せず理由を出して読み直せるようにする
@@ -528,7 +526,10 @@ function routeFromLocation() {
 
     const navPage = NAV_PAGE_OF[target] || target;
     mainNav.querySelectorAll('a').forEach((a) => {
-      a.classList.toggle('active', a.dataset.page === navPage);
+      const active = a.dataset.page === navPage;
+      a.classList.toggle('active', active);
+      if (active) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
     });
 
     // ページによっては、その画面で初めて必要になるデータを取りに行ってから描く
@@ -563,15 +564,9 @@ function routeFromLocation() {
     // 先頭に戻ったので「上へ戻る」も引っ込める。scroll イベント待ちにすると、
     // 既に先頭にいた場合はイベントが起きず、ボタンが出たまま残る。
     syncScrollTopBtn();
-
-    // 見せる面（ホーム・読み物ページ）の登場アニメを仕掛ける。スクロール位置を
-    // 戻したあとに呼ぶこと（先に呼ぶと、前の画面の位置で「もう見えている」と
-    // 判定され、上のほうの要素が出た状態から始まってしまう）。
-    // 読み物ページは中身が後から入るので、そちらは loadStaticPage が改めて呼ぶ。
-    initStage($(VIEW_IDS[target]));
   };
 
-  // 画面が切り替わるときだけ、一枚かぶせて入れ替える（View Transitions）。
+  // 画面が切り替わるときだけ、前の画面からすっと入れ替える（View Transitions）。
   // 非対応のブラウザと、動きを止めている人には、これまでどおり
   // .view の view-in（css/style.css）だけが働く。
   if (routeChanged && !isFirstRoute
@@ -582,7 +577,7 @@ function routeFromLocation() {
   }
 }
 
-// ---- ホーム（お知らせ） ----
+// ---- ホームとお知らせ ----
 
 // 投稿・編集フォームを開く。announcement を渡すと編集、null なら新規。
 // ホーム（新規）と詳細ページ（編集）の両方から開くのでダイアログにしている。
@@ -617,17 +612,34 @@ function closeAnnouncementForm() {
   announcementFormErrorEl.textContent = '';
 }
 
-// ホームに出すお知らせの件数。最新の動きが分かれば十分なので数件に絞り、
-// 全件はお知らせ一覧ページ（#news）で見せる。
+// ホームに出す件数。いまの動きが分かれば十分なので数件に絞り、
+// 全件は大会一覧（/tournaments/）とお知らせ一覧（/news/）で見せる。
+const HOME_TOURNAMENT_COUNT = 4;
+const HOME_RECENT_COUNT = 3;
 const HOME_ANNOUNCEMENT_COUNT = 3;
 
 function renderHome() {
-  // 見せる面のブロック（注目の大会・数字）。中身は js/stage.js が
-  // state から作る。どちらも起動時に読み終えているデータだけを使うので、
-  // ここで通信は増えない。
-  renderFeatured(homeFeaturedEl, homeFeaturedSlotEl);
-  renderStats(homeStatRowEl);
+  // 大会。いま動いているもの（進行中 → 募集中）を先に出す。
+  // どちらも無い時期は、終わった大会を「最近の大会」として出す ──
+  // 空のまま置くと、何も開かれていないサイトに見えてしまう。
+  const current = [
+    ...tournamentsInTab('running'),
+    // 公開前の大会は、運営の大会一覧にだけ出せば足りる
+    ...tournamentsInTab('recruiting').filter((t) => t.status === 'recruiting'),
+  ];
+  const recent = current.length === 0 ? tournamentsInTab('finished') : [];
+  homeTournamentsTitleEl.textContent = recent.length > 0 ? '最近の大会' : '大会';
+  renderTournamentCards(
+    homeTournamentsEl,
+    current.length > 0
+      ? current.slice(0, HOME_TOURNAMENT_COUNT)
+      : recent.slice(0, HOME_RECENT_COUNT),
+    'まだ大会はありません。開かれると、ここに出ます。',
+    { titleTag: 'h3' },
+  );
 
+  // お知らせ。1件も無いあいだは題ごと出さない（index.html の #home-news）。
+  homeNewsEl.hidden = state.announcements.length === 0;
   renderAnnouncementCards(announcementListEl, state.announcements.slice(0, HOME_ANNOUNCEMENT_COUNT));
 }
 
@@ -658,43 +670,46 @@ function renderAnnouncementCards(containerEl, announcements, { titleTag = 'h3' }
     // まだDBから何も届いていないだけかもしれない。そこで「ありません」と
     // 言い切ると、初めて来た人には空のサイトに見える。
     if (!db.hasLoadedOnce()) {
-      containerEl.appendChild(skeletonCards(2));
+      containerEl.appendChild(skeletonCards(2, { chip: false }));
       return;
     }
     containerEl.innerHTML = '<p class="empty-hint">まだお知らせはありません。</p>';
     return;
   }
 
-  // 一覧は画像・題名・日付だけの入口。本文は詳細ページ（/news/{id}/）で読ませる。
+  // 一覧は題名・日付・画像だけの入口。本文は詳細ページ（/news/{id}/）で読ませる。
   // カードの形と並べ方は大会一覧と共通（css の .card 系）。
   const list = document.createElement('div');
   list.className = 'card-grid';
 
   announcements.forEach((a) => {
     const card = document.createElement('a');
-    card.className = `card${a.pinned ? ' pinned' : ''}`;
+    card.className = 'card';
     card.href = pathFor('news', a.id);
 
     const body = document.createElement('div');
     body.className = 'card-body';
 
-    const title = document.createElement(titleTag);
-    title.className = 'card-title';
     if (a.pinned) {
       const pin = document.createElement('span');
       pin.className = 'pin-badge';
       pin.textContent = '固定';
-      title.appendChild(pin);
+      body.appendChild(pin);
     }
-    title.appendChild(document.createTextNode(a.title));
+
+    const title = document.createElement(titleTag);
+    title.className = 'card-title';
+    title.textContent = a.title;
     body.appendChild(title);
 
     const date = document.createElement('p');
-    date.className = 'card-date';
+    date.className = 'card-meta';
     date.textContent = formatDateTime(a.createdAt);
     body.appendChild(date);
 
-    card.append(cardThumb(a.imageUrl, a.title), body);
+    card.append(body);
+    const thumb = cardThumb(a.imageUrl);
+    if (thumb) card.append(thumb);
     list.appendChild(card);
   });
 
@@ -1111,7 +1126,7 @@ function renderProfilePage() {
     profileLoginPanel.hidden = false;
     profileAccountActions.hidden = true;
     profileTitleEl.textContent = 'マイページ';
-    profileNoteEl.textContent = 'ログインすると、自分の選手プロフィールを編集したり大会にエントリーしたりできます。';
+    profileNoteEl.textContent = 'ログインすると、アイコン・使用キャラクター・自己紹介などのプロフィールを編集できます。';
     return;
   }
 
@@ -1309,7 +1324,15 @@ async function renderEntriesPage() {
     return;
   }
 
-  entriesNoteEl.textContent = '自分がエントリー・出場した大会の一覧です。大会を選ぶと詳細に移動します。';
+  entriesNoteEl.textContent = '';
+
+  // 大会がまだ届いていないだけかもしれない。「ありません」と言い切らずに待つ
+  // （届いたら、もう一度ここが呼ばれる）。
+  if (!db.hasLoadedOnce()) {
+    entriesContentEl.innerHTML = '';
+    entriesContentEl.appendChild(skeletonCards(2));
+    return;
+  }
 
   const playerId = auth.player.id;
   let entries;
@@ -1329,7 +1352,7 @@ async function renderEntriesPage() {
 
   if (mine.length === 0) {
     entriesContentEl.innerHTML = '<p class="empty-hint">まだエントリーした大会がありません。'
-      + `<a href="${pathFor('tournaments')}">募集中の大会</a>を見られます（エントリーはDiscordから）。</p>`;
+      + `<a href="${pathFor('tournaments')}">大会の一覧</a>から、出たい大会を探せます。</p>`;
     return;
   }
 
@@ -1343,21 +1366,12 @@ async function renderEntriesPage() {
     entriesContentEl.appendChild(heading);
 
     const listWrap = document.createElement('div');
-    renderTournamentCards(listWrap, [...items].reverse(), '', { myPlacements: placements });
+    renderTournamentCards(listWrap, [...items].reverse(), '', { titleTag: 'h3', myPlacements: placements });
     entriesContentEl.appendChild(listWrap);
   });
 }
 
 // ---- 大会一覧（募集中・進行中・終了のタブ） ----
-
-// 大会の規模の表示。ブラケットの枠になるのはチーム戦ではチームなので、
-// 「16チーム」を主にしつつ、実際に出た人数も添える。
-// 数えるのは行を読み込んでいない大会でも出せる entrantCount / participantCount
-// （一覧では出場者の行そのものは持っていない。js/state.js の説明を参照）。
-function entrantCountLabel(t) {
-  const count = `${t.entrantCount}${entrantUnit(t)}`;
-  return isTeamTournament(t) ? `${count}（${t.participantCount}人）` : count;
-}
 
 // 大会の進行状況。優勝者はここに含めない（下の championOf が別に受け持つ）。
 //
@@ -1424,7 +1438,7 @@ function syncTournamentManageMenu(tournamentId) {
   if (tournamentManageEl.hidden) setManageMenuOpen(false);
 }
 
-// 大会情報の「進行状況」欄用。1行に収めたいので優勝者も含めて文字列にする。
+// 対戦表・出場選手のページの頭に添える一言。1行に収めたいので優勝者も含めて文字列にする。
 function tournamentStatusLabel(t) {
   const champion = championOf(t);
   return champion ? `優勝: ${champion}` : tournamentStatusInfo(t).label;
@@ -1450,86 +1464,81 @@ function tournamentBadge(t) {
 
 // タブの一覧は js/router.js が持っている（URLの ?tab= を読み替えるのに要るため）。
 
-// タブごとの説明。そのタブで何ができるかを1行で示す。
-const TOURNAMENT_TAB_NOTES = {
-  recruiting: '大会を選ぶと、ルールや参加者を確認できます。エントリーはDiscordで受け付けています。',
-  running: '大会を選ぶとブラケット（進行状況）を確認できます。',
-  finished: '大会を選ぶとブラケット（最終結果）を確認できます。',
+// そのタブに並べる大会。
+//
+// 公開前の大会は、その大会の運営の「募集中」にだけ混ぜる（そもそもDBが他の人には返さない）。
+// 募集中は開催日の近い順（先に締め切られるものが先）、始まったあとは新しい順。
+function tournamentsInTab(tab) {
+  const list = state.tournaments.filter((t) => t.status === tab
+    || (tab === 'recruiting' && t.status === 'draft' && canManageTournament(t.id)));
+  return tab === 'recruiting' ? list : list.reverse();
+}
+
+const TOURNAMENT_EMPTY_TEXT = {
+  recruiting: 'いま募集中の大会はありません。',
+  running: '進行中の大会はありません。',
+  finished: '終わった大会はまだありません。',
 };
 
-function renderTournamentsPage(param) {
-  const tab = TOURNAMENT_TABS.includes(param) ? param : 'recruiting';
+// タブの指定（?tab=）が無いときに開くタブ。中身のあるものを、募集中・進行中・終了の
+// 順に探す ── 空のタブから始めると、大会が1つも無いサイトに見えてしまう。
+// いちど決めたら、このページを離れるまで変えない。見ているあいだに大会が増えても、
+// タブが勝手に切り替わらないようにするため。
+let defaultTournamentTab = null;
+window.addEventListener(ROUTE_CHANGE_EVENT, () => { defaultTournamentTab = null; });
 
+function renderTournamentsPage(param) {
+  const lists = Object.fromEntries(TOURNAMENT_TABS.map((tab) => [tab, tournamentsInTab(tab)]));
+
+  let tab = TOURNAMENT_TABS.includes(param) ? param : defaultTournamentTab;
+  if (!tab && db.hasLoadedOnce()) {
+    defaultTournamentTab = TOURNAMENT_TABS.find((name) => lists[name].length > 0) ?? 'recruiting';
+    tab = defaultTournamentTab;
+  }
+
+  // まだ何も届いていないうちは tab が空のことがある。どのタブも選ばずに仮置きを出す
   Object.entries(tournamentsTabEls).forEach(([name, el]) => {
     el.classList.toggle('is-active', name === tab);
     if (name === tab) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
+
+    const countEl = el.querySelector('.page-tab-count');
+    countEl.textContent = lists[name].length;
+    countEl.hidden = lists[name].length === 0;
   });
-  tournamentsNoteEl.textContent = TOURNAMENT_TAB_NOTES[tab];
 
-  // 募集中タブは、締切の表示ごと entries.js に任せる（運営には準備中も見える）
-  if (tab === 'recruiting') {
-    renderRecruitPage(tournamentsListEl);
-    return;
-  }
+  const items = lists[tab] ?? [];
+  // 募集中の大会があるときだけ、申し込む場所を言う（サイトに押す場所は無いため）
+  tournamentsNoteEl.textContent = tab === 'recruiting' ? 'エントリーは、Discordで受け付けています。' : '';
+  tournamentsNoteEl.hidden = tab !== 'recruiting' || items.length === 0;
 
-  const visible = state.tournaments.filter((t) => t.status === tab);
   // ページの題（h1「大会」）のすぐ下に並ぶ一覧なので、カードの題は h2。
-  renderTournamentCards(tournamentsListEl, [...visible].reverse(), tab === 'running'
-    ? '進行中の大会はありません。'
-    : 'まだ終了した大会がありません。', { titleTag: 'h2' });
+  renderTournamentCards(tournamentsListEl, items, TOURNAMENT_EMPTY_TEXT[tab] ?? '', { titleTag: 'h2' });
 }
 
-// 始まった大会（進行中・終了）のカード一覧。大会一覧とエントリー状況で使う。
-// myPlacements（大会ID → 勝ち上がりの深さ）を渡すと、その成績をカードに添える。
-function renderTournamentCards(containerEl, tournaments, emptyText, { myPlacements = null, titleTag = 'h3' } = {}) {
+// 大会のカードの束を器に入れる（形は js/entries.js の tournamentCards）。
+// ホーム・大会一覧・エントリー状況で使う。
+function renderTournamentCards(containerEl, tournaments, emptyText, options) {
   containerEl.innerHTML = '';
 
-  if (tournaments.length === 0) {
-    if (!db.hasLoadedOnce()) {
-      containerEl.appendChild(skeletonCards(3));
-      return;
-    }
-    containerEl.innerHTML = `<p class="empty-hint">${escapeHtml(emptyText)}</p>`;
+  if (tournaments.length > 0) {
+    containerEl.appendChild(tournamentCards(tournaments, options));
     return;
   }
-
-  // カードの形は募集・お知らせと共通（css の .card 系）
-  const list = document.createElement('div');
-  list.className = 'card-grid';
-
-  tournaments.forEach((t) => {
-    const card = document.createElement('a');
-    card.className = 'card';
-    card.href = pathFor('tournament', t.id);
-
-    // 【優勝者はここに出さない】上の championOf の注記を参照。
-    const { label, tone } = tournamentStatusInfo(t);
-    const placement = myPlacements
-      ? placementLabelOf(t.id, myPlacements.get(t.id) ?? null)
-      : null;
-
-    const body = document.createElement('div');
-    body.className = 'card-body';
-    body.innerHTML = `
-      <${titleTag} class="card-title">${escapeHtml(t.name)}</${titleTag}>
-      <p class="card-date">${escapeHtml(tournamentWhenText(t.date) || '日付未設定')} ・ ${escapeHtml(entrantCountLabel(t))}参加</p>
-      <span class="status-chip status-${tone}">${escapeHtml(label)}</span>
-      ${placement ? `<span class="card-my-result">自分の成績: ${escapeHtml(placement)}</span>` : ''}
-    `;
-
-    card.append(cardThumb(t.imageUrl, t.name), body);
-    list.appendChild(card);
-  });
-
-  containerEl.appendChild(list);
+  // まだ届いていないだけかもしれない。「ありません」を読み込み中に出すと、来た人を追い返す。
+  if (!db.hasLoadedOnce()) {
+    containerEl.appendChild(skeletonCards(3));
+    return;
+  }
+  containerEl.innerHTML = `<p class="empty-hint">${escapeHtml(emptyText)}</p>`;
 }
 
-// ---- ブラケットページ ----
+// ---- 大会のページ ----
 
+// 大会の形式。「シングルエリミネーション」のような呼び名は、知らない人には伝わらない。
 const FORMAT_LABELS = {
-  single_elim: 'シングルエリミネーション',
-  double_elim: 'ダブルエリミネーション',
+  single_elim: '勝ち抜きトーナメント',
+  double_elim: '2回負けたら敗退のトーナメント',
   round_robin: '総当たり',
 };
 
@@ -1571,181 +1580,81 @@ function renderHero(el, imageUrl) {
   }
 }
 
-// ランキングに反映される大会かどうかの印。条件（16人以上・1v1／リレー・YouTube配信・
-// 運営の設定）は
-// 大会の内容で決まるので、満たしていない場合は何が足りないかもそのまま出す。
-// 募集中の大会では人数が増えて条件を満たすことがあるため、見出しの文言を変える。
-//
-// 対象外の理由は2通りあり、言い方を分ける。条件を満たしていないのは「まだ足りない」で、
-// 募集中なら人数が増えて満たされることもある。運営が外しているのは決定事項なので、
-// 足りないものを並べても読む人の役に立たない（増えても対象にはならない）。
-function rankingEligibilityHtml(tournament) {
-  const { ranked, reasons, optedOut } = rankingEligibility(tournament);
-  const settled = tournament.status === 'finished';
-
-  if (ranked) {
-    const title = settled ? 'ランキング反映済み' : 'ランキング反映対象';
-    return `
-      <div class="ranking-mark ranking-mark-on">
-        <span class="ranking-mark-title">${title}</span>
-        <span class="ranking-mark-note">この大会の試合はランキングのスコアに反映されます。</span>
-      </div>
-    `;
-  }
-
-  const title = settled ? 'ランキング反映なし' : 'ランキング反映対象外';
-  const note = optedOut
-    ? 'この大会はランキングに反映しない設定です。試合の結果はスコアに影響しません（戦歴には残ります）。'
-    : `条件（参加${RANKED_MIN_PARTICIPANTS}人以上・対戦方法が1v1かリレー・配信元がYouTube）を
-       満たしていません：${escapeHtml(reasons.join(' / '))}`;
-
-  return `
-    <div class="ranking-mark ranking-mark-off">
-      <span class="ranking-mark-title">${title}</span>
-      <span class="ranking-mark-note">${note}</span>
-    </div>
-  `;
+// 「1v1・勝ち抜きトーナメント（三位決定戦あり）」
+function formatText(tournament) {
+  const third = tournament.format === 'single_elim'
+    ? `（三位決定戦${tournament.thirdPlaceMatch ? 'あり' : 'なし'}）`
+    : '';
+  return [
+    MATCH_TYPES[tournament.matchType] ? matchTypeLabel(tournament) : '',
+    `${FORMAT_LABELS[tournament.format] ?? tournament.format ?? ''}${third}`,
+  ].filter(Boolean).join('・');
 }
 
-// 大会情報のタブ（'info' | 'rules'）と、それがどの大会のものか。
+// この大会の結果がランキングに反映されるかどうか。
 //
-// 【覚えておく理由】募集中の大会は、他の人がエントリーするたびにRealtimeで
-// この節が描き直される。毎回 info に戻すと、ルールを読んでいる最中に他人の操作で
-// 表へ引き戻されることになる。大会が変われば info（既定）から始める。
-let tournamentInfoTab = 'info';
-let tournamentInfoTabFor = null;
-
-function renderTournamentInfo(tournament) {
-  const formatLabel = FORMAT_LABELS[tournament.format] || tournament.format;
-  const unit = entrantUnit(tournament);
-  // 定員もチーム戦ではチーム数（DBの定員トリガーと同じ数え方）
-  const countLabel = tournament.capacity == null
-    ? entrantCountLabel(tournament)
-    : `${tournament.entrantCount} / ${tournament.capacity}${unit}`;
-  const countHeading = tournament.status === 'recruiting'
-    ? 'エントリー'
-    : `参加${unit === 'チーム' ? 'チーム数' : '人数'}`;
-
-  // この大会の運営。誰に連絡すればよいかが分からないと、もめたときに詰まる。
-  const organizerNames = organizerIdsOf(tournament.id)
-    .map((id) => getPlayerName(id))
-    .filter(Boolean);
-
-  // エントリー締切。募集を終えれば役目の済む値なので、進行中・終了した大会では出さない
-  // （残り時間つきの掲示は js/entries.js の renderEntryNote が出す）。
-  const deadlineText = tournament.status === 'draft' || tournament.status === 'recruiting'
-    ? entryDeadlineText(tournament)
-    : '';
-
-  // 別の大会を開いたら、既定の「大会情報」から始める
-  if (tournamentInfoTabFor !== tournament.id) {
-    tournamentInfoTabFor = tournament.id;
-    tournamentInfoTab = 'info';
+// 反映されない理由は2通りあり、言い方を分ける。条件が足りないのは「まだ」で、
+// 募集中なら人数が増えて満たされることもあるので、何が足りないかを出す。
+// 運営が外しているのは決定事項なので、足りないものを並べても読む人の役に立たない。
+function rankingInfo(tournament) {
+  const { ranked, reasons, optedOut } = rankingEligibility(tournament);
+  if (ranked) {
+    return { value: tournament.status === 'finished' ? '反映されています' : '反映されます' };
   }
-  const rulesOpen = tournamentInfoTab === 'rules';
-
-  // 大会情報とルールをタブで分ける。ルールは大会によっては何十行にもなり、
-  // 続けて縦に積むと、その手前にある表（形式・日時・運営）を読みたい人まで
-  // 長文の上を通ることになる。どちらも「読む場所」だが、読みたい時が違う。
-  //
-  // 見出し（<h2>大会情報</h2>）はタブが兼ねるので置かない（同じことを2回言わない）。
-  let html = `
-    <div class="info-tabs" role="tablist">
-      <button type="button" id="tournament-info-tab-info" class="info-tab${rulesOpen ? '' : ' is-active'}"
-              role="tab" aria-selected="${rulesOpen ? 'false' : 'true'}" aria-controls="tournament-info-panel-info">
-        大会情報
-      </button>
-      <button type="button" id="tournament-info-tab-rules" class="info-tab${rulesOpen ? ' is-active' : ''}"
-              role="tab" aria-selected="${rulesOpen ? 'true' : 'false'}" aria-controls="tournament-info-panel-rules">
-        ルール
-      </button>
-    </div>
-
-    <div id="tournament-info-panel-info" class="info-panel" role="tabpanel"
-         aria-labelledby="tournament-info-tab-info"${rulesOpen ? ' hidden' : ''}>
-    <!-- 対戦表と出場選手一覧への入口を置く場所。中身（#bracket-link・#entrants-link）は
-         index.html にあるものを、下で要素ごとここへ移してくる ── この節は innerHTML で
-         丸ごと作り直すので、入口をここに直接書くと毎回作り直すことになる。 -->
-    <div id="tournament-info-links"></div>
-
-    <dl class="tournament-info-grid">
-      <div><dt>${countHeading}</dt><dd>${escapeHtml(countLabel)}</dd></div>
-      <div><dt>規模</dt><dd>${tournamentTier(tournament.entrantCount)}</dd></div>
-      <div><dt>対戦方法</dt><dd>${escapeHtml(matchTypeLabel(tournament))}</dd></div>
-      <div><dt>形式</dt><dd>${escapeHtml(formatLabel)}</dd></div>
-      <div><dt>三位決定戦</dt><dd>${tournament.thirdPlaceMatch ? '行う' : '行わない'}</dd></div>
-      <div><dt>開催日時</dt><dd>${escapeHtml(tournamentWhenText(tournament.date) || '日付未設定')}</dd></div>
-      ${deadlineText ? `<div><dt>エントリー締切</dt><dd>${escapeHtml(deadlineText)}</dd></div>` : ''}
-      ${tournamentStatusLabel(tournament)
-    ? `<div><dt>進行状況</dt><dd>${escapeHtml(tournamentStatusLabel(tournament))}</dd></div>`
-    : ''}
-      ${organizerNames.length > 0
-    ? `<div><dt>運営</dt><dd>${escapeHtml(organizerNames.join('、'))}</dd></div>`
-    : ''}
-    </dl>
-  `;
-
-  // ランキングに乗るかどうかの印。表の下、配信元のすぐ上に置く。
-  //
-  // 【なぜ表より下か】この印が答えるのは「この大会に出ると順位が動くのか」で、
-  // 大会そのものがどんな大会か（日時・形式・人数）を掴んだあとに効いてくる話。
-  // 表より先に出すと、まだ何の大会かも分からないうちに条件の説明を読まされる。
-  // 配信元と隣り合わせなのは都合がよい ── 条件の1つが「配信元がYouTubeであること」で、
-  // 満たしていない理由を読んだ人が、そのまま下の欄で確かめられる。
-  html += rankingEligibilityHtml(tournament);
-
-  // 配信元。試合を見に行く導線なので、押せる形で「大会情報」の側に置く
-  // （ルールのタブに入れると、見に来ただけの人が読む必要のない長文を通る）。
-  // URLはDBから来るので、表示のたびに safeUrl を通してから href に入れる。
-  const streamUrl = safeUrl(tournament.streamUrl);
-  if (streamUrl) {
-    html += `
-      <h3>配信元</h3>
-      <a class="stream-link" href="${escapeHtml(streamUrl)}" target="_blank" rel="noopener noreferrer">
-        <span class="stream-link-label">配信を見る</span>
-        <span class="stream-link-host">${escapeHtml(new URL(streamUrl).hostname)}</span>
-      </a>
-    `;
+  if (optedOut) {
+    return { value: '反映されません', note: '順位には入れない設定の大会です。出場した記録は残ります。' };
   }
-
-  // ルールの面。空でもタブは残し、そこで「無い」と言い切る ── タブごと消すと、
-  // 探した人は「どこかにあるはず」と大会情報の表を読み直すことになる。
-  html += `
-    </div>
-
-    <div id="tournament-info-panel-rules" class="info-panel" role="tabpanel"
-         aria-labelledby="tournament-info-tab-rules"${rulesOpen ? '' : ' hidden'}>
-      ${tournament.rules
-    ? `<p class="tournament-rules">${escapeHtml(tournament.rules)}</p>`
-    : '<p class="empty-hint">この大会のルールは、開催しているDiscordサーバーで確認してください。</p>'}
-    </div>
-  `;
-
-  tournamentInfoEl.innerHTML = html;
-
-  // 対戦表・出場選手一覧への入口を、この節の中（表の上）へ移す。
-  //
-  // 【なぜ移すのか】要素そのものは index.html にある ── ここは innerHTML で毎回
-  // 作り直すので、中に直接書くと押せる入口を毎回作り直すことになる。器だけを
-  // 用意しておいて、実物を動かす形にしてある。
-  // 上の innerHTML でいったんDOMから外れているが、hidden やリンク先は
-  // renderTournamentDetail が要素に直接入れているので、戻せばそのまま出る。
-  tournamentInfoEl.querySelector('#tournament-info-links')
-    .append(bracketLinkEl, entrantsLinkEl);
-
-  // 切り替え。innerHTML で毎回作り直すので、そのたびに繋ぎ直す。
-  const infoTabBtn = tournamentInfoEl.querySelector('#tournament-info-tab-info');
-  const rulesTabBtn = tournamentInfoEl.querySelector('#tournament-info-tab-rules');
-  const setTab = (tab) => {
-    if (tournamentInfoTab === tab) return;
-    tournamentInfoTab = tab;
-    renderTournamentInfo(tournament);
-    // 作り直すと押したボタンごと消える。同じタブのボタンへ焦点を戻さないと、
-    // キーボードで操作している人は押したとたんページの先頭へ放り出される。
-    tournamentInfoEl.querySelector(`#tournament-info-tab-${tab}`)?.focus();
+  const open = tournament.status === 'draft' || tournament.status === 'recruiting';
+  return {
+    value: open ? 'いまのところ反映されません' : '反映されません',
+    note: `足りない条件: ${reasons.join('、')}`,
   };
-  infoTabBtn.addEventListener('click', () => setTab('info'));
-  rulesTabBtn.addEventListener('click', () => setTab('rules'));
+}
+
+// 大会の情報。1項目1行で、上から順に読めば「どんな大会か」が分かるように並べる。
+//
+// 【ここに足す前に、上に出ていないかを見ること】日時・状態・優勝者は大会名のすぐ下、
+// 締切はエントリーの案内、配信は入口のカードに出ている。同じことを2か所に書くと、
+// 読む量が増えるうえ、片方だけ古くなる。
+function renderTournamentInfo(tournament) {
+  const unit = entrantUnit(tournament);
+  const open = tournament.status === 'draft' || tournament.status === 'recruiting';
+
+  const rows = [
+    {
+      label: open ? 'エントリー' : `参加${unit === 'チーム' ? 'チーム' : '人数'}`,
+      // 定員もチーム戦ではチーム数（DBの定員トリガーと同じ数え方）
+      value: open && tournament.capacity != null
+        ? `${tournament.entrantCount} / ${tournament.capacity}${unit}`
+        : entrantCountLabel(tournament),
+    },
+    { label: '形式', value: formatText(tournament) },
+    // この大会の運営。誰に連絡すればよいかが分からないと、もめたときに詰まる。
+    {
+      label: '運営',
+      value: organizerIdsOf(tournament.id).map((id) => getPlayerName(id)).filter(Boolean).join('、'),
+    },
+    { label: 'ランキング', ...rankingInfo(tournament) },
+    // ルールはDiscordに置く。終わった大会ではチャンネルが消えていることがあるので出さない。
+    {
+      label: 'ルール',
+      value: !tournament.rules && tournament.status !== 'finished'
+        ? 'Discordの「ルール＆配信URL」チャンネルにあります' : '',
+    },
+  ].filter((row) => row.value);
+
+  tournamentInfoEl.innerHTML = `
+    <dl class="info-rows">
+      ${rows.map(({ label, value, note }) => `
+        <div>
+          <dt>${label}</dt>
+          <dd>${escapeHtml(value)}${note ? `<span class="info-rows-note">${escapeHtml(note)}</span>` : ''}</dd>
+        </div>`).join('')}
+    </dl>
+    ${tournament.rules
+    ? `<h2>ルール</h2><p class="tournament-rules">${escapeHtml(tournament.rules)}</p>`
+    : ''}
+  `;
 }
 
 // 出場選手一覧のページ（/tournaments/{大会ID}/entrants/）。名前の五十音順に上から並べ、
@@ -1789,7 +1698,7 @@ async function renderEntrantsPage(tournamentId) {
   entrantsTitleEl.textContent = `${tournament.name} の出場${isTeamTournament(tournament) ? 'チーム' : '選手'}`;
   // 公開前は進行状況が空になる。区切りだけが残らないよう、空は落としてから繋ぐ。
   entrantsMetaEl.textContent = [
-    tournamentWhenText(tournament.date) || '日付未設定',
+    tournamentWhenText(tournament.date) || '開催日未定',
     `${entrantCountLabel(tournament)}参加`,
     tournamentStatusLabel(tournament),
   ].filter(Boolean).join(' ・ ');
@@ -1820,8 +1729,8 @@ async function renderEntrantsPage(tournamentId) {
   const seeded = seeds.some((s) => s != null);
   const unit = isTeamTournament(tournament) ? 'チーム名' : '選手名';
   entrantsNoteEl.textContent = seeded
-    ? `${unit}の五十音順に並んでいます。左の番号はシード順です。名前を押すと、その選手のプロフィールが見られます。`
-    : `${unit}の五十音順に並んでいます。シードは募集を締め切った時点で決まります。名前を押すと、その選手のプロフィールが見られます。`;
+    ? `${unit}の五十音順です。左の番号はシード順です。名前を押すと、プロフィールが見られます。`
+    : `${unit}の五十音順です。名前を押すと、プロフィールが見られます。`;
 
   // 1枠ずつの見た目は対戦表と同じものを使う（js/bracketView.js）。
   // 取りに行っている間に別の画面へ移っていることがあるので、DBの読み込みと同じく
@@ -1887,6 +1796,7 @@ function renderTournamentDetailLoading() {
   // 行き先が決まっていないリンクは出さない（押せてしまう空のリンクを作らない）
   bracketLinkEl.hidden = true;
   entrantsLinkEl.hidden = true;
+  streamLinkEl.hidden = true;
   tournamentShareBtn.hidden = true;
 
   // 【仮置きは一番上の枠に、1つだけ】
@@ -1900,12 +1810,11 @@ function renderTournamentDetailLoading() {
   // 下の空きに足されるだけになる。動くものが無いので、ずれようがない。
   // 逆に、下の枠は読み込み中は空のままにしておくこと。
   //
-  // 仮置きが要るのは、届いたあとにこの位置から始まる3つ ── 大会情報／ルールの
-  // タブと、その中に入る対戦表・出場選手一覧への入口の2枚。
+  // 仮置きが要るのは、届いたあとにこの位置から始まる2つ ── 対戦表・出場選手への
+  // 入口と、大会の情報。
   tournamentEntryNoteEl.innerHTML = [
-    '<div class="skeleton-line skeleton-panel skeleton-panel-tabs"></div>',
     '<div class="skeleton-line skeleton-panel skeleton-panel-link"></div>',
-    '<div class="skeleton-line skeleton-panel skeleton-panel-link"></div>',
+    '<div class="skeleton-line skeleton-panel skeleton-panel-info"></div>',
   ].join('');
   tournamentEntryNoteEl.hidden = false;
   tournamentInfoEl.innerHTML = '';
@@ -1949,6 +1858,7 @@ async function renderTournamentDetail(tournamentId) {
     renderEntryNote(tournamentEntryNoteEl, null);
     bracketLinkEl.hidden = true;
     entrantsLinkEl.hidden = true;
+    streamLinkEl.hidden = true;
     return;
   }
 
@@ -1967,12 +1877,11 @@ async function renderTournamentDetail(tournamentId) {
   renderHero(tournamentHeroEl, tournament.imageUrl);
   tournamentTitleEl.textContent = tournament.name;
 
-  // 状態はバッジが受け持つので、この行からは外す（同じことを2回言わない）。
-  // 優勝者だけは状態ではなく結果なので、ここに残す。
+  // 状態は隣の札が、人数は下の表が受け持つ（同じことを2回言わない）。
+  // 終わった大会だけは、いちばん知りたい結果をここに出す。
   const champion = championOf(tournament);
   tournamentMetaEl.textContent = [
-    tournamentWhenText(tournament.date) || '日付未設定',
-    `${entrantCountLabel(tournament)}参加`,
+    tournamentWhenText(tournament.date) || '開催日未定',
     champion ? `優勝: ${champion}` : '',
   ].filter(Boolean).join(' ・ ');
 
@@ -1994,8 +1903,8 @@ async function renderTournamentDetail(tournamentId) {
   if (hasBracket) {
     bracketLinkEl.href = pathFor('bracket', tournamentId);
     bracketLinkNoteEl.textContent = tournament.status === 'finished'
-      ? '対戦表と最終結果'
-      : '対戦表と進行状況';
+      ? '最終結果'
+      : '組み合わせと進行状況';
   }
 
   // 出場選手一覧への入口。エントリーが1つも無いうちは、開いても空のページなので隠す。
@@ -2004,10 +1913,16 @@ async function renderTournamentDetail(tournamentId) {
   entrantsLinkEl.hidden = tournament.entrantIds.length === 0;
   if (!entrantsLinkEl.hidden) {
     entrantsLinkEl.href = pathFor('entrants', tournamentId);
-    entrantsLinkTitleEl.textContent = `出場${unit}一覧を見る`;
-    entrantsLinkNoteEl.textContent = tournament.status === 'recruiting' || tournament.status === 'draft'
-      ? `エントリー中の${unit}を五十音順で（${entrantCountLabel(tournament)}）`
-      : `出場${unit}を五十音順で（${entrantCountLabel(tournament)}）`;
+    entrantsLinkTitleEl.textContent = `出場${unit}`;
+    entrantsLinkNoteEl.textContent = entrantCountLabel(tournament);
+  }
+
+  // 配信への入口。URLはDBから来るので、表示のたびに safeUrl を通してから href に入れる。
+  const streamUrl = safeUrl(tournament.streamUrl);
+  streamLinkEl.hidden = !streamUrl;
+  if (streamUrl) {
+    streamLinkEl.href = streamUrl;
+    streamLinkNoteEl.textContent = new URL(streamUrl).hostname.replace(/^www\./, '');
   }
 
   // 公開前の帯はページのいちばん上。ここに立てるのは運営だけ（DBが draft の行を
@@ -2104,7 +2019,7 @@ async function renderBracketPage(tournamentId) {
 
   bracketTitleEl.textContent = tournament.name;
   bracketMetaEl.textContent = [
-    tournamentWhenText(tournament.date) || '日付未設定',
+    tournamentWhenText(tournament.date) || '開催日未定',
     `${entrantCountLabel(tournament)}参加`,
     tournamentStatusLabel(tournament),
   ].filter(Boolean).join(' ・ ');
@@ -2842,9 +2757,9 @@ announcementForm.addEventListener('submit', async (e) => {
 // 画面はエラーひとつ無い未ログインのまま ── だから、押す前に置く。
 //
 // 起動時に一度だけ差し込む。見分ける材料はUser-Agentだけで、開いている間に
-// 変わることはないため。ログインの入口は2か所（ダイアログとマイページ）あり、
-// 同じ要素は片方にしか置けないので、それぞれに1つずつ作る。
-for (const panel of [$('login-panel'), profileLoginPanel]) {
+// 変わることはないため。ログインの入口は3か所（ダイアログ・マイページ・
+// エントリー状況）あり、同じ要素は1か所にしか置けないので、それぞれに1つずつ作る。
+for (const panel of [$('login-panel'), profileLoginPanel, entriesLoginPanel]) {
   // 【ここで起動を止めないこと】差し込み先が見当たらなければ黙って諦める。
   // これは「あれば助かる案内」であって、サイトの根幹ではない。ボタンの囲いの
   // 作りが変わったときに throw すると、app.js の評価ごと失敗してサイト全体が
@@ -2865,27 +2780,20 @@ function openLoginDialog() {
 loginBtn.addEventListener('click', openLoginDialog);
 loginCancelBtn.addEventListener('click', () => loginDialog.close());
 
-// 募集ページの「ログインしてエントリー」など、他モジュールからの要求
-document.addEventListener('request-login', openLoginDialog);
-
-// エントリー状況ページのログイン導線。ページ遷移せずダイアログだけ開く
-entriesLoginBtn.addEventListener('click', openLoginDialog);
-
-// マイページからのログイン。ダイアログを介さず、その場で認可画面へ送る。
-profileDiscordBtn.addEventListener('click', async () => {
-  try {
-    await signInWithDiscord();
-  } catch (err) {
-    profileLoginErrorEl.textContent = err.message;
-  }
-});
-
-discordLoginBtn.addEventListener('click', async () => {
-  try {
-    await signInWithDiscord();
-  } catch (err) {
-    loginErrorEl.textContent = err.message;
-  }
+// 「Discordでログイン」。どの入口でも、押したらそのままDiscordの確認画面へ送る。
+// うまくいかなかったときは、押したボタンのすぐ下に理由を出す。
+[
+  [discordLoginBtn, loginErrorEl],
+  [profileDiscordBtn, profileLoginErrorEl],
+  [entriesLoginBtn, entriesLoginErrorEl],
+].forEach(([btn, errorEl]) => {
+  btn.addEventListener('click', async () => {
+    try {
+      await signInWithDiscord();
+    } catch (err) {
+      errorEl.textContent = err.message;
+    }
+  });
 });
 
 logoutBtn.addEventListener('click', async () => {
@@ -2934,8 +2842,7 @@ window.addEventListener('scroll', () => {
 scrollTopBtn.addEventListener('click', () => {
   // 動きを減らす設定のときは滑らせない（CSSの prefers-reduced-motion では
   // JSのスクロールまでは止められないので、ここで見て切り替える）
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 });
 
 // ---- ホームのロゴ ----
@@ -2999,21 +2906,14 @@ if (heroGameEl && heroGameLogoEl) {
 // 走るため、そこで閉じると開いた直後に勝手に畳まれてしまう。
 // 実際にURLが変わったとき（route-change）と、リンクを押したときだけ閉じる。
 
-// メニューは画面全体をふさぐ。開いているあいだは、その後ろにあるものを
-// 「無いもの」として扱う必要がある。
-//   * 後ろの本文がスクロールしてしまわないように、body のスクロールを止める
-//   * 隠れているのに Tab で入れてしまわないように、main とフッターを inert にする
-//     （ヘッダーはメニュー自身と閉じるボタンを持っているので対象外）
-const mainEl = document.querySelector('main');
-const siteFooterEl = document.querySelector('.site-footer');
-
+// 広い画面では、メニューは最初から横に並んでいて開け閉めが無い
+// （css/style.css の「メニュー」の節）。
 function setNavOpen(open) {
+  if (mainNav.classList.contains('open') === open) return;
+
   mainNav.classList.toggle('open', open);
   navToggle.setAttribute('aria-expanded', String(open));
   navToggle.setAttribute('aria-label', open ? 'メニューを閉じる' : 'メニューを開く');
-
-  document.body.classList.toggle('nav-open', open);
-  [mainEl, siteFooterEl].forEach((el) => { if (el) el.inert = open; });
 
   // 閉じるときにメニューの中にいたフォーカスは、開くのに使ったボタンへ戻す。
   // 戻さないと、キーボードだけで操作している人が画面の先頭に飛ばされる。
@@ -3023,9 +2923,6 @@ function setNavOpen(open) {
 navToggle.addEventListener('click', () => {
   setNavOpen(!mainNav.classList.contains('open'));
 });
-
-// メニューの中の×。押した後のフォーカスは setNavOpen が開くボタンへ戻す
-navCloseBtn.addEventListener('click', () => setNavOpen(false));
 
 // 今いるページと同じリンクを押した場合は route-change が起きないので、ここでも閉じる
 mainNav.addEventListener('click', (e) => {

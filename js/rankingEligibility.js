@@ -15,7 +15,7 @@
 // これに加えて、運営が大会ごとに「反映しない」を選べる（tournaments.ranking_opt_in）。
 // 条件は満たすが順位に混ぜたくない大会 ── エキシビションや練習会 ── のための逃げ道で、
 // 条件の側とは性質が違う。あちらは「数えられないから外れる」、こちらは「数えられるが
-// 数えないと決めた」。画面でも別の言葉で伝える（js/app.js の rankingEligibilityHtml）。
+// 数えないと決めた」。画面でも別の言葉で伝える（js/app.js の rankingInfo）。
 //
 // 判定は保存せず、そのつど大会の内容から算出する（tournamentTier.js と同じ方針）。
 // 参加人数は募集中に増えるので、値を持たせると実態とずれてしまうため。
@@ -66,7 +66,9 @@ export function matchTypeLabel(tournament) {
 //
 // 戻り値:
 //   ranked   スコア計算に入れるか（条件と運営の設定をすべて満たすときだけ true）
-//   reasons  条件を満たしていない項目（人数・対戦方法・配信元）。満たしていれば空
+//   reasons  まだ満たしていない条件（人数・対戦方法・配信元）。満たしていれば空。
+//            「足りない条件: 参加16人以上（いま5人）、YouTubeでの配信」と
+//            続けて読めるよう、条件そのものを短い名詞で書く
 //   optedOut 運営が「反映しない」を選んでいるか
 //
 // reasons と optedOut を分けているのは、伝える言葉が違うため。条件は大会の中身で
@@ -78,22 +80,19 @@ export function rankingEligibility(tournament) {
   // ここが人数かチーム数かは結果に影響しないが、画面に出る「参加人数」と揃えておく。
   const count = tournament.entrantCount;
   if (count < RANKED_MIN_PARTICIPANTS) {
-    reasons.push(`参加${RANKED_MIN_PARTICIPANTS}人以上（現在${count}人）`);
+    const now = tournament.status === 'finished' ? '' : 'いま';
+    reasons.push(`参加${RANKED_MIN_PARTICIPANTS}人以上（${now}${count}人）`);
   }
 
-  const type = MATCH_TYPES[tournament.matchType];
-  if (!type) {
-    reasons.push('対戦方法が未設定');
-  } else if (!type.ranked) {
-    reasons.push(`対戦方法が1v1・リレー以外（${type.label}）`);
+  // 対戦方法。未設定（この条件より前に作られた大会）も、数えられないので外れる
+  if (!MATCH_TYPES[tournament.matchType]?.ranked) {
+    reasons.push('1v1かリレーの対戦');
   }
 
   // 配信元。この条件より前に作られた大会は空欄のことがあり、その場合は対象から外れる
-  // （運営が大会情報を編集してURLを入れれば、次の集計から入る）。
-  if (!tournament.streamUrl) {
-    reasons.push('配信元が未設定');
-  } else if (!isYouTubeUrl(tournament.streamUrl)) {
-    reasons.push('配信元がYouTubeではない');
+  // （運営が配信のURLを入れれば、次の集計から入る）。
+  if (!isYouTubeUrl(tournament.streamUrl)) {
+    reasons.push('YouTubeでの配信');
   }
 
   // 運営が外している大会は、条件を満たしていても対象にしない。

@@ -40,6 +40,16 @@ export function roundName(totalRounds, roundIndex) {
   return `R${roundIndex + 1}`;
 }
 
+// 画面に出す回戦名。対戦表のデータが持っているのは上の短い記号なので、出すときに
+// 言葉へ直す（対戦表と配信スコアボードで同じものを使う）。
+const ROUND_LABELS = { F: '決勝', SF: '準決勝', QF: '準々決勝' };
+
+export function roundLabel(name) {
+  if (ROUND_LABELS[name]) return ROUND_LABELS[name];
+  const early = /^R(\d+)$/.exec(name ?? '');
+  return early ? `${early[1]}回戦` : name ?? '';
+}
+
 function findMatchById(bracket, matchId) {
   for (const round of bracket.rounds) {
     const m = round.matches.find((x) => x.id === matchId);

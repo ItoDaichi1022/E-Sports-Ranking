@@ -1,38 +1,28 @@
-// 大会の募集ページと、エントリーの案内。
+// 大会のカードと、エントリーの案内。
 //
 // 流れ: draft（準備中） → recruiting（募集中） → running（進行中） → finished（終了）
 // 進めるのも申し込むのもDiscordのボット（bot/）で、ここは見せるだけ。
 
-import { state, entrantIdOfPlayer } from './state.js';
-import { escapeHtml, cardThumb, skeletonCards, tournamentWhenText } from './util.js';
-import { auth, canManageTournament } from './auth.js';
+import { entrantIdOfPlayer } from './state.js';
+import { escapeHtml, cardThumb, tournamentWhenText } from './util.js';
+import { auth } from './auth.js';
 import { pathFor } from './router.js';
-import { entrantUnit, entryDeadlineAt, remainingSlots } from './tournamentState.js';
-import * as db from './db.js';
+import { placementLabelOf } from './playerStats.js';
+import {
+  entrantUnit, entrantCountLabel, entryDeadlineAt, entryState, remainingSlots,
+} from './tournamentState.js';
 
 // ---- エントリー締切 ----
 //
 // 「いつまでに入ればよいか」。開催日とは別に持つ（当日の朝まで受け付ける大会もあれば、
 // 前日に締める大会もあるため）。時刻が来るとボットが締め切り、対戦表を作る。
 
-const DEADLINE_FORMAT = {
-  year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short',
-  hour: '2-digit', minute: '2-digit',
-};
-
-// 「2026/8/15(金) 21:00」。見る人の地域時刻に直して出す（DBは timestamptz）。
-export function entryDeadlineText(tournament) {
-  const at = entryDeadlineAt(tournament);
-  return at ? at.toLocaleString('ja-JP', DEADLINE_FORMAT) : '';
-}
-
-// 残り時間。刻みは、その場面で人が気にする単位までにする ── 3日先の大会に
-// 「あと2日3時間41分」まで出しても読めないし、毎分書き換わって落ち着かない。
+// 残り時間。刻みは、その場面で人が気にする単位までにする ── 先の大会に
+// 「あと12日3時間41分」まで出しても読めないし、毎分書き換わって落ち着かない。
 function remainingLabel(at) {
   const ms = at.getTime() - Date.now();
-  // 言い方はバッジ（js/tournamentState.js の entryState）とそろえる。
-  // 同じ画面に「過ぎました」と「過ぎています」が並ぶと、別の話に見える。
-  if (ms <= 0) return { text: '締切時刻を過ぎています', passed: true };
+  // 過ぎたことは状態の札（js/tournamentState.js の entryState）が言う
+  if (ms <= 0) return { text: '', passed: true };
 
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return { text: 'まもなく締切', soon: true };
@@ -44,7 +34,7 @@ function remainingLabel(at) {
   }
 
   const days = Math.floor(hours / 24);
-  return { text: `あと${days}日${hours % 24}時間` };
+  return { text: days < 3 && hours % 24 ? `あと${days}日${hours % 24}時間` : `あと${days}日` };
 }
 
 // 書き換えの間隔。残り1時間を切ったら分単位で動くので短く、それより先は
@@ -53,40 +43,108 @@ function repaintDelay(at) {
   return at.getTime() - Date.now() > 3600_000 ? 60_000 : 15_000;
 }
 
-// 締切の表示（時刻＋残り時間）。締切が無い大会では null を返す。
+// 締切の1行（時刻＋残り時間）。締切が無い大会では null を返す。
 //
 // 【タイマーの後始末】画面が描き直されるとこの要素はDOMから外れて捨てられる。
 // どこかに控えておくと、消えた要素を掴んだままタイマーが回り続けるので、
 // 「繋がっていなければ終わり」で自分から畳む。
-function entryDeadlineElement(tournament) {
+function deadlineLine(tournament) {
   const at = entryDeadlineAt(tournament);
   if (!at) return null;
 
-  const box = document.createElement('div');
-  box.className = 'entry-deadline';
-
-  const chip = document.createElement('span');
-  chip.className = 'entry-deadline-chip';
+  const el = document.createElement('p');
+  el.className = 'entry-deadline';
 
   const paint = () => {
     const left = remainingLabel(at);
-    chip.textContent = `エントリー締切 ${at.toLocaleString('ja-JP', DEADLINE_FORMAT)}（${left.text}）`;
-    chip.classList.toggle('is-passed', Boolean(left.passed));
-    chip.classList.toggle('is-soon', Boolean(left.soon));
+    el.textContent = `締切 ${tournamentWhenText(tournament.entryDeadline)}${left.text ? `（${left.text}）` : ''}`;
+    el.classList.toggle('is-passed', Boolean(left.passed));
+    el.classList.toggle('is-soon', Boolean(left.soon));
   };
 
   const tick = () => {
-    if (!box.isConnected) return;
+    if (!el.isConnected) return;
     paint();
     setTimeout(tick, repaintDelay(at));
   };
 
   paint();
   setTimeout(tick, repaintDelay(at));
-
-  box.append(chip);
-  return box;
+  return el;
 }
+
+// ---- 大会のカード ----
+//
+// ホーム・大会一覧・エントリー状況で、同じ形を使う。上から
+//   状態の札 → 大会名 → 日時と人数 → 締切（募集中だけ）→ 自分の成績（エントリー状況だけ）
+// 一覧は「どんな大会があるか」を見渡すための場所なので、これ以上は載せない。
+// ルールや出場者は大会のページの担当。
+
+// 状態の札。公開前だけは、進行状況ではなく「まだ誰にも見えていない」ことを言う
+// （公開前の大会は、その大会の運営の一覧にだけ混ざる。印が無いと、自分の目にも
+// 募集が始まったように見える）。
+function statusChipHtml(t) {
+  const { label, tone } = entryState(t);
+  return label
+    ? `<span class="status-chip status-${tone}">${escapeHtml(label)}</span>`
+    : '<span class="status-chip status-unpublished">未公開</span>';
+}
+
+// 人数の一言。募集中は定員と並べて、まだ入れるかどうかが分かる形にする。
+function entrantCountText(t) {
+  if (t.status !== 'recruiting' && t.status !== 'draft') return `${entrantCountLabel(t)}参加`;
+  return t.capacity == null
+    ? `${entrantCountLabel(t)}がエントリー中`
+    : `${t.entrantCount} / ${t.capacity}${entrantUnit(t)}`;
+}
+
+// カードの束を作って返す。
+//
+//   titleTag      題の見出しの深さ。置く場所の見出しの、1つ下を渡す
+//   myPlacements  大会ID → 自分の順位（勝ち上がりの深さ）。渡すと成績を1行添える
+//
+// カードの中にボタンやリンクを置かないので、カード全体を1つのリンクにできる。
+// どこを押しても大会のページへ行くため、スマートフォンでも押し外しにくい。
+export function tournamentCards(tournaments, { titleTag = 'h2', myPlacements = null } = {}) {
+  const list = document.createElement('div');
+  list.className = 'card-grid';
+
+  tournaments.forEach((t) => {
+    const card = document.createElement('a');
+    card.className = 'card';
+    card.href = pathFor('tournament', t.id);
+
+    // 成績が決まるのは終わった大会だけ。進行中であることは、上の札が言っている。
+    const placement = myPlacements && t.status === 'finished'
+      ? placementLabelOf(t.id, myPlacements.get(t.id) ?? null)
+      : null;
+
+    const body = document.createElement('div');
+    body.className = 'card-body';
+    body.innerHTML = `
+      <span class="card-chips">${statusChipHtml(t)}</span>
+      <${titleTag} class="card-title">${escapeHtml(t.name)}</${titleTag}>
+      <p class="card-meta">
+        <span>${escapeHtml(tournamentWhenText(t.date) || '開催日未定')}</span>
+        <span>${escapeHtml(entrantCountText(t))}</span>
+      </p>
+      ${placement ? `<p class="card-my-result">自分の成績: ${escapeHtml(placement)}</p>` : ''}
+    `;
+
+    // 締切は日時のすぐ下に。どの大会に急いで入るべきかが、開いて回らなくても分かる。
+    const deadline = t.status === 'recruiting' ? deadlineLine(t) : null;
+    if (deadline) body.querySelector('.card-meta').after(deadline);
+
+    card.append(body);
+    const thumb = cardThumb(t.imageUrl);
+    if (thumb) card.append(thumb);
+    list.appendChild(card);
+  });
+
+  return list;
+}
+
+// ---- エントリーの案内（大会のページ） ----
 
 // 自分が入っている出場枠のID（個人戦なら自分の選手ID、チーム戦なら所属チームのID）。
 function myEntrantId(tournament) {
@@ -160,17 +218,36 @@ export function draftNotice() {
 
   const text = document.createElement('p');
   text.className = 'draft-notice-text';
-  text.textContent = 'いま見えているのは運営だけで、選手とゲストには大会一覧にも共有リンクにも出ません。'
-    + '大会の公開はサイトからはできません。Discordのボットで作り直してください。';
+  text.textContent = 'いま見えているのは、この大会の運営だけです。'
+    + 'サイトからは公開できないので、Discordのボットで作り直してください。';
 
   box.append(title, text);
   return box;
 }
 
+// 残り枠を知らせ始める数。まだたくさんあるうちは、書いても急ぐ理由にならない。
+const FEW_SLOTS = 8;
+
+// 案内の言葉。申し込みはDiscordのボタンで行うので、サイトに来た人が押す場所を
+// 探し回らないよう、どこで申し込むのかをページの上で言い切る。
+// 【チャンネルとボタンの名前は bot/src/channels.js・messages.js とそろえること】
+function entryNoteWords(tournament) {
+  if (myEntrantId(tournament)) {
+    return ['エントリー済みです', '取り消しは、Discordの「選手連絡」チャンネルからできます。'];
+  }
+  switch (entryState(tournament).key) {
+    case 'full':
+      return ['エントリーは定員に達しました'];
+    case 'deadline-passed':
+      return ['エントリーの締切を過ぎました'];
+    default:
+      return ['エントリーは、Discordで受け付けています',
+        '大会を開いているDiscordサーバーの「エントリー」チャンネルで、「エントリーする」を押すと申し込めます。'];
+  }
+}
+
 // 大会ページの、エントリーの案内（募集中のあいだだけ）。
 //
-// 申し込みはDiscordのボタンで行う。サイトに来た人が押す場所を探し回らないよう、
-// どこで申し込むのかをページの上で言い切り、締切と残り枠を添える。
 // この器は読み込み中の仮置きも兼ねる（js/app.js の renderTournamentDetailLoading）。
 export function renderEntryNote(containerEl, tournament) {
   containerEl.innerHTML = '';
@@ -180,83 +257,26 @@ export function renderEntryNote(containerEl, tournament) {
   const box = document.createElement('div');
   box.className = 'entry-note';
 
-  const text = document.createElement('p');
-  text.className = 'entry-note-text';
-  text.textContent = myEntrantId(tournament)
-    ? 'エントリー済みです。取り消しと名前の変更は、Discordの大会チャンネルからできます。'
-    : 'エントリーは、Discordの大会チャンネルにあるボタンから受け付けています。';
-  box.appendChild(text);
+  const line = (className, content) => {
+    const p = document.createElement('p');
+    p.className = className;
+    p.textContent = content;
+    box.appendChild(p);
+  };
 
-  const deadline = entryDeadlineElement(tournament);
+  const [main, sub] = entryNoteWords(tournament);
+  line('entry-note-text', main);
+  if (sub) line('entry-note-sub', sub);
+
+  const deadline = deadlineLine(tournament);
   if (deadline) box.appendChild(deadline);
 
   const left = remainingSlots(tournament);
-  if (left !== null && left > 0) {
-    const slots = document.createElement('p');
-    slots.className = 'entry-note-slots';
-    slots.textContent = `残り${left}${entrantUnit(tournament)}`;
-    box.appendChild(slots);
-  }
+  if (left > 0 && left <= FEW_SLOTS) line('entry-note-sub', `残り${left}${entrantUnit(tournament)}です`);
+
   containerEl.appendChild(box);
 
   // 環境づくりの案内は、まだ当日まで間に合う「募集中」のあいだだけ
   const prompt = setupPrompt(tournament);
   if (prompt) containerEl.appendChild(prompt);
-}
-
-// 募集ページ。運営には準備中の大会も見せる。
-//
-// 一覧は「どの大会があるか」を見渡すための場所なので、大会名・画像・開催日だけを
-// 出す。定員やルール、参加者は詳細ページの担当。
-export function renderRecruitPage(containerEl) {
-  containerEl.innerHTML = '';
-
-  // 準備中は、その大会の運営にだけ並べる（そもそもDBが他の人には返さない）。
-  const visible = state.tournaments.filter((t) =>
-    t.status === 'recruiting' || (t.status === 'draft' && canManageTournament(t.id)));
-
-  if (visible.length === 0) {
-    // まだ届いていないだけかもしれないので、そのときは仮置きを出す
-    // （「募集中の大会はありません」を読み込み中に出すと、来た人を追い返す）。
-    if (!db.hasLoadedOnce()) {
-      containerEl.appendChild(skeletonCards(3));
-      return;
-    }
-    containerEl.innerHTML = '<p class="empty-hint">募集中の大会はありません。</p>';
-    return;
-  }
-
-  // カードの形は募集・大会履歴・お知らせで共通（css の .card 系）
-  const list = document.createElement('div');
-  list.className = 'card-grid';
-
-  visible.forEach((t) => {
-    // カードの中にボタンやリンクを置かないので、カード全体を1つのリンクにできる。
-    // どこを押しても詳細へ行くため、スマートフォンでも押し外しにくい。
-    const card = document.createElement('a');
-    card.className = 'card';
-    card.href = pathFor('tournament', t.id);
-
-    const body = document.createElement('div');
-    body.className = 'card-body';
-    // 公開前の大会には「未公開」を付ける。これは進行状況（募集中・進行中・終了）
-    // ではなく、誰に見えているかの印 ── この一覧は運営に限り自分の未公開の大会も
-    // 混ぜて並べるので、印が無いと自分の目にも募集が始まったように見える。
-    // 開いた先ではページ先頭の帯（draftNotice）が同じことを詳しく言う。
-    body.innerHTML = `
-      <h2 class="card-title">${escapeHtml(t.name)}</h2>
-      <p class="card-date">${escapeHtml(tournamentWhenText(t.date) || '開催日未定')}</p>
-      ${t.status === 'draft' ? '<span class="status-chip status-unpublished">未公開</span>' : ''}
-    `;
-
-    // 締切は開催日のすぐ下に。一覧に出す数少ない値なのは、どの大会に急いで
-    // 入るべきかが、開いて回らなくても分かるようにするため。
-    const deadline = t.status === 'recruiting' ? entryDeadlineElement(t) : null;
-    if (deadline) body.querySelector('.card-date').after(deadline);
-
-    card.append(cardThumb(t.imageUrl, t.name), body);
-    list.appendChild(card);
-  });
-
-  containerEl.appendChild(list);
 }

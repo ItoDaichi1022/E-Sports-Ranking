@@ -2,7 +2,7 @@ import {
   state, getEntrantName, getEntrantMemberNames, getEntrantMemberIds,
   entrantIdOfPlayer, roundState, isRoundStarted, isStreamedMatch,
 } from './state.js';
-import { thirdPlaceMatchOf } from './bracket.js';
+import { roundLabel, thirdPlaceMatchOf } from './bracket.js';
 import { characterRowArtElement } from './characters.js';
 import { auth } from './auth.js';
 import { attachBracketZoom } from './bracketZoom.js';
@@ -255,8 +255,8 @@ function ownMatchBar(tournament, tournamentId, bracket) {
 
   const roundChip = document.createElement('span');
   roundChip.className = 'own-match-round';
-  // 三位決定戦は決勝と同じ回戦に属しているので、回戦名（F）ではなく試合の名前を出す
-  roundChip.textContent = match.isThirdPlace ? '3位決定戦' : round.name;
+  // 三位決定戦は決勝と同じ回戦に属しているので、回戦名（決勝）ではなく試合の名前を出す
+  roundChip.textContent = match.isThirdPlace ? '3位決定戦' : roundLabel(round.name);
 
   const opponentId = match.player1Id === myEntrant ? match.player2Id : match.player1Id;
   const vs = document.createElement('span');
@@ -486,7 +486,7 @@ function renderTree(ctx, containerEl, savedView) {
 
     const header = document.createElement('div');
     header.className = 'round-header';
-    header.textContent = round.name;
+    header.textContent = roundLabel(round.name);
     col.appendChild(header);
 
     col.appendChild(roundStatus(tournamentId, roundIndex, round));

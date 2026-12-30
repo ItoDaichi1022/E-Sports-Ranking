@@ -131,10 +131,9 @@ const jsFiles = readdirSync(path.join(ROOT, 'js')).filter((n) => n.endsWith('.js
 //       a, b,
 //     } from './state.js';
 // のように複数行にまたがるので、途中は行をまたげる必要がある。しかし [\s\S] で
-// 書くと、その手前にある副作用だけの import
-//     import './intro.js';
-// の行から探し始めたときに、引用符を越えて次の文の from まで一気に飲み込み、
-// intro.js が「無かったこと」になる（実際にそうなっていた）。
+// 書くと、その手前にある副作用だけの import（import './xxx.js'; の形）の行から
+// 探し始めたときに、引用符を越えて次の文の from まで一気に飲み込み、
+// その1本が「無かったこと」になる（実際にそうなっていた）。
 // [^'"] にしておけば引用符で必ず止まるので、文をまたげない。
 const STATIC_IMPORT = /^\s*import\s+(?:[^'"]*?\s+from\s+)?'\.\/([^']+)'/gm;
 
@@ -195,7 +194,7 @@ const eager = new Set();
 
 const preloaded = new Set(
   // [^>]* を挟んであるのは、属性が増えても拾い続けるため（fetchpriority="low" を足した）。
-  // ここが読めなくなると、27本全部が「先読みがない」という的外れな指摘に化ける。
+  // ここが読めなくなると、全部が「先読みがない」という的外れな指摘に化ける。
   [...html.matchAll(/<link rel="modulepreload" href="\/js\/([\w.-]+\.js)\?v=\d+"[^>]*>/g)].map((m) => m[1]),
 );
 
@@ -261,7 +260,7 @@ if (!appTag) {
   fail('index.html に /js/app.js の <script> がありません');
 } else if (!/\bfetchpriority="low"/.test(appTag)) {
   fail('/js/app.js の <script> に fetchpriority="low" がありません。'
-    + '\n     app.js は27本の依存がそろうまで動けないので、先に届いても意味がなく、'
+    + '\n     app.js は依存がすべてそろうまで動けないので、先に届いても意味がなく、'
     + '\n     その間 LCPになる画像から回線を奪います'
     + '\n     （index.html のこのタグの上に経緯が書いてあります）。');
 } else {
@@ -846,67 +845,33 @@ if (budgetProblems === 0) {
   console.log(`OK   index.html が指す画像${htmlImages.length}件は大きさの基準内（${IMAGE_BUDGET} バイト）`);
 }
 
-// ---- ホームの最初の1画面がJSを待たないか ----
+// ---- 中身を透明にして待つ仕組みが戻っていないか ----
 //
-// ホームのヒーロー（ロゴ・名乗り・サブタイトル・ボタン）は css/style.css の
-// 「ヒーローの登場（JSを通さない）」がCSSだけで出している。ここに .reveal を
-// 付け直すと、透明を解けるのが js/stage.js だけになり、約148KiBのモジュールが
-// 全部届くまでホームが白紙になる ── 届かなければ永久に真っ黒。
-// 実際にそうなっていて、ダウンロードするものが何も無い文字が出るまでに
-// 3,390ms かかっていた（Slow 4G・CPU4倍）。画面上は「なんとなく遅い」だけで、
-// 壊れないぶん気付けないので、ここで弾く。
+// 以前は、文字やカードを透明にしておき、JSが動いてから浮かび上がらせていた
+// （class="reveal" と js/stage.js、幕が開く js/intro.js）。飾りのために、JSが全部
+// 届くまで画面が白紙になり、届かなければずっと真っ黒だった ── 何も取りに
+// 行かなくてよい文字が出るまでに 3,390ms かかっていた（Slow 4G・CPU4倍）。
+// 演出ごと外したので、いまはHTMLとCSSが届いた時点で読める。
+//
+// 戻っても画面上は「なんとなく遅い」だけで壊れないぶん気付けないので、ここで弾く。
+// 順位発表の .reveal-card などは別物（名前が reveal- で始まるだけ）なので数えない。
 
-const css = readFileSync(path.join(ROOT, 'css', 'style.css'), 'utf8');
-
-const heroBody = /<div class="hero-body">([\s\S]*?)\n      <\/div>/.exec(html)?.[1];
-if (!heroBody) {
-  fail('index.html に <div class="hero-body"> が見つかりません（検査できません）');
-} else if (/class="[^"]*\breveal\b/.test(heroBody)) {
-  fail('ホームのヒーローに class="reveal" が付いています。'
-    + '\n     .reveal の opacity:0 を解けるのは js/stage.js だけなので、'
-    + '\n     モジュールが全部届くまでホームが白紙になります（届かなければ永久に）。');
-// 名前の終わりは \b ではなく \s*\{ で見る。\b はハイフンの手前でも成立するので、
-// hero-in を hero-in-unused に書き換えても素通りしてしまう（実際に素通りした）。
-} else if (!/@keyframes hero-in\s*\{/.test(css) || !/@keyframes hero-game-in\s*\{/.test(css)
-  || !/\.stage-ready \.hero-body > :not\(\.hero-game\)/.test(css)) {
-  fail('css/style.css の「ヒーローの登場（JSを通さない）」が見当たりません。'
-    + '\n     .reveal から外したヒーローを出すものが無くなると、ホームが永久に白紙になります。');
-} else {
-  console.log('OK   ホームのヒーローはJSを待たずに出る（.reveal に載っていない）');
-}
-
-// 幕の待ち時間（.intro-half-* の animation-delay）と、ヒーローの待ち時間
-// （--hero-gate）は同じ値でなければならない。片方だけ動かすと、幕が開いた先に
-// 空っぽのホームが出る（または逆に、幕の裏でヒーローが立ち上がり終える）。
-// 同じ数字が離れた2か所にあり、しかも画面を見比べないと分からないずれ方をする。
-const gateDelays = [...css.matchAll(/animation: intro-open-[lr] [^;]*?([\d.]+)s both;/g)].map((m) => m[1]);
-const heroGate = /--hero-gate:\s*([\d.]+)s/.exec(css)?.[1];
-if (gateDelays.length !== 2 || !heroGate) {
-  fail(`幕の animation-delay（${gateDelays.length}件）か --hero-gate（${heroGate ?? 'なし'}）が読めません`);
-} else if (new Set([...gateDelays, heroGate]).size !== 1) {
-  fail(`幕の待ち時間（${gateDelays.join(' / ')}s）とヒーローの待ち時間（${heroGate}s）が違います。`
-    + '\n     幕が開いた先に空っぽのホームが出るか、幕の裏でヒーローが立ち上がり終えます。'
-    + '\n     css/style.css の .intro-half-* と --hero-gate を同じ値にすること。');
-} else {
-  console.log(`OK   幕とヒーローの待ち時間がそろっている（${heroGate}s）`);
-}
-
-// ヒーローの待ち時間は <html class="intro-on"> が決める。付け忘れると幕より先に
-// ヒーローが立ち上がり、幕の裏で登場が終わってしまう。
-// 逆に、幕の後始末でこの印まで外すと animation-delay の指定が当たらなくなり、
-// アニメーションが頭から掛け直される（立ち上がりかけたヒーローが伏せてやり直す）。
-if (/\.intro-on\b/.test(css)) {
-  if (!/classList\.add\([^)]*'intro-on'[^)]*\)/.test(html)) {
-    fail("index.html の <head> が 'intro-on' を付けていません。"
-      + '\n     ヒーローが幕より先に立ち上がり、幕の裏で登場が終わります。');
-  } else if (/classList\.remove\([^)]*'intro-on'[^)]*\)/.test(html)) {
-    fail("index.html が 'intro-on' を外しています。"
-      + '\n     待ち時間の指定が途中で当たらなくなり、ヒーローの登場が頭から掛け直されます'
-      + '\n     （立ち上がりかけた文字が一度伏せてやり直す）。外すのは js/intro.js の'
-      + '\n     unlockHero だけで、あちらは開門が始まる前かどうかを確かめている。');
-  } else {
-    console.log("OK   'intro-on' は <head> で付き、途中で外れない");
+const waitsForJs = [];
+for (const [where, body] of placesToCheck) {
+  for (const [, list] of body.matchAll(/class="([^"]+)"/g)) {
+    if (list.trim().split(/\s+/).includes('reveal')) waitsForJs.push(`${where} の class="${list}"`);
   }
+}
+for (const [, name] of cssText('style.css').matchAll(/\.(reveal|stage-ready|intro-on)(?![\w-])/g)) {
+  waitsForJs.push(`css/style.css の .${name}`);
+}
+if (waitsForJs.length) {
+  fail('中身を透明にしてJSを待つ仕組みが戻っています:\n       '
+    + [...new Set(waitsForJs)].join('\n       ')
+    + '\n     JSが全部届くまで画面が白紙になります（届かなければずっと）。'
+    + '\n     文字やカードは、最初から見える状態で置くこと。');
+} else {
+  console.log('OK   どの画面の文字も、JSを待たずに見える');
 }
 
 // ---- <img> の width/height が実寸と合っているか ----

@@ -113,8 +113,11 @@ export function getPlayerStats(playerId, record) {
   const tournamentIds = new Set(entries.map((e) => e.tournamentId));
   playerMatches.forEach((m) => tournamentIds.add(m.tournamentId));
 
+  // 【始まっていない大会は入れない】エントリーしただけの大会には成績が無く、
+  // 「—」の行が戦績のいちばん上に並んでしまう。これから出る大会は、
+  // 本人の「エントリー状況」と、大会のページの出場選手に出ている。
   const tournaments = state.tournaments
-    .filter((t) => tournamentIds.has(t.id))
+    .filter((t) => tournamentIds.has(t.id) && ['running', 'finished'].includes(t.status))
     .map((t) => {
       const tm = playerMatches.filter((m) => m.tournamentId === t.id);
       return {

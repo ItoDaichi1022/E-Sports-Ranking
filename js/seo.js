@@ -37,12 +37,12 @@ const SITE_X_HANDLE = '@tomokkugyu';
 const SITE_X_URL = `https://x.com/${SITE_X_HANDLE.slice(1)}`;
 
 // 説明文が無いページで使う、サイト共通の一文。
-const SITE_DESCRIPTION = 'コミュニティの大会運営と個人ランキングをまとめて扱う場所。'
-  + '対戦表・戦績・順位を誰でも見られます。';
+const SITE_DESCRIPTION = '「フラッシュパーティー」の大会サイトです。'
+  + '対戦表・成績・出場選手を、ログインなしで見られます。';
 
 // プレビュー画像が無いときの絵。?v= は index.html と同じ版数に合わせる
 // （/img/* は1年 immutable なので、差し替えたら番号も上げること）。
-const FALLBACK_IMAGE = '/img/icon.png?v=221';
+const FALLBACK_IMAGE = '/img/icon.png?v=223';
 
 // ページの題（h1）と同じ言葉を使う。検索結果とページの中身で名前が違うと、
 // 開いた人に「別のページに来た」と思わせる。
@@ -436,8 +436,8 @@ export function buildPageMeta(page, data = {}, origin) {
     extraNode = newsArticleNode(announcement, { url, image, description, origin });
   } else if (page === 'home') {
     heading = '';
-    description = `${SITE_NAME}は、大会の運営とランキングの集計をひとつにまとめた場所。`
-      + '対戦表・戦績・順位を、ログインなしで全部のぞけます。';
+    // index.html の description と同じ文にそろえる（開いた瞬間とJSが動いたあとで変わらないように）
+    description = `${SITE_DESCRIPTION}エントリーと試合の進行はDiscordで行います。`;
   } else {
     // データがまだ来ていない詳細ページも、いったんここに落ちる。
     // 「大会」「選手」のような入れ物の名前を出しておき、届いたら呼び直しで差し替える。

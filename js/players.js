@@ -75,12 +75,10 @@ export function renderPlayerTable(containerEl, options = {}) {
 
   containerEl.innerHTML = '';
 
-  // 検索していないときは一覧を出さない。全員を並べても探している人は見つからず、
+  // 検索していないときは何も出さない。全員を並べても探している人は見つからず、
   // 選手が増えるほど重くなるだけだから（名前で絞ってから見せる）。
-  if (status === 'idle') {
-    containerEl.innerHTML = '<p class="empty-hint">上の欄に名前を入力すると、選手を検索できます。</p>';
-    return;
-  }
+  // 何をすればよいかは、入力欄とその上の説明が言っている。
+  if (status === 'idle') return;
 
   if (status === 'error') {
     containerEl.innerHTML = `<p class="empty-hint">${escapeHtml(errorMessage || '検索に失敗しました。')}</p>`;
@@ -98,7 +96,7 @@ export function renderPlayerTable(containerEl, options = {}) {
   const visiblePlayers = players;
 
   if (visiblePlayers.length === 0) {
-    containerEl.innerHTML = '<p class="empty-hint">検索条件に一致する選手がいません。</p>';
+    containerEl.innerHTML = '<p class="empty-hint">この名前の選手は見つかりませんでした。</p>';
     return;
   }
 

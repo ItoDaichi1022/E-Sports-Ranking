@@ -2,7 +2,7 @@
 //
 // 【なぜ切り出したか】
 //   同じ判断が、離れた2か所で要る。
-//     * 状態のバッジに何と書くか（js/app.js）
+//     * 状態の札に何と書くか（js/entries.js のカードと、js/app.js の大会のページ）
 //     * 構造化データの eventStatus に何を入れるか（js/seo.js → worker/index.js）
 //   それぞれの場所で `status === 'recruiting'` を書いていくと、定員や締切の扱いが
 //   少しずつ食い違う ── 画面には「締切を過ぎた」と出ているのに
@@ -32,6 +32,15 @@ export const STATUS_LABELS = {
 // 出場枠の数え方の呼び名。チーム戦の定員16は「16チーム」であって16人ではない。
 export function entrantUnit(tournament) {
   return tournament?.matchType === '2v2' ? 'チーム' : '人';
+}
+
+// 大会の規模の表示。ブラケットの枠になるのはチーム戦ではチームなので、
+// 「16チーム」を主にしつつ、実際に出た人数も添える。
+// 数えるのは、出場者の行を読み込んでいない大会でも出せる entrantCount / participantCount
+// （一覧では行そのものを持っていない。js/state.js の説明を参照）。
+export function entrantCountLabel(tournament) {
+  const count = `${tournament.entrantCount}${entrantUnit(tournament)}`;
+  return tournament.matchType === '2v2' ? `${count}（${tournament.participantCount}人）` : count;
 }
 
 // 締切のDate。未設定と、壊れた値（手で書き換えられた場合）はどちらも null にして、

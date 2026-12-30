@@ -14,11 +14,8 @@ export const state = {
   // 手元にあることを確かめること ── といっても撒くのではなく、読み込む側
   // （loadAll・ensureTournamentDetail）がまとめて揃えている。
   //
-  // 人数だけが要る場所（ホームの「登録選手 N人」）は下の playerCount を見る。
+  // 【この配列の長さを、登録選手の人数として出さないこと】手元に引けた人数でしかない。
   players: [],
-  // 登録選手の総数。行を運ばずDB側で数えた値（loadAll の playerCount）。
-  // state.players.length は「手元に引けた人数」でしかないので、こちらと混同しないこと。
-  playerCount: 0,
   // { id, name, date, format, matchType, matchTypeNote, entrantIds: [], entrantSeeds: [],
   //   participantIds: [], teams: [], entrantCount, participantCount, weight, rules,
   //   imageUrl, status, capacity }

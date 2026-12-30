@@ -54,6 +54,7 @@
 import * as db from './db.js';
 import { state, findTournament, getEntrantName, getEntrantMemberNames, getEntrantMemberIds }
   from './state.js';
+import { roundLabel } from './bracket.js';
 import { supabase } from './supabaseClient.js';
 import { escapeHtml, safeUrl, initialOf } from './util.js';
 import { pathFor } from './router.js';
@@ -79,16 +80,9 @@ const MODE_CONTROL = 'control';
 // ── 戻す相手がおらず、次に描くときは必ず render が入れ直すため。
 let mode = MODE_VIEW;
 
-// 回戦名の見せ方。ブラケットが持っているのは F / SF / QF / R3 という短い記号で、
-// これは対戦表の中で場所を取らないための表記。中継の画に出す札は読ませる字にする。
-const ROUND_LABEL = { F: '決勝', SF: '準決勝', QF: '準々決勝' };
-
+// 中継の画に出す回戦名。三位決定戦は決勝と同じ回戦に属しているので、試合の名前を出す。
 function roundLabelOf(match, round) {
-  if (match?.isThirdPlace) return '3位決定戦';
-  const name = round?.name ?? '';
-  if (ROUND_LABEL[name]) return ROUND_LABEL[name];
-  const r = /^R(\d+)$/.exec(name);
-  return r ? `${r[1]}回戦` : name;
+  return match?.isThirdPlace ? '3位決定戦' : roundLabel(round?.name);
 }
 
 // ---------------------------------------------------------------------------

@@ -296,7 +296,6 @@ export const ALL_PARTS = [
 // 問い合わせが失敗したときに画面へ出す名前。
 const QUERY_LABELS = {
   players: '選手の読み込み',
-  playerCount: '登録選手数の読み込み',
   bannedPlayers: '利用停止中の選手の読み込み',
   tournaments: '大会の読み込み',
   teams: 'チームの読み込み',
@@ -348,17 +347,13 @@ export async function loadAll(parts = null) {
     // ホームを開いただけの人にも全員分が降りてきて、登録者が増えるほど、
     // 誰がどのページを見ても重くなり続ける作りだった。
     //
-    // いま取るのは2つだけ。
-    //   1. 人数（行はゼロ。ホームの「登録選手 N人」に要る）
-    //   2. 既に手元に持っている人の、最新の中身
+    // いま取るのは、既に手元に持っている人の最新の中身だけ。
     //
-    // 【2が要る理由】手元の行を取り直さないと、誰かが改名しても、その人を
+    // 【取り直しが要る理由】手元の行を取り直さないと、誰かが改名しても、その人を
     // 一度でも見た人の画面には古い名前が残り続ける（以前は毎回作り直していたので
     // 勝手に直っていた）。持っている人だけなので、増えても際限なく重くならない。
     //
     // 必要な選手を新しく取るのは ensurePlayers（下）。
-    queries.playerCount = supabase.from('players').select('id', { count: 'exact', head: true });
-
     const heldIds = state.players.map((p) => p.id);
     queries.players = heldIds.length
       ? supabase.from('players').select(PLAYER_LIST_COLUMNS).in('id', heldIds)
@@ -534,7 +529,6 @@ export async function loadAll(parts = null) {
   }
 
   if (want.has('players')) {
-    state.playerCount = r.playerCount.count ?? 0;
     // 作り直さず、手元の行に上書きする。作り直すと、画面が掴んでいる参照が
     // 古いものになり、そちらを見ている表示だけが更新から取り残される。
     rememberPlayers(r.players.data.map(toPlayer));

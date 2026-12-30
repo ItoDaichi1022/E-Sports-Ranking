@@ -89,10 +89,8 @@
 }
 
 .char-chip-main-tag {
-  font-family: var(--font-display);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.18em;
   color: var(--accent-bright);
 }
 
@@ -102,7 +100,7 @@
 }
 
 .char-chip-skin {
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   color: var(--text-faint);
 }
 
@@ -121,8 +119,8 @@
   border-radius: var(--r-sm);
   background: none;
   box-shadow: none;
-  color: var(--text-faint);
-  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-size: 0.8rem;
   font-weight: 600;
 }
 
@@ -196,10 +194,8 @@ dialog.char-picker { max-width: 56rem; }
   border-radius: var(--r-pill);
   background: var(--surface-3);
   color: var(--text-dim);
-  font-family: var(--font-display);
-  font-size: 0.58rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
   white-space: nowrap;
 }
 
@@ -232,20 +228,15 @@ dialog.char-picker { max-width: 56rem; }
 
 .char-picker-head {
   margin: 0 0 0.75rem;
-  font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
 }
 
 .char-skin-group { margin-bottom: 1.25rem; }
 
-/* 小見出しは左の縦線で示す（このサイトの本文小見出しの決まりに合わせる） */
 .char-skin-title {
   margin: 0 0 0.5rem;
-  padding-left: 0.6rem;
-  border-left: 2px solid var(--accent);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 700;
 }
 
@@ -279,7 +270,7 @@ dialog.char-picker { max-width: 56rem; }
 }
 
 .char-tile-label {
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
   text-align: center;
@@ -287,7 +278,7 @@ dialog.char-picker { max-width: 56rem; }
 }
 
 .char-tile-note {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--text-faint);
 }
 
@@ -299,7 +290,7 @@ dialog.char-picker { max-width: 56rem; }
 .char-tile.is-selected {
   border-color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: 0 0 0 1px var(--accent-ring), 0 0 18px -6px var(--glow);
+  box-shadow: 0 0 0 1px var(--accent-ring);
 }
 
 /* 上限まで選んだあと、選べないマスは押せないことを見た目でも示す */
@@ -316,10 +307,8 @@ dialog.char-picker { max-width: 56rem; }
   border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--accent-fg);
-  font-family: var(--font-display);
-  font-size: 0.6rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
 }
 
 /* ---- 一覧の行に敷くメインキャラクター（ランキング・選手検索）----
@@ -520,9 +509,8 @@ dialog.char-picker { max-width: 56rem; }
   gap: 0.47cqw;
   margin-top: auto;
   padding: 2.57cqw 3.27cqw;
-  border-left: 0.87cqw solid var(--accent);
-  border-radius: 0 var(--r) var(--r) 0;
-  background: linear-gradient(90deg, var(--accent-soft), transparent 90%);
+  border-radius: var(--r);
+  background: var(--accent-soft);
 }
 
 /* 【折り返さない】順位も、その下の但し書き（「ランキング対象外」「ランキング未公開」）も
@@ -673,12 +661,8 @@ dialog.char-picker { max-width: 56rem; }
 
 .profile-block-title {
   margin: 0 0 0.6rem;
-  font-family: var(--font-display);
-  font-size: 0.78rem;
+  font-size: 0.95rem;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
-  text-transform: uppercase;
 }
 
 /* どの画面でも1列。置き場所が島の下でも横でも、使えるのはカードの半分ほどの幅で、
@@ -689,7 +673,7 @@ dialog.char-picker { max-width: 56rem; }
   gap: 0.6rem;
 }
 
-/* 順位を左端の帯に置いて、大会名より先に目に入るようにする。
+/* 順位を左端に置いて、大会名より先に目に入るようにする。
    「何位だったか」が戦績の主語で、大会名はその補足。 */
 .result-card {
   display: flex;
@@ -697,17 +681,13 @@ dialog.char-picker { max-width: 56rem; }
   gap: 0.85rem;
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--border-soft);
-  border-left: 3px solid var(--border-strong);
   border-radius: var(--r);
   background: var(--surface-2);
   color: inherit;
   text-decoration: none;
 }
 
-.result-card:hover {
-  border-color: var(--border-strong);
-  border-left-color: var(--accent);
-}
+.result-card:hover { border-color: var(--border-strong); }
 
 .result-place {
   flex: none;
@@ -718,10 +698,7 @@ dialog.char-picker { max-width: 56rem; }
   color: var(--text-dim);
 }
 
-/* 金銀銅はランキング表と同じ考え方で色を分ける（順位の印が情報として上） */
-.result-card.is-1st { border-left-color: #b8860b; }
-.result-card.is-2nd { border-left-color: #708090; }
-.result-card.is-3rd { border-left-color: #a0522d; }
+/* 優勝・準優勝・3位だけ、金銀銅の色にする */
 .result-card.is-1st .result-place { color: #d4a017; }
 .result-card.is-2nd .result-place { color: #9aa7b4; }
 .result-card.is-3rd .result-place { color: #c1743f; }
@@ -740,8 +717,8 @@ dialog.char-picker { max-width: 56rem; }
 }
 
 .result-meta {
-  font-size: 0.76rem;
-  color: var(--text-faint);
+  font-size: 0.82rem;
+  color: var(--text-dim);
 }
 
 /* ---- 3段目: すべての戦歴（畳んである）---- */
@@ -796,11 +773,9 @@ dialog.char-picker { max-width: 56rem; }
 }
 
 .player-chip-label {
-  font-family: var(--font-display);
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .player-chip code { font-size: 0.82rem; }
@@ -915,7 +890,7 @@ dialog.char-picker { max-width: 56rem; }
      2列まで落ちると、目当てのキャラクターに着くまで延々スクロールになる。 */
   .char-grid { grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); }
   .char-tile img { height: 4.25rem; }
-  .char-tile-label { font-size: 0.72rem; }
+  .char-tile-label { font-size: 0.76rem; }
 
   /* 一覧の高さはビューポート基準のままだと、下の決定ボタンと競り合う。
      スマートフォンでは画面の半分弱に固定する。 */

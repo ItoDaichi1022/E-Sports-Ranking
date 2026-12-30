@@ -71,7 +71,6 @@
   --accent-bright: #b2e54a;
   --accent-soft: rgba(147, 213, 0, 0.12);
   --accent-ring: rgba(147, 213, 0, 0.55);
-  --glow: rgba(147, 213, 0, 0.16);
 
   /* ---- 字体 ----
      Windowsの既定（Yu Gothic UI）は、かなの幅が詰まっていて長い文が読みにくい。
@@ -449,7 +448,15 @@ body > header {
   }
 
   /* 広い画面では、右端のアイコンの隣に同じ言葉が出ている */
-  #nav-profile-link { display: none; }
+  #main-nav #nav-profile-link { display: none; }
+}
+
+/* 横に並べ始めてすぐの幅では、項目の間を詰める（運営は項目が1つ多く、
+   詰めないとサイト名が「IgniteA…」と切れる） */
+@media (min-width: 900px) and (max-width: 1080px) {
+  .site-title { margin-right: 0.4rem; }
+
+  #main-nav a { padding: 0.35rem 0.6rem; }
 }
 
 /* 保存中などのメッセージ行 */
@@ -1878,6 +1885,10 @@ a.card:hover {
   color: var(--accent-bright);
 }
 
+/* 「楽天で購入」の赤いボタン。生成コードの幅が狭く、放っておくと「購入」だけが
+   赤い面の外の2行目へ落ちる */
+.setup-buy a > div { white-space: nowrap; }
+
 /* 価格などの地の文。生成コードの黒文字（color:#000000）を暗い面でも読める色へ。
    table の中だけを狙う ── .setup-buy 直下まで含めると、こちらで書いている
    .setup-buy-label（薄い色）と .setup-item-note まで塗り替えてしまう。 */
@@ -2020,22 +2031,20 @@ a.card:hover {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  flex-wrap: wrap;
   margin-bottom: 1rem;
 }
 
-/* 共有と歯車は、折り返しても右に置く。
+/* 共有と歯車は、いつも題の右上に置く。長い題は、題のほうを折り返す。
    【左に来ると歯車の一覧が画面の外へ出る】.action-menu-list は right: 0 で
-   ボタンの右端に揃え、そこから左へ開く（下のその節を参照）。狭い画面では
-   この行が題の下へ折り返し、既定では左端から並ぶ ── そうなると一覧は
-   さらに左へ開こうとして、「大会情報を編集」の文字が画面の外で切れる。
-   折り返した行でも右端に寄せておけば、開く先は必ず画面の内側になる。 */
+   ボタンの右端に揃え、そこから左へ開く（下のその節を参照）。 */
 .bracket-page-header .row-actions {
+  flex: none;
+  flex-wrap: nowrap;
   margin-left: auto;
-  justify-content: flex-end;
 }
 
 .bracket-title-block {
+  flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: break-word;
   word-break: break-word;
@@ -2165,25 +2174,26 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
 }
 
 .report-review-title {
-  margin: 0 0 0.4rem;
-  font-family: var(--font-display);
+  margin: 2.2rem 0 0.4rem;
   font-size: 1.1rem;
 }
 
+.report-review-title:first-child { margin-top: 0; }
+
 .report-card {
   margin-top: 0.9rem;
-  padding: 0.85rem;
+  padding: 1rem 1.1rem;
   border: 1px solid var(--border);
   border-radius: var(--r);
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 /* 閾値に届いた選手だけ縁を立てる。並びの上のほうに来るうえ、
    ここだけ色が付くので、開いた瞬間にどれを読むべきかが分かる。 */
-.report-card.is-candidate {
-  border-color: var(--danger);
-  box-shadow: inset 3px 0 0 var(--danger);
-}
+.report-card.is-candidate { border-color: var(--danger); }
+
+/* 押すもの（利用停止・却下）は、読むものから離す */
+.report-card .row-actions { margin-top: 0.9rem; }
 
 .report-card-head {
   display: flex;
@@ -2205,9 +2215,10 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
 }
 
 .report-details summary {
+  padding: 0.25rem 0;
   cursor: pointer;
   color: var(--text-dim);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
 .report-list,

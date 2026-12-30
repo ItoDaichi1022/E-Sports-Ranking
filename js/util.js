@@ -37,6 +37,12 @@ export function avatarHtml(player, size = 'md') {
   return `<span class="avatar avatar-${size}">${escapeHtml(initialOf(player?.currentName))}</span>`;
 }
 
+// 動きを減らす設定にしている人か。CSSの動きは css/style.css の
+// prefers-reduced-motion がまとめて止めるので、これを見るのはJSで動かすものだけ。
+export function prefersReducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 // 読み込み中の仮置き（スケルトン）。
 //
 // 【なぜ「ありません」と出し分けるか】データが届く前の一覧は空っぽなので、
@@ -47,7 +53,9 @@ export function avatarHtml(player, size = 'md') {
 //
 // 読み上げには載せない（aria-hidden）。中身の無い箱を読み上げても意味がなく、
 // 器そのものに aria-busy を付けて「読み込み中」だけを伝える。
-export function skeletonCards(count = 3, { tall = false } = {}) {
+//
+// chip は、題の上に状態の札が付くカード（大会）かどうか。お知らせには付かない。
+export function skeletonCards(count = 3, { chip = true } = {}) {
   const list = document.createElement('div');
   list.className = 'card-grid';
   list.setAttribute('aria-busy', 'true');
@@ -58,10 +66,10 @@ export function skeletonCards(count = 3, { tall = false } = {}) {
     card.className = 'card is-skeleton';
     card.setAttribute('aria-hidden', 'true');
     card.innerHTML = `
-      <div class="card-thumb${tall ? ' is-tall' : ''} skeleton-block"></div>
       <div class="card-body">
-        <p class="skeleton-line skeleton-line-title"></p>
-        <p class="skeleton-line skeleton-line-meta"></p>
+        ${chip ? '<span class="skeleton-line skeleton-line-chip"></span>' : ''}
+        <span class="skeleton-line skeleton-line-title"></span>
+        <span class="skeleton-line skeleton-line-meta"></span>
       </div>`;
     list.appendChild(card);
   }
@@ -85,24 +93,19 @@ export function skeletonRows(count = 6, columns = 3) {
   return frag;
 }
 
-// 一覧に並ぶカード（募集・大会履歴・お知らせ）の画像枠。
+// 一覧に並ぶカード（大会・お知らせ）に添える画像。無ければ null を返す。
 //
-// 枠の高さは固定し、中の画像は切り抜かずに全体を収める。画像が無いときは
-// 見出しの頭文字で枠を埋めるので、画像の有無でカードの高さが変わらず一覧が乱れない。
-// tall は、詳細ページを持たず一覧が画像を見る唯一の場所になる用途（お知らせ）向け。
-export function cardThumb(imageUrl, fallbackName, { tall = false } = {}) {
-  const el = document.createElement('div');
-  el.className = `card-thumb${tall ? ' is-tall' : ''}`;
-
-  // 枠は160px（お知らせは260px）しかないので、原本ではなく枠に見合う大きさで
-  // 配ってもらう（js/imageUrl.js）。一覧には何枚も並ぶので、ここが一番効く。
+// 【代わりの絵や頭文字で枠を埋めないこと】画像の無い大会のほうが多いので、
+// 灰色の枠ばかりが並んで、肝心の大会名と日時が隅に追いやられる。
+export function cardThumb(imageUrl) {
+  // 出る大きさは小さいので、原本ではなく見合う大きさで配ってもらう
+  // （js/imageUrl.js）。一覧には何枚も並ぶので、ここが一番効く。
   const url = safeUrl(cardImageUrl(imageUrl));
-  if (url) {
-    el.innerHTML = `<img src="${escapeHtml(url)}" alt="" loading="lazy">`;
-  } else {
-    el.classList.add('is-empty');
-    el.textContent = initialOf(fallbackName);
-  }
+  if (!url) return null;
+
+  const el = document.createElement('div');
+  el.className = 'card-thumb';
+  el.innerHTML = `<img src="${escapeHtml(url)}" alt="" loading="lazy">`;
   return el;
 }
 
@@ -294,8 +297,7 @@ export function createSearchRunner({
 // 開始時刻まで持つようになったので、生の値をそのまま画面に出すことはできない
 // ── ISO文字列（2026-08-15T11:00:00+00:00）が並んでしまう。
 //
-// 【見る人の地域時刻で出す】締切（entryDeadlineText）と同じ扱いにそろえる。
-// 日本から見れば日本時間になり、同じ画面の中で締切と開催日時の基準が食い違わない。
+// 【見る人の地域時刻で出す】締切（js/entries.js）もこの関数で出すので、基準がずれない。
 // サーバー側（worker/index.js → js/seo.js）だけは日本時間で固定する ── あちらは
 // UTCで動くので、見る人の時刻に合わせようがない。
 const WHEN_FORMAT = {
@@ -312,8 +314,7 @@ export function tournamentWhenText(iso) {
   return at.toLocaleString('ja-JP', WHEN_FORMAT);
 }
 
-// 日付だけの 'YYYY-MM-DD'。期間で絞る場面（ランキングの集計期間・ホームの
-// 「直近3か月」）で使う。
+// 日付だけの 'YYYY-MM-DD'。ランキングの集計期間で絞るときに使う（js/ranking.js）。
 //
 // 【ISO文字列の頭を切り出さないこと】あれはUTCなので、日本時間の朝9時より前に
 // 開いた大会は前日の日付になる。日をまたぐ側にいる大会が、集計期間から
