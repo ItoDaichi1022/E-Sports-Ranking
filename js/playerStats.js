@@ -2,7 +2,7 @@ import { state, findTournament, isTeamTournament, getPlayerName } from './state.
 import { tournamentTier } from './tournamentTier.js';
 
 // 「勝ち上がりの深さ」を表示用のラベルにする。優勝=1、準優勝=2、ベストN=N。
-function depthLabel(depth) {
+export function depthLabel(depth) {
   if (depth <= 1) return '優勝';
   if (depth === 2) return '準優勝';
   // 3 が入るのは三位決定戦を行った大会だけ。行わない大会では準決勝で負けた2人とも

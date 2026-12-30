@@ -81,13 +81,15 @@ js/
   util.js              エスケープ・URL検証・アイコン描画の共通処理
   tournamentTier.js    参加人数から大会規模Tierを判定
   vendor/supabase.js   supabase-js（同梱。CDNに依存しないため）
-worker/index.js        URLをサーバー側で受ける小さなWorker。仕事は3つ。
+worker/index.js        URLをサーバー側で受ける小さなWorker。仕事は4つ。
                        (1) /tournaments/{ID}/ のようなページのURLに index.html を返す
                            （直リンクとリロードを404にしないため）
                        (2) その <head> に、そのページの title・og:・canonical・
                            構造化データを埋めて返す（HTMLRewriter）。文言を作るのは
                            ブラウザ側と同じ js/seo.js。UAでの出し分けはしない
                        (3) 古い共有リンク /t/{大会ID} を新URLへ301
+                       (4) 順位と戦績をデータで返す（/ranking.json。中身は
+                           worker/rankingData.js）。ランキング動画を作るAIが読む
 bot/                   Discordボット（サイトとは別のWorker。準備の手順は bot/README.md）
 supabase/
   schema.sql           テーブル・RLS・トリガー・RPC

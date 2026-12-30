@@ -1,4 +1,4 @@
-// このサイトのURLをサーバー側で受け持つ Worker。仕事は3つある。
+// このサイトのURLをサーバー側で受け持つ Worker。仕事は4つある。
 //
 // 【1. アプリのページを配る（SPAフォールバック）】
 //   画面はハッシュ（#tournament/xxx）ではなくパス（/tournaments/xxx/）で切り替える。
@@ -31,6 +31,9 @@
 //   （/tournaments/{id}/）が同じものを返せるので、301で送るだけの受け皿にしてある。
 //   SNSやDMに残っている古いリンクは、301を辿った先で正しいプレビューになる。
 //
+// 【4. 順位と戦績をデータで返す（/ranking.json）】
+//   ランキング動画を作るAI（Claude）が読む口。中身は worker/rankingData.js。
+//
 // 【ここに来るリクエスト】
 //   静的アセット（css/・js/・img/ …）は Cloudflare がこのWorkerより先に返す。
 //   例外は「/」だけで、こちらはトップページにも og: と構造化データを入れたいので、
@@ -47,6 +50,7 @@
 // どちらも読み込んだだけでは window に触らないので、Cloudflare 上でも動く。
 import { matchPath, pathFor, VIEW_ID_OF } from '../js/router.js';
 import { buildPageMeta } from '../js/seo.js';
+import { rankingData, RANKING_DATA_PATH } from './rankingData.js';
 
 // 古い共有リンクの入口。中身は /tournaments/{id}/ に移した。
 const SHARE_PREFIX = '/t/';
@@ -70,6 +74,9 @@ export default {
       const id = safeDecode(url.pathname.slice(SHARE_PREFIX.length).replace(/\/+$/, ''));
       return Response.redirect(`${url.origin}${pathFor('tournament', id)}`, 301);
     }
+
+    // 動画作り用の、順位と戦績のデータ。拡張子付きなので、下の判定より先に見る。
+    if (url.pathname === RANKING_DATA_PATH) return rankingData(request, env, url);
 
     // 実在するファイルは Cloudflare がこのWorkerより先に返している。ここへ来る
     // 拡張子付きのURLは、綴り違いか消したファイル。
@@ -271,7 +278,7 @@ function escapeAttr(s) {
 // 取りに行く ── 40KBを2回配ったうえ、preload が LCP の役に立たなくなる。
 // 画面は普通に出るので気付けない。版数を上げるときは、こちらも一緒に上げること
 // （scripts/check-cache-version.mjs が両者を突き合わせて止める）。
-const HOME_LOGO = '/img/game-logo.webp?v=224';
+const HOME_LOGO = '/img/game-logo.webp?v=225';
 
 // index.html に既にある行は中身だけ差し替え、無い行はここで足す。
 //

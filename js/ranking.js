@@ -184,41 +184,47 @@ function runScoring(state) {
     maxIterations, convergenceEpsilon, maxStepPerIteration,
   } = RANKING_CONFIG;
 
-  const scores = new Map();
-  participantIds.forEach((id) => scores.set(id, initialScore));
+  // 選手と試合を番号で引く配列に並べ直してから回す。反復のたびに全試合を通るので、
+  // ID（文字列）で引く Map のままだと、ここが計算時間のほとんどを占める
+  // （サーバー側の /ranking.json は、1回に使える計算時間が短い）。
+  const ids = [...participantIds];
+  const indexOf = new Map(ids.map((id, i) => [id, i]));
+  const winners = Int32Array.from(rankedMatches, (m) => indexOf.get(m.winnerId));
+  const losers = Int32Array.from(rankedMatches, (m) => indexOf.get(m.loserId));
+  const weights = Float64Array.from(rankedMatches, (m) => weightOf(m.tournamentId));
+  const current = new Float64Array(ids.length).fill(initialScore);
+
+  // surplus: 勝ち星の余剰（実際の結果 − 期待勝率）の合計。プラスなら上げる方向。
+  // information: そのスコア帯で1点動かしたときの効きの大きさ。勝率が五分に近い試合ほど
+  // 大きく、力量差がはっきりしている試合ほど小さい（＝動かしても情報が増えない）。
+  const surplus = new Float64Array(ids.length);
+  const information = new Float64Array(ids.length);
 
   for (let iter = 0; iter < maxIterations; iter += 1) {
-    // surplus: 勝ち星の余剰（実際の結果 − 期待勝率）の合計。プラスなら上げる方向。
-    // information: そのスコア帯で1点動かしたときの効きの大きさ。勝率が五分に近い試合ほど
-    // 大きく、力量差がはっきりしている試合ほど小さい（＝動かしても情報が増えない）。
-    const surplus = new Map();
-    const information = new Map();
-    participantIds.forEach((id) => {
-      surplus.set(id, 0);
-      information.set(id, 0);
-    });
+    surplus.fill(0);
+    information.fill(0);
 
-    rankedMatches.forEach((m) => {
-      const weight = weightOf(m.tournamentId);
-      const winnerProb = winProbability(scores.get(m.winnerId), scores.get(m.loserId));
+    for (let k = 0; k < winners.length; k += 1) {
+      const winner = winners[k];
+      const loser = losers[k];
+      const winnerProb = winProbability(current[winner], current[loser]);
       // 勝者から見た余剰。敗者にはそのまま符号を反転して入る（合計は必ず釣り合う）。
-      const gain = weight * (1 - winnerProb);
-      const info = weight * winnerProb * (1 - winnerProb);
+      const gain = weights[k] * (1 - winnerProb);
+      const info = weights[k] * winnerProb * (1 - winnerProb);
 
-      surplus.set(m.winnerId, surplus.get(m.winnerId) + gain);
-      surplus.set(m.loserId, surplus.get(m.loserId) - gain);
-      information.set(m.winnerId, information.get(m.winnerId) + info);
-      information.set(m.loserId, information.get(m.loserId) + info);
-    });
+      surplus[winner] += gain;
+      surplus[loser] -= gain;
+      information[winner] += info;
+      information[loser] += info;
+    }
 
     let maxDelta = 0;
-    const nextScores = new Map();
-    participantIds.forEach((id) => {
+    for (let i = 0; i < current.length; i += 1) {
       // 仮想相手（初期値）との引き分けを priorMatches 回ぶん足す。実際の試合とまったく
       // 同じ形で足すので、試合数が増えれば自然に効きが薄れていく。
-      const priorProb = winProbability(scores.get(id), initialScore);
-      const totalSurplus = surplus.get(id) + priorMatches * (0.5 - priorProb);
-      const totalInfo = information.get(id) + priorMatches * priorProb * (1 - priorProb);
+      const priorProb = winProbability(current[i], initialScore);
+      const totalSurplus = surplus[i] + priorMatches * (0.5 - priorProb);
+      const totalInfo = information[i] + priorMatches * priorProb * (1 - priorProb);
 
       // 余剰（勝ち星の単位）を、効きの大きさでスコアの単位（点）に直す。
       // Math.LN10 は、期待勝率が10のべき乗で書かれていることから出てくる係数。
@@ -226,13 +232,14 @@ function runScoring(state) {
       const step = Math.max(-maxStepPerIteration, Math.min(maxStepPerIteration, rawStep));
 
       maxDelta = Math.max(maxDelta, Math.abs(step));
-      nextScores.set(id, scores.get(id) + step);
-    });
-    nextScores.forEach((value, id) => scores.set(id, value));
+      // この周の余剰はもう集め終わっているので、ここで書き換えても全員同時の更新になる
+      current[i] += step;
+    }
 
     if (maxDelta < convergenceEpsilon) break;
   }
 
+  const scores = new Map(ids.map((id, i) => [id, current[i]]));
   return { scores, participantIds, rankedMatches, weightOf };
 }
 
@@ -366,10 +373,10 @@ export function computeRankings(state) {
 //
 // 戻り値の tournaments は、計算に入った大会（新しく終わった順）。
 export function computeCurrentRankings(state) {
-  const endedAt = (t) => String(t.finishedAt ?? t.date ?? '');
+  const endedAt = (t) => Date.parse(t.finishedAt ?? t.date) || 0;
   const tournaments = state.tournaments
     .filter(isRankedTournament)
-    .sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
+    .sort((a, b) => endedAt(b) - endedAt(a));
 
   const rankings = computeRankings(state);
   const before = computeRankings({
