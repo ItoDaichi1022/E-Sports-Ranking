@@ -392,7 +392,6 @@ async function afterEdit(env, i, id, settings) {
   if (settings.date || settings.entry_deadline) {
     await quietly(findPlaces(env, t).then((at) => send(env, t, 'notice', rescheduledMessage(t, at))));
   }
-  if (settings.stream_url !== undefined) await quietly(saveRules(env, i, t));
   if (settings.name) await quietly(renameChannels(env, i.guild_id, t));
 }
 

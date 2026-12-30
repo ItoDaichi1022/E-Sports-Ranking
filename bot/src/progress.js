@@ -9,6 +9,7 @@ import { allDecided, buildBracket, findMatch, nextRound, openMatches } from './b
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
+  reportMessage, hasPlayerButtons, withoutPlayerButtons,
 } from './messages.js';
 import { findPlaces } from './channels.js';
 import { cleanup } from './cleanup.js';
@@ -71,16 +72,51 @@ async function advance(env, t, now) {
   }
   for (const round of started) {
     if (openMatches(t.bracket, round.round_index).length) {
-      did = await notify(env, t, 'round', String(round.round_index), round.started_at,
-        (_env, _t, at) => roundMessage(env, t, round, at)) || did;
+      const sent = await notify(env, t, 'round', String(round.round_index), round.started_at,
+        (_env, _t, at) => roundMessage(env, t, round, at));
+      if (sent) await showReportButtons(env, t, round);
+      did = sent || did;
     }
   }
   const next = nextRound(t);
   if (next !== null && now >= date) {
-    did = await notify(env, t, 'ready', String(next), ALWAYS, () => readyMessage(env, t, next)) || did;
+    const sent = await notify(env, t, 'ready', String(next), ALWAYS, () => readyMessage(env, t, next));
+    if (sent && next > 0) await hideReportButtons(env, t);
+    did = sent || did;
   }
-  if (allDecided(t)) did = await notify(env, t, 'decided', '', ALWAYS, decidedMessage) || did;
+  if (allDecided(t)) {
+    const sent = await notify(env, t, 'decided', '', ALWAYS, decidedMessage);
+    if (sent) await hideReportButtons(env, t);
+    did = sent || did;
+  }
   return did;
+}
+
+// 報告のボタンは、試合をしている間だけ出しておく。回戦が始まったら結果報告のチャンネルに出し、
+// 全試合が終わったら外す。失敗しても大会は進められるので（始まりの案内にも同じボタンがある。
+// 残ったボタンを押しても、試合が無ければ断られる）、止めない
+async function showReportButtons(env, t, round) {
+  try {
+    const at = await findPlaces(env, t);
+    // 1つのチャンネルだけの大会（以前の形）では、すぐ上の案内にボタンがある
+    if (at.result !== at.notice) await send(env, t, 'result', reportMessage(env, t, round));
+  } catch (err) {
+    console.error(t.id, err);
+  }
+}
+
+async function hideReportButtons(env, t) {
+  try {
+    const at = await findPlaces(env, t);
+    await Promise.all([...new Set([at.result, at.notice])].map(async (channelId) => {
+      const path = `/channels/${channelId}/messages`;
+      const posts = await discord(env, 'GET', `${path}?limit=100`);
+      await Promise.all(posts.filter((p) => hasPlayerButtons(p, t))
+        .map((p) => discord(env, 'PATCH', `${path}/${p.id}`, withoutPlayerButtons(env, t))));
+    }));
+  } catch (err) {
+    console.error(t.id, err);
+  }
 }
 
 // 締め切って対戦表を作る

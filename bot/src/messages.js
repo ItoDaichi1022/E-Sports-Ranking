@@ -100,14 +100,10 @@ export function swappedMessage(env, t, playerIds) {
 export const introMessages = (env, t, at) => ({
   room: '対戦相手と**ルームIDを伝え合う**チャンネルです。\n'
     + 'どちらかが部屋を作り、相手をメンションして書いてください。　例: `@相手 ルームID:1234`',
-  result: {
-    content: '試合が終わったら、**勝った人**が「勝った」を押してください。相手の承認はいりません。\n'
-      + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
-    components: [playerButtons(env, t)],
-  },
+  result: '試合の結果を報告するチャンネルです。\n**試合が始まると、ここに報告のボタンが出ます。**',
   notice: `締切・試合の開始・催促などを、ここでお知らせします。**通知が届くようにしておいてください。**\n`
-    + `ルール: <#${at.rules}>　ルームID: <#${at.room}>　質問: <#${at.question}>`,
-  question: `質問や意見を書くチャンネルです。ルール（<#${at.rules}>）のことは、\`/質問\` と打つとAIが答えます。`,
+    + `ルール: <#${at.entry}>　ルームID: <#${at.room}>　質問: <#${at.question}>`,
+  question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
   staff: {
     content: '**運営だけに見える**通話チャンネルです。不戦勝の申請や「結果が違う」の連絡は、このチャットに届きます。',
     components: [row(button('運営メニュー', `manage:${t.id}`))],
@@ -155,6 +151,17 @@ const playerButtons = (env, t) => row(
   button('相手が来ない', `absent:${t.id}`),
   siteButton(env, t),
 );
+export const hasPlayerButtons = (post, t) => (post.components ?? [])
+  .some((r) => r.components?.some((b) => b.custom_id === `win:${t.id}`));
+export const withoutPlayerButtons = (env, t) => ({ components: [row(siteButton(env, t))] });
+
+// 結果報告のチャンネルに、回戦が始まったときに出すボタン
+export const reportMessage = (env, t, round) => ({
+  content: `**${roundLabel(t.bracket, round.round_index)}の結果報告**\n`
+    + '試合が終わったら、**勝った人**が「勝った」を押してください。相手の承認はいりません。\n'
+    + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
+  components: [playerButtons(env, t)],
+});
 
 export function roundMessage(env, t, round, at) {
   const matches = openMatches(t.bracket, round.round_index);
@@ -267,17 +274,18 @@ export const walkoverDeniedMessage = (t, requesterId) => ({
 // ---------------------------------------------------------------------------
 
 const NO_RULES = 'ルールはまだ書かれていません。運営メニューの「ルールを変える」から書けます。';
+const RULES_TITLE = '大会のルール';
 // ルールの文章は description に入れる（rules.js がそこから読み戻す）
-export const rulesMessage = (t, text) => (text || t.stream_url ? {
-  content: text ? '' : NO_RULES,
+export const rulesMessage = (text) => (text ? {
+  content: '',
   embeds: [{
-    title: text ? '大会のルール' : '配信',
-    ...(text ? { description: text } : {}),
-    ...(t.stream_url ? { fields: [{ name: '配信のURL', value: t.stream_url }] } : {}),
+    title: RULES_TITLE,
+    description: text,
     color: COLOR,
     footer: { text: '変えるときは、運営メニューの「ルールを変える」から。AIはこの投稿を読んで質問に答えます' },
   }],
 } : { content: NO_RULES, embeds: [] });
+export const isRulesMessage = (post) => post.content === NO_RULES || post.embeds[0]?.title === RULES_TITLE;
 
 export const rulesNotice = (channelId) => `📖 **ルールが変わりました。** → <#${channelId}>`;
 

@@ -32,7 +32,6 @@ const ROLES = {
     name: '結果報告', topic: '試合結果の報告',
     deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL, members: true,
   },
-  rules: { name: '大会ルール', topic: 'ルールと配信のURL', deny: SEND_MESSAGES },
   notice: {
     name: '全体連絡', topic: '締切・開始・催促のお知らせ',
     deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: true,
@@ -44,6 +43,8 @@ export const ROLE_KEYS = Object.keys(ROLES);
 
 const roleName = (t) => `${t.name.slice(0, 80)} 参加者`;
 const topicOf = (env, id, role) => `${siteUrl(env, id)} ${ROLES[role].topic}`;
+// 以前はルール用のチャンネルも作っていた。その大会が片づくまで見分けられるようにしておく
+const OLD_RULES_TOPIC = 'ルールと配信のURL';
 const oldRulesName = (t) => `ルール-${t.name}`.slice(0, 90);
 const categoryName = (t) => `${MARK}${t.name}`.slice(0, 90);
 
@@ -63,23 +64,20 @@ export const createMemberRole = (env, guildId, t) => discord(env, 'POST', `/guil
 export function createChannel(env, i, t, role, category, memberRoleId) {
   const { name, topic, type = 0, deny, organizers, members } = ROLES[role];
   const allow = (id, bits) => ({ id, type: 1, allow: String(bits) });
-  // 以前の共通のカテゴリに「見える人」の設定があるときは、消さずに引き継ぐ
-  const inherit = !deny || (type !== VOICE && category?.permission_overwrites?.length);
   return discord(env, 'POST', `/guilds/${i.guild_id}/channels`, {
-    // 以前の共通のカテゴリでは、どの大会のルールか分かる名前にする
-    name: role === 'rules' && !isOurs(category) ? oldRulesName(t) : name,
+    name,
     type,
-    parent_id: category?.id ?? null,
+    parent_id: category.id,
     position: ROLE_KEYS.indexOf(role),
     ...(topic ? { topic: topicOf(env, t.id, role) + (role === 'notice' ? ` <@&${memberRoleId}>` : '') } : {}),
-    ...(inherit ? {} : {
+    ...(deny ? {
       permission_overwrites: [
         { id: i.guild_id, type: 0, deny: String(deny) }, // @everyone はサーバーと同じID
         allow(i.application_id, BOT_NEEDS),
         ...(members ? [{ id: memberRoleId, type: 0, allow: String(VIEW_CHANNEL) }] : []),
         ...(organizers ? t.organizers.filter((o) => o.discordId).map((o) => allow(o.discordId, organizers)) : []),
       ],
-    }),
+    } : {}),
   });
 }
 
@@ -106,7 +104,7 @@ export function channelsOf(env, channels, tournamentId) {
   return [...made, ...channels.filter((c) => isStaff(c) && categories.includes(c.parent_id))];
 }
 
-// 役割 → チャンネル。無い役割は入らない
+// 役割 → チャンネル。無い役割は入らない。rules は、以前の形の大会にだけある
 export function rolesOf(env, channels, t) {
   const made = channelsOf(env, channels, t.id);
   const found = {};
@@ -114,8 +112,9 @@ export function rolesOf(env, channels, t) {
     const channel = role === 'staff' ? made.find(isStaff) : made.find((c) => c.topic?.startsWith(topicOf(env, t.id, role)));
     if (channel) found[role] = channel;
   }
-  // 以前の形のルール用チャンネル
-  found.rules ??= made.find((c) => c.topic === siteUrl(env, t.id) && c.id !== t.discord?.channel_id);
+  const url = siteUrl(env, t.id);
+  found.rules = made.find((c) => c.topic?.startsWith(`${url} ${OLD_RULES_TOPIC}`)
+    || (c.topic === url && c.id !== t.discord?.channel_id));
   return found;
 }
 

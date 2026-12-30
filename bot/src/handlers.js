@@ -268,12 +268,12 @@ async function createTournament(env, i, settings, rules) {
       at[role] = channel.id;
     }
     const intros = introMessages(env, t, at);
+    await postRules(env, at.entry, rules); // エントリーのボタンのすぐ上に来るように、先に出す
     const [post] = await Promise.all([
       discord(env, 'POST', `/channels/${at.entry}/messages`, message({
         content: 'エントリーすると、対戦や連絡のチャンネルが見えるようになります。',
         ...entryMessage(env, { ...t, status: 'recruiting' }),
       })),
-      postRules(env, t, at.rules, rules),
       ...Object.keys(intros).map((role) => discord(env, 'POST', `/channels/${at[role]}/messages`, message(intros[role]))),
     ]);
     await rpc(env, 'bot_open_tournament', {
