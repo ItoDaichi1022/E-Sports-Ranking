@@ -95,6 +95,7 @@ worker/index.js        URLをサーバー側で受ける小さなWorker。仕事
                            構造化データを埋めて返す（HTMLRewriter）。文言を作るのは
                            ブラウザ側と同じ js/seo.js。UAでの出し分けはしない
                        (3) 古い共有リンク /t/{大会ID} を新URLへ301
+bot/                   Discordボット（サイトとは別のWorker。準備の手順は bot/README.md）
 supabase/
   schema.sql           テーブル・RLS・トリガー・RPC
   migration-002.sql    構築済みプロジェクトへの差分適用（〜030まで番号順に当てる）

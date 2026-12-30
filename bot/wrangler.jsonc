@@ -1,0 +1,18 @@
+{
+  // Discordボットのデプロイ設定。サイト（リポジトリ直下の wrangler.jsonc）とは別の Worker。
+  // 作り方は bot/README.md を参照。
+  "name": "ignite-arena-bot",
+  "main": "src/index.js",
+  "compatibility_date": "2026-07-26",
+  // 古い版が別のURLで動き続けないように、プレビュー用のURLは作らない
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // 公開してよい値だけ。鍵はCloudflareの画面で Secret として入れる:
+  //   DISCORD_BOT_TOKEN    Discordのボットのトークン
+  //   SUPABASE_SECRET_KEY  Supabaseの sb_secret_ で始まる鍵（RLSを素通りする）
+  "vars": {
+    "SUPABASE_URL": "https://zgqoeicdnneivzasneez.supabase.co",
+    "SITE_URL": "https://esports-ranking.tomokkugyu.workers.dev"
+  }
+}

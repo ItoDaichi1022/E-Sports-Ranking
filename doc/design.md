@@ -127,6 +127,8 @@
 
 ### Discordボットの書き込み口
 
+ボット本体は `bot/`（サイトとは別の Worker）。準備の手順は `bot/README.md`。
+
 ボットは `service_role` の鍵を使うためRLSが効かない。代わりに、`bot_` で始まる関数
 （`supabase/migration-028.sql`・`029.sql`・`030.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
 **ボットからテーブルへ直接書かず、必ずこの関数を通す**（`bot_notices` の
