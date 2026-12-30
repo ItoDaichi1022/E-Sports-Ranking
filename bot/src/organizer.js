@@ -20,7 +20,7 @@ import {
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
-import { readTournamentRules, rulesText, saveRules } from './rules.js';
+import { readTournamentRules, rulesText, saveRules, writtenText } from './rules.js';
 import { sheet, readSheet, settingsOf } from './sheet.js';
 import { reviewRules } from './review.js';
 import {
@@ -517,12 +517,13 @@ async function applyRules(env, i, id, now) {
     await editReply(env, i, sheet({ id, ...now, warning: 'ルールを変えられませんでした。少し待ってから、もう一度押してください。' }));
     return;
   }
+  const written = writtenText(now.values);
   await quietly(refreshEntryMessage(env, id)); // 「形式」に本数が載っている
   await quietly(send(env, t, 'news', rulesNotice(channelId)));
   await editReply(env, i, {
-    content: `ルールを変えました。 → <#${channelId}>\nAIが点検して、迷いそうなところを「運営連絡」に出します。`, embeds: [], components: [],
+    content: `ルールを変えました。 → <#${channelId}>${written ? '\n書いた文章をAIが点検して、迷いそうなところを「運営連絡」に出します。' : ''}`, embeds: [], components: [],
   });
-  await quietly(reviewRules(env, t, rulesText(t, now.values)));
+  await quietly(reviewRules(env, t, rulesText(t, now.values), written));
 }
 
 async function afterEdit(env, i, id, settings) {

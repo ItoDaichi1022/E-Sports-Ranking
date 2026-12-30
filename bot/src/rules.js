@@ -110,6 +110,8 @@ const plainRules = (embeds) => embeds.flatMap((e) => [
   ...(e.description ? [e.description] : []),
 ]).join('\n');
 export const rulesText = (t, values) => plainRules(ruleEmbeds(t, values));
+// そのうち、運営が自分で書いた文章だけ
+export const writtenText = (values) => TEXTS.filter((x) => values[x.id]).map((x) => `${x.label}: ${values[x.id]}`).join('\n');
 
 export const postRules = (env, channelId, t, values) => discord(env, 'POST', `/channels/${channelId}/messages`,
   message(rulesMessage(ruleEmbeds(t, values))));

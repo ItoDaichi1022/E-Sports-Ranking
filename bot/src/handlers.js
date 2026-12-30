@@ -17,7 +17,7 @@ import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { readSettings } from './settings.js';
 import { sheet, readSheet, settingsOf, partModal, NEW } from './sheet.js';
 import { setRoomId } from './rooms.js';
-import { postRules, rulesText, hasDetails } from './rules.js';
+import { postRules, rulesText, writtenText } from './rules.js';
 import { reviewRules } from './review.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
@@ -359,7 +359,7 @@ async function createTournament(env, i, settings, rules, later) {
     for (const r of await Promise.allSettled(undo)) if (r.status === 'rejected') console.error(r.reason);
     throw err;
   }
-  later(quietly(findTournament(env, id).then((t) => hasDetails(rules) && reviewRules(env, t, rulesText(t, rules)))));
+  later(quietly(findTournament(env, id).then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
   return {
     content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
