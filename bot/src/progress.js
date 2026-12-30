@@ -22,14 +22,14 @@ const PRESTART = 30 * 60 * 1000;
 
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
-  bracket: 'news', prestart: 'notice', round: 'notice', remind_players: 'notice', stream: 'notice', finished: 'news',
+  bracket: 'news', prestart: 'notice', round: 'notice', stream: 'notice', finished: 'news',
   too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff',
 };
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
 // 超えると途中で止まるので、1回に進める量を抑えて残りは次の1分に回す
 const MAX_BUSY = 3;
-const MAX_REMINDERS = 20;
+const MAX_REMINDERS = 16; // 1件で2回やりとりする
 
 export async function tick(env, now = new Date()) {
   const list = await activeTournaments(env, now);
@@ -128,19 +128,27 @@ async function close(env, t) {
   return true;
 }
 
-// 開始から20分で選手に、30分で運営に知らせる。同じ大会のぶんは1つの投稿にまとめる
+// 開始から20分で選手に（それぞれの試合の部屋で）、30分で運営に（1つの投稿にまとめて）知らせる
 async function remind(env, list) {
   const due = (await rpc(env, 'bot_due_reminders', {})).slice(0, MAX_REMINDERS);
   for (const t of list) {
-    for (const [kind, build] of [['remind_players', remindPlayersMessage], ['remind_organizers', remindOrganizersMessage]]) {
-      const rows = due.filter((d) => d.tournament_id === t.id && d.kind === kind);
-      if (!rows.length) continue;
+    const rows = (kind) => due.filter((d) => d.tournament_id === t.id && d.kind === kind)
+      .map((d) => [kind, d.match_id, d.started_at]);
+    for (const notice of rows('remind_players')) {
+      const match = findMatch(t.bracket, notice[1]);
       try {
-        await post(env, t, rows.map((d) => [kind, d.match_id, d.started_at]),
-          (claimed) => build(env, t, claimed.map(([, matchId]) => findMatch(t.bracket, matchId))));
+        await post(env, t, [notice], () => remindPlayersMessage(t, match), match);
       } catch (err) {
-        console.error(t.id, err);
+        console.error(t.id, err); // 1つの部屋に出せなくても、ほかの部屋には出す
       }
+    }
+    const late = rows('remind_organizers');
+    if (!late.length) continue;
+    try {
+      await post(env, t, late, (claimed) => remindOrganizersMessage(env, t,
+        claimed.map(([, matchId]) => findMatch(t.bracket, matchId))));
+    } catch (err) {
+      console.error(t.id, err);
     }
   }
 }
@@ -154,7 +162,8 @@ async function notify(env, t, kind, target, baseAt, build) {
   return post(env, t, [[kind, target, baseAt]], (_claimed, at) => build(env, t, at));
 }
 
-async function post(env, t, notices, build) {
+// room を渡すと、その試合の部屋に出す
+async function post(env, t, notices, build, room = null) {
   const claimed = [];
   try {
     for (const notice of notices) {
@@ -165,7 +174,9 @@ async function post(env, t, notices, build) {
       if (mine) claimed.push(notice);
     }
     if (!claimed.length) return false;
-    await send(env, t, PLACE[notices[0][0]], build(claimed, await findPlaces(env, t)));
+    const payload = build(claimed, await findPlaces(env, t));
+    if (room) await sendToRoom(env, t, room, payload);
+    else await send(env, t, PLACE[notices[0][0]], payload);
     return true;
   } catch (err) {
     // チャンネルが手で消されていたら、送り直しても届かないのであきらめる

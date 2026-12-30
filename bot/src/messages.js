@@ -129,7 +129,7 @@ export const introMessages = (env, t, at) => ({
   },
   result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
     + 'ルームIDの共有と結果の報告は、そこでします。',
-  notice: `参加者への連絡です。試合の開始・配信台・催促を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
+  notice: `参加者への連絡です。試合の開始と配信台を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
     + `ルール: <#${at.entry}>　質問: <#${at.question}>`,
   question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
   staff: {
@@ -211,19 +211,21 @@ const pair = (t, m) => ({
   notify: notifyOnly(discordIdsOf(t, [m.player1Id, m.player2Id])),
 });
 
+const roomButtons = (t, m, room) => row(...(room ? [
+  button('結果を入力（勝者が報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'),
+] : [enterRoom(t, m, 'ルームIDを入力', PRIMARY), absent(t, m)]), callStaff(t, m));
+
 export const roomIdMessage = (t, m, room) => ({
   content: `${pair(t, m).text}\n**${roomText(room)}**\n試合が終わったら、**勝者**が結果を入力してください。`,
   ...pair(t, m).notify,
-  components: [row(
-    button('結果を入力（勝者が報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'), callStaff(t, m),
-  )],
+  components: [roomButtons(t, m, room)],
 });
 
 export const matchRoomMessage = (t, m, room) => (room ? roomIdMessage(t, m, room) : {
   content: `${pair(t, m).text}\nどちらかがゲームで部屋を作り、**ルームIDを入力**してください。入力すると相手に伝わり、結果を報告するボタンが出ます。\n`
     + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
   ...pair(t, m).notify,
-  components: [row(enterRoom(t, m, 'ルームIDを入力', PRIMARY), absent(t, m), callStaff(t, m))],
+  components: [roomButtons(t, m, room)],
 });
 
 export const noRoomsMessage = (env, t) => ({
@@ -266,11 +268,11 @@ export function roundMessage(env, t, round, at) {
 
 const roomLink = (t, m) => (threadOf(t, m) ? ` → <#${threadOf(t, m)}>` : '');
 
-export const remindPlayersMessage = (env, t, matches) => ({
-  content: '⏰ **開始から20分たちました。** 終わっていたら、勝者が、試合の部屋で結果を入力してください。\n'
-    + matches.map((m) => `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}${roomLink(t, m)}`).join('\n'),
-  ...notifyOnly(matches.flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
-  components: [row(bracketButton(env, t))],
+export const remindPlayersMessage = (t, m) => ({
+  content: `${pair(t, m).text}\n⏰ **開始から20分たちました。** ${roomIdOf(t, m)
+    ? '終わっていたら、勝者が結果を入力してください。' : 'まだなら、ルームIDを入力して試合を始めてください。終わっていたら、ルームIDを入れると結果を入力できます。'}`,
+  ...pair(t, m).notify,
+  components: [roomButtons(t, m, roomIdOf(t, m))],
 });
 
 export const remindOrganizersMessage = (env, t, matches) => ({
