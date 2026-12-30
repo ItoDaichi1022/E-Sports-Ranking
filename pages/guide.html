@@ -6,7 +6,7 @@
      【画面と食い違わせないこと】ボタンの文言やメニューの並びを変えたら、
      このファイルも一緒に直す。読んだ人が、画面に無いボタンを探すことになる。
 
-     3・4・6はDiscordのボット（bot/）の話。ボタンの文言は bot/src/messages.js にある。
+     2・3・5・6はDiscordのボット（bot/）の話。ボタンの文言は bot/src/messages.js にある。
 
      このファイルを直したら index.html の data-src の ?v= を上げること。 -->
 
@@ -46,8 +46,9 @@
     <div class="guide-step-body">
       <h2><span class="guide-step-num">3</span>対戦する</h2>
       <ul class="guide-list">
-        <li>自分の番になると、Discordのチャンネルで<strong>名前を呼ばれて案内が届きます</strong>。</li>
-        <li>終わったら、<strong>勝った人</strong>が<strong>「勝った（結果を報告）」</strong>を押してスコアを選びます。</li>
+        <li>試合が始まると、Discordに<strong>対戦する2人だけの部屋</strong>ができて、通知が届きます。</li>
+        <li>どちらかがゲームで部屋を作り、<strong>「ルームIDを入力」</strong>で相手に伝えます。</li>
+        <li>終わったら、<strong>勝者</strong>が<strong>「結果を入力（勝者が報告）」</strong>を押してスコアを選びます。</li>
         <li>結果はサイトの対戦表と成績に、そのまま反映されます。</li>
       </ul>
     </div>
@@ -71,9 +72,10 @@
     <div class="guide-step-body">
       <h2><span class="guide-step-num">5</span>困ったとき</h2>
       <ul class="guide-list">
-        <li><strong>ルールが分からない</strong> … 大会のチャンネルで<strong>「/質問」</strong>と打つと、AIがルールを読んで答えます</li>
-        <li><strong>結果が違う・相手が来ない</strong> … Discordの<strong>「結果が違う」「相手が来ない」</strong>ボタン。
-          大会の運営に届きます</li>
+        <li><strong>分からないことがある</strong> … Discordの<strong>「質問・意見」</strong>チャンネルにそのまま書くと、AIが答えます。
+          AIが答えられないことは、大会の運営に伝わります</li>
+        <li><strong>結果が違う・相手が来ない</strong> … 試合の部屋の<strong>「結果が違う」「相手が来ない」</strong>ボタン。
+          ほかに困ったら<strong>「運営を呼ぶ」</strong>。大会の運営に届きます</li>
         <li><strong>迷惑な選手や大会がある</strong> … サイトにログインして、選手ページの<strong>「この選手を通報する」</strong>、
           大会ページの⚙から<strong>「この大会を通報する」</strong></li>
         <li><strong>それ以外</strong> …
@@ -87,7 +89,7 @@
       <h2><span class="guide-step-num">6</span>大会を開く</h2>
       <p>
         IgniteArenaのボットがいるDiscordサーバーで、<strong>「大会を作る」</strong>を押して
-        大会名と日時を入れると、専用のチャンネルとエントリーのボタンができます。<strong>だれでも開けます</strong>。
+        大会名や日程、試合の形式などを決めると、専用のチャンネルとエントリーのボタンができます。<strong>だれでも開けます</strong>。
         そのあとの操作は、チャンネルの<strong>「運営メニュー」</strong>から行います。
       </p>
       <p>
