@@ -12,8 +12,9 @@
      3. 動きは飾りではなく本体。順位 → 立ち絵 → 名前 → スコア → 好成績 の順に
         出すことで「めくって発表している」ことそのものを作っている。
 
-   色は style.css の変数をそのまま使う（金銀銅・勝敗・アクセント）。
-   発表だけ配色が違うと、動画とサイトが別物に見えてしまう。
+   色と字体は、発表の画（#reveal-stage）だけ自分で持つ。サイトの見た目を変えても、
+   前に撮った動画とこれから撮る動画の見た目がずれないようにするため。
+   準備画面のほうは普通のページなので、style.css の変数をそのまま使う。
    =========================================================================== */
 
 /* ---------------------------------------------------------------------------
@@ -103,7 +104,7 @@
   margin-top: 1.5rem;
 }
 
-.reveal-picker-head h3 { margin: 0; }
+.reveal-picker-head h2 { margin: 0; }
 
 .reveal-presets {
   display: flex;
@@ -183,12 +184,38 @@
 
 body.reveal-playing > *:not(main) { display: none !important; }
 body.reveal-playing main { padding: 0; margin: 0; max-width: none; }
-/* style.css の body { background: var(--bg); background-image: ... } は
-   不透明な地模様。OBSの「ブラウザ」ソースで透過合成する前提なので、発表中は
-   打ち消してページ全体を透明にする。 */
+/* style.css の body { background: var(--bg) } は不透明な地の色。
+   OBSの「ブラウザ」ソースで透過合成する前提なので、発表中は打ち消して
+   ページ全体を透明にする。 */
 body.reveal-playing { overflow: hidden; background: transparent; background-image: none; }
 
 #reveal-stage {
+  /* 【この画だけの色と字体】css/style.css の同じ名前の値を、ここから下だけ上書きする。
+     サイトの色を変えたときに、こちらを合わせる必要は無い（合わせると動画の見た目が変わる）。 */
+  --bg: #050505;
+  --surface: #101010;
+  --surface-2: #181818;
+  --surface-3: #232323;
+  --border: #2e2e2e;
+  --border-soft: #202020;
+  --border-strong: #464646;
+  --text: #f2f3ef;
+  --text-dim: #b4b6ae;
+  --text-faint: #82857c;
+  --accent: #93d500;
+  --accent-bright: #a9e520;
+  --gold: #f0c05a;
+  --silver: #c3cbdb;
+  --bronze: #cf8b57;
+  --win: #43d9a3;
+  --loss: #ff6f85;
+  --warn: #f5b544;
+  --r: 10px;
+  --font-display: 'Oxanium', system-ui, sans-serif;
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN",
+               "Noto Sans JP", sans-serif;
+
   position: fixed;
   inset: 0;
   z-index: 900;
@@ -491,7 +518,7 @@ body.reveal-playing { overflow: hidden; background: transparent; background-imag
    このカードはOBSの「ブラウザ」ソース（1920×1080ぴったり）で読み込み、
    録画済みのプレー動画レイヤーの上に透過で重ねて使う。だから、この画面自身は
    原則として背景を持たない（.reveal-card にも #reveal-stage にも背景色を置かない。
-   body.reveal-playing で style.css の地模様も打ち消す）。
+   body.reveal-playing で style.css の地の色も打ち消す）。
    例外は使用キャラクターの列（.reveal-chara）だけで、あそこは切り抜きの絵を
    立たせるために専用の地を敷いている ── 理由はその規則のところに書いてある。
 
@@ -714,7 +741,7 @@ body.reveal-playing { overflow: hidden; background: transparent; background-imag
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: #10241a url('../img/character_back.webp?v=220') center / cover no-repeat;
+  background: #10241a url('../img/character_back.webp?v=221') center / cover no-repeat;
   /* メインの絵（.reveal-chara-main）と同じ値にすること。片方だけ動かすと揃わない */
   --rv-dur: 0.6s;
   --rv-delay: 1.1s;

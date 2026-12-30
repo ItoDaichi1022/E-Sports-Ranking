@@ -10,10 +10,10 @@
    （scripts/check-cache-version.mjs）は属性を文字列として拾うので、
    説明のつもりで書いた例を本物と見分けられず、そこで止まる。
 
-   【読むのは3つの画面】対戦表（#bracket）・出場選手一覧（#entrants）・
-   大会詳細（#tournaments/{id}）。大会詳細にも「参加メンバー一覧」があり、
-   1枠ずつが対戦カード（.match-box + .match-player）そのままなので、
-   ここが要る。3つとも同じURLを指しているので、続けて開いても取得は1回だけ
+   【読むのは3つの画面】対戦表・出場選手一覧・大会詳細。
+   大会詳細に出るものは css/style.css だけで組めるが、次に開かれるのは
+   ほとんどが対戦表か出場選手なので、先に読んでおく。
+   3つとも同じURLを指しているので、続けて開いても取得は1回だけ
    （loadViewCss が読み込み済みのURLを覚えている）。
 
    【狭い画面の上書きはこのファイルの末尾にある】style.css の
@@ -81,7 +81,7 @@ body:has(#view-bracket:not([hidden])) > main {
 }
 
 .bracket-heading h1 { font-size: 1rem; line-height: 1.4; }
-.bracket-heading .meta-line { font-size: 0.72rem; line-height: 1.4; }
+.bracket-heading .meta-line { font-size: 0.8rem; line-height: 1.4; }
 
 .bracket-more { flex: none; }
 
@@ -90,7 +90,7 @@ body:has(#view-bracket:not([hidden])) > main {
   border: 1px solid var(--border-strong);
   border-radius: var(--r-pill);
   background: var(--surface-2);
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -179,10 +179,8 @@ body:has(#view-bracket:not([hidden])) > main {
 .round-header {
   text-align: center;
   font-family: var(--font-display);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   margin-bottom: 0.4rem;
   color: var(--text-dim);
 }
@@ -221,10 +219,10 @@ body:has(#view-bracket:not([hidden])) > main {
   font-size: 0.72rem;
 }
 
-/* 配信台に乗る試合。進行中はシアンの発光でカメラが向いていることを示す */
+/* 配信台に乗る試合。進行中は縁の色でカメラが向いていることを示す */
 .match-box.streamed {
   border-color: var(--accent-2);
-  box-shadow: 0 0 14px -4px var(--glow);
+  box-shadow: 0 0 0 1px var(--accent-2);
 }
 
 .stream-tag {
@@ -538,12 +536,10 @@ body:has(#view-bracket:not([hidden])) > main {
 /* 対戦表の上に出す、出場者向けの1行案内 */
 .bracket-own-hint {
   margin: 0 0 0.75rem;
-  padding: 0.6rem 0.9rem;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent-bright);
+  padding: 0.7rem 1rem;
   border-radius: var(--r-sm);
   background: var(--accent-soft);
-  font-size: 0.88rem;
+  font-size: 0.93rem;
   color: var(--text);
 }
 
@@ -619,7 +615,7 @@ body:has(#view-bracket:not([hidden])) > main {
   flex: none;
   border-top: 1px solid var(--accent);
   background: var(--surface-2);
-  box-shadow: 0 -6px 20px -10px rgba(0, 0, 0, 0.9), 0 0 22px -12px var(--glow);
+  box-shadow: 0 -6px 20px -10px rgba(0, 0, 0, 0.7);
   /* iPhoneのホームバーやAndroidのジェスチャーバーに文字がかからないようにする */
   padding-bottom: env(safe-area-inset-bottom, 0px);
   /* 出入りのアニメーションは付けない。この帯は Realtime の更新のたびに作り直される
@@ -638,11 +634,8 @@ body:has(#view-bracket:not([hidden])) > main {
 }
 
 .own-match-label {
-  font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--accent-bright);
 }
 
@@ -650,7 +643,7 @@ body:has(#view-bracket:not([hidden])) > main {
   padding: 0.1rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--r-pill);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   color: var(--text-dim);
 }
 
@@ -661,7 +654,7 @@ body:has(#view-bracket:not([hidden])) > main {
 }
 
 .own-match-status {
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   color: var(--text-dim);
 }
 
@@ -672,9 +665,7 @@ body:has(#view-bracket:not([hidden])) > main {
   border-radius: var(--r-pill);
   background: var(--accent-grad);
   color: var(--accent-fg);
-  font-family: var(--font-display);
   font-weight: 700;
-  letter-spacing: 0.05em;
 }
 
 @media (max-width: 640px) {
@@ -703,171 +694,6 @@ body:has(#view-bracket:not([hidden])) > main {
     min-height: 3.6rem;
     margin-bottom: 0.4rem;
   }
-}
-
-/* ---------------------------------------------------------------------------
-   大会情報（対戦表の下）
-
-   【対戦表を開いた人にも配っている】この節が要るのは大会詳細だけ。
-   data-css は空白区切りで複数書けるので別ファイルにもできるが、1.4KBのために
-   取得をもう1回増やすほうが高くつく。対戦表・出場選手一覧にも一緒に配っている。
-
-   【.ranking-mark はここに無い】css/style.css に残してある。
-   --------------------------------------------------------------------------- */
-
-/* 区切りは見出し（左の線）と余白が受け持つので、ここに横線は引かない。
-   線を重ねると「線の下に線」になって、かえって塊が読み取りにくくなる。 */
-.tournament-info { margin-top: 0.5rem; }
-
-/* 大会情報とルールの切り替え（中身は js/app.js の renderTournamentInfo）。
-
-   ルールは大会によっては何十行にもなる。続けて縦に積むと、形式や日時を見たいだけの
-   人まで長文の上を通ることになる ── どちらも「読む場所」だが、読みたい時が違う。
-
-   見た目は大会一覧のタブ（.page-tab）と揃える。あちらはリンク、こちらはボタンだが、
-   同じサイトの中でタブが2種類の顔を持つ理由はない。 */
-.info-tabs {
-  display: flex;
-  gap: 0.4rem;
-  margin: 0 0 1.4rem;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* タブは押す場所なので、指の幅と高さを渡す。面は塗らず、下の線と文字色だけで
-   現在地を示す（ボタンの既定の枠・影は消す）。 */
-.info-tab {
-  min-height: 2.75rem;
-  padding: 0.5rem 1.2rem;
-  margin-bottom: -1px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-faint);
-  font-size: 0.92rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  box-shadow: none;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.info-tab:hover:not(:disabled) {
-  background: transparent;
-  color: var(--text);
-}
-
-.info-tab.is-active {
-  border-bottom-color: var(--accent-2);
-  color: var(--text);
-}
-
-/* 狭い画面では指で押す的にするため、幅を等分して大きくする（.page-tab と同じ） */
-@media (max-width: 640px) {
-  .info-tabs { gap: 0; }
-
-  .info-tab {
-    flex: 1;
-    min-width: 0;
-    padding: 0.5rem 0.4rem;
-    font-size: 0.88rem;
-  }
-}
-
-/* ランキング反映の印は、表の下・配信元のすぐ上に立つ（js/app.js の renderTournamentInfo）。
-   .ranking-mark 自身は下向きの余白しか持っていない ── 使い方ガイドでは節の先頭に
-   置く部品だから。ここでは前に表が来るので、上の余白はこちら側で足す。 */
-.tournament-info .ranking-mark { margin: 1.5rem 0 0.9rem; }
-
-/* 見出し（h2「大会情報」）はもう置いていない ── タブが同じことを言うので、
-   節の題としては重複する。小見出し（配信元）だけがこの中に残る。 */
-.tournament-info h3 {
-  margin: 1.5rem 0 0.5rem;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-/* 項目を等幅のカードに並べ、ラベルと値の関係を崩さない */
-.tournament-info-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 1px;
-  margin: 0;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r);
-  background: var(--border-soft);
-  overflow: hidden;
-}
-
-.tournament-info-grid > div {
-  padding: 0.8rem 1rem;
-  background: var(--surface);
-}
-
-.tournament-info-grid dt {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.tournament-info-grid dd {
-  margin: 0.3rem 0 0;
-  font-weight: 700;
-  font-size: 0.95rem;
-  overflow-wrap: break-word;
-  word-break: break-word;
-}
-
-.tournament-rules {
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  word-break: break-word;
-  margin: 0;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r);
-  background: var(--surface-2);
-  color: var(--text-dim);
-  line-height: 1.75;
-  font-size: 0.9rem;
-}
-
-/* 配信元。外部サイトへ出る導線なので、行き先のドメインを必ず添える
-   （押す前にどこへ飛ぶか分かるようにするため） */
-.stream-link {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  max-width: 100%;
-  padding: 0.7rem 1.1rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--r);
-  background: var(--surface-2);
-  color: var(--text);
-  text-decoration: none;
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.stream-link:hover {
-  background: var(--surface-3);
-  box-shadow: 0 0 16px -6px var(--glow);
-  color: var(--text);
-}
-
-.stream-link-label {
-  font-weight: 700;
-  color: var(--accent-bright);
-}
-
-.stream-link-host {
-  font-size: 0.85rem;
-  color: var(--text-faint);
-  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ const organizerIds = (t) => t.organizers.map((o) => o.discordId).filter(Boolean)
 const organizerMentions = (t) => organizerIds(t).map((id) => `<@${id}>`).join(' ');
 
 // ---------------------------------------------------------------------------
-// エントリーの投稿
+// エントリーの投稿。だれでも見られるので、運営と参加者のためのボタンは置かない
 // ---------------------------------------------------------------------------
 
 export function entryMessage(env, t, at) {
@@ -56,13 +56,16 @@ export function entryMessage(env, t, at) {
     }],
     components: [row(
       { ...button('エントリーする', `enter:${t.id}`, SUCCESS), disabled: !open },
-      { ...button('取り消す', `cancel:${t.id}`), disabled: !open },
       button('名前を変える', 'rename'),
       siteButton(env, t, 'サイトで見る'),
-      button('運営メニュー', `manage:${t.id}`),
+      // 運営だけのチャンネルが無い大会（以前の形）では、ほかに置く場所が無い
+      ...(at.staff === at.entry ? [button('運営メニュー', `manage:${t.id}`)] : []),
     )],
   };
 }
+
+// エントリーした人にだけ見せる（本人への返事と、「選手連絡」）
+export const cancelRow = (t) => row(button('エントリーを取り消す', `cancel:${t.id}`));
 
 // ---------------------------------------------------------------------------
 // 締切から開始まで
@@ -109,7 +112,7 @@ export const howToMessage = (at) => ({
     title: '大会の進め方',
     color: COLOR,
     description: [
-      `1. <#${at.rules}> を読んでから、下の「エントリーする」を押します。締切までは取り消せます`,
+      `1. <#${at.rules}> を読んでから、下の「エントリーする」を押します。締切までは、「選手連絡」のボタンで取り消せます`,
       '2. 締切になると対戦表ができ、「お知らせ」に出ます',
       '3. 開始の30分前と、試合が始まるときに、「選手連絡」でお知らせします',
       '4. 試合が始まると、「試合・結果」の中に**対戦する2人だけの部屋**ができます。どちらかがゲームで部屋を作り、**ルームIDを入力**します',
@@ -134,8 +137,12 @@ export const introMessages = (env, t, at) => ({
   },
   result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
     + 'ルームIDの共有と結果の報告は、そこでします。',
-  notice: `参加者への連絡です。試合の開始と配信台を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
-    + `ルール: <#${at.rules}>　わからないこと: <#${at.question}> に書くと、AIが答えます`,
+  notice: {
+    content: `参加者への連絡です。試合の開始と配信台を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
+      + `ルール: <#${at.rules}>　わからないこと: <#${at.question}> に書くと、AIが答えます\n`
+      + '出られなくなったら、締切までに下のボタンで取り消してください。',
+    components: [cancelRow(t)],
+  },
   question: {
     embeds: [{
       title: '質問は、ここにそのまま書いてください',
@@ -157,7 +164,8 @@ export const introMessages = (env, t, at) => ({
   },
   staff: {
     content: '**運営だけに見える**チャンネルです。運営への連絡は、すべてここに届きます。\n'
-      + '（配信台を選ぶ案内、不戦勝の申請、「結果が違う」「運営を呼ぶ」、AIが答えられなかった質問、終わっていない試合）',
+      + '大会の操作は、下の「運営メニュー」から。このボタンは参加者には見えません。\n'
+      + '（届くもの: 配信台を選ぶ案内、不戦勝の申請、「結果が違う」「運営を呼ぶ」、AIが答えられなかった質問、終わっていない試合）',
     embeds: [{
       title: '参加者の質問には、AIが答えます',
       color: COLOR,
@@ -439,7 +447,7 @@ export const rulesMessage = (embeds) => ({
     ...e,
     ...(n === 0 ? { title: RULES_TITLE } : {}),
     color: COLOR,
-    ...(n === embeds.length - 1 ? { footer: { text: '変えるときは、運営メニューの「ルールを変える」から。わからないことは「質問・意見」に書くと、AIがこれを読んで答えます' } } : {}),
+    ...(n === embeds.length - 1 ? { footer: { text: 'わからないことは「質問・意見」に書くと、AIがこれを読んで答えます' } } : {}),
   })),
 });
 export const isRulesMessage = (post) => post.content === NO_RULES || post.embeds[0]?.title === RULES_TITLE;

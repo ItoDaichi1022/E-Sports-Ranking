@@ -2,27 +2,26 @@
    IgniteArena スタイル 「イグアナ」
 
    設計方針:
-     * ダークテーマ専用。黒＋アシッドグリーン（エナジードリンクの缶の配色）。
-       面は無彩色のグレーに徹し、緑は操作できる場所にだけ落とす。発光
-       （box-shadowのにじみ）と斜めのアクセントで試合前の高揚感を出す。
-     * 色は役割で分ける。黄緑＝操作できる場所 / 金＝王座・上位 / ミント赤＝勝敗。
+     * 見に来た人が、迷わず読めることを一番に置く。1つの画面に出すのは、その画面で
+       要るものだけにする。飾りのためだけのもの（動く光・格子・英字の札・
+       スクロールに合わせた登場）は置かない。
+     * ダークテーマ専用。地は真っ黒ではなく、わずかに緑を帯びた炭色にする。
+       真っ黒に白い字を置くと字がにじんで見え、読み続けるのがつらくなるため。
+     * 色は役割で分ける。黄緑＝押せる場所と自分のもの / 金＝上位 / ミントと赤＝勝敗。
        この3系統以外に色を増やさないことで、情報そのものが目立つようにする。
        操作の黄緑と勝敗のミントは、どちらも緑系だが色相を80度ほど離してある。
-       ゲームのロゴだけは例外で、サイトの色に混ぜず元の色のまま置く（.hero-game）。
-     * 見出し・数字はOxanium（同梱woff2、ラテン文字のみ）。日本語は端末ゴシックに
-       フォールバックし、混植で機械的な字面を作る。
+       サイトのロゴだけは例外で、元の色のまま置く（.hero-game）。
+     * 形は角を丸く、線は細く、影は薄く。光らせない。
+     * 字は端末の日本語フォントで、大きめに組む。Oxanium（同梱woff2、ラテン文字のみ）を
+       使うのは、サイト名と、順位・シード番号のような「数字が主役」の場所だけ。
 
-     レイアウトの組み立て方（編集誌面のように読ませる）:
-     * ページの器（section）は枠で囲わない。黒を広く見せて、余白の大きさで
-       塊を分ける。囲いを持つのは実際にまとまりのあるもの（一覧のカード・表・
-       入力欄の集まり=.panel）だけにする。カードの中にカードを入れない。
-     * 見出しは「英字の小さなラベル＋日本語の大きな題」の2段（.page-head）。
-       日本語が主役で、英字はその上に乗る札。下の細い線までを1つの塊とする。
-     * 階層は大きさより「印」で示す。ページの題＝英字ラベル、本文の小見出し＝
-       左の縦線、その下＝字間を空けた小さな札。
-     * 順序のあるものには大きな番号を振る（ホームの01/02/03、ガイドの章）。
+   レイアウトの組み立て方:
+     * 幅は 1080px までの1列。ヘッダーの中身も同じ幅にそろえて、左の端を通す。
+     * 押すと別の場所へ行くものは、必ずカード（.card・.link-card）にする。
+       読むだけのものはカードにせず、行（.info-rows）や文で置く。
+     * 見出しは大きさと余白だけで段を付ける。縦の線や下線は引かない。
      * 数値は等幅数字（tabular-nums）で桁を揃える。
-     * 動きは prefers-reduced-motion で全停止できるものだけにする。
+     * 動きは「押せる」「開いた」が分かる程度まで。prefers-reduced-motion で全部止まる。
    ========================================================================== */
 
 /* 可変フォント1ファイルに全ウェイトが入っている（latinサブセット、約14KB） */
@@ -37,67 +36,73 @@
 :root {
   color-scheme: dark;
 
-  /* ---- 面（下から上へ明るくなる）。基準は黒 ----
-     面には色を混ぜず、無彩色のグレー階調にする。緑は操作できる場所だけに使い、
-     そのぶん1滴が強く出る（面まで緑にすると、緑が「ただの背景色」になってしまう）。 */
-  --bg: #050505;
-  --surface: #101010;
-  --surface-2: #181818;
-  --surface-3: #232323;
+  /* ---- 面（下から上へ明るくなる）----
+     【--bg を変えるときは3か所】index.html の theme-color と、順位発表の画面
+     （css/reveal.css）が元の色を自分で持っている理由も一緒に確かめること。 */
+  --bg: #121413;
+  --surface: #1a1d1b;
+  --surface-2: #222624;
+  --surface-3: #2c312e;
 
   /* ---- 線 ---- */
-  --border: #2e2e2e;
-  --border-soft: #202020;
-  --border-strong: #464646;
+  --border: #343a36;
+  --border-soft: #282d2a;
+  --border-strong: #4c544f;
 
-  /* ---- 文字 ---- */
-  --text: #f2f3ef;
-  --text-dim: #b4b6ae;
-  --text-faint: #82857c;
+  /* ---- 文字 ----
+     いちばん弱い --text-faint でも、いちばん明るい面（--surface-3）の上で
+     読める濃さ（コントラスト比 4.5 以上）を保つ。これより暗くしないこと。 */
+  --text: #eef1ec;
+  --text-dim: #c3c8c0;
+  --text-faint: #98a096;
 
   /* ---- アクセント（操作）----
-     アシッドグリーンのグラデーションが主役。塗った面には黒の文字を置く。
-     --accent-bright は暗い背景に置く文字・線用、--glow は発光のにじみ用。
+     塗った面には黒の文字を置く。--accent-bright は暗い背景に置く文字・線用。
      色相は黄緑（70〜80度）の帯に収める。ここを緑（145度あたり）まで下げると
-     勝敗・成功の --win（ミント）と見分けがつかなくなる。 */
+     勝敗・成功の --win（ミント）と見分けがつかなくなる。
+     --accent-grad は塗り用。いまは1色だが、背景画像としても使われているので
+     グラデーションの形のまま持っておく。 */
   --accent: #93d500;
-  --accent-2: #c3f53c;
-  --accent-grad: linear-gradient(135deg, #7ab800, #c3f53c);
-  --accent-fg: #060806;
+  --accent-2: #b9ea55;
+  --accent-grad: linear-gradient(var(--accent), var(--accent));
+  --accent-fg: #0c1006;
   --accent-hover: #a8e81c;
   --accent-active: #7ab800;
-  --accent-bright: #a9e520;
-  --accent-soft: rgba(147, 213, 0, 0.13);
+  --accent-bright: #b2e54a;
+  --accent-soft: rgba(147, 213, 0, 0.12);
   --accent-ring: rgba(147, 213, 0, 0.55);
-  --glow: rgba(163, 230, 20, 0.42);
+  --glow: rgba(147, 213, 0, 0.16);
 
-  /* ---- 見出し・数字用フォント ---- */
-  --font-display: 'Oxanium', system-ui, sans-serif;
+  /* ---- 字体 ----
+     Windowsの既定（Yu Gothic UI）は、かなの幅が詰まっていて長い文が読みにくい。
+     入っていれば Noto Sans JP、無ければ BIZ UDPゴシック・メイリオの順に使う。
+     iPhone・Mac・Android では、これまでどおり端末の標準の字になる。 */
+  --font-body: -apple-system, BlinkMacSystemFont, "Noto Sans JP", "BIZ UDPGothic",
+               Meiryo, system-ui, sans-serif;
+  /* 見出し・数字用。日本語が混ざったときは本文と同じ字に落ちる */
+  --font-display: 'Oxanium', -apple-system, BlinkMacSystemFont, "Noto Sans JP",
+                  "BIZ UDPGothic", Meiryo, system-ui, sans-serif;
 
   /* ---- 意味を持つ色 ---- */
   --gold: #f0c05a;
   --silver: #c3cbdb;
   --bronze: #cf8b57;
   --win: #43d9a3;
-  --loss: #ff6f85;
+  --loss: #ff7d91;
   --warn: #f5b544;
-  --info: #5fb8ff;
+  --info: #74c0ff;
   --danger: #e2445c;
 
   /* ---- 角丸 ---- */
-  --r-sm: 6px;
-  --r: 10px;
-  --r-lg: 14px;
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 18px;
   --r-pill: 999px;
 
   /* ---- 影 ---- */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 28px -16px rgba(0, 0, 0, 0.8);
-  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.35), 0 24px 48px -20px rgba(0, 0, 0, 0.9);
-
-  /* 旧変数名の互換。JS/HTMLからは参照していないが、記述漏れがあっても崩れないように */
-  --bg-panel: var(--surface-2);
-  --bye: var(--text-faint);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.2), 0 10px 24px -16px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.25), 0 20px 40px -18px rgba(0, 0, 0, 0.75);
 }
 
 * { box-sizing: border-box; }
@@ -124,38 +129,14 @@ body {
   /* 折る場所が無いほど長い英数字（URLなど）は、はみ出させずに折る */
   overflow-wrap: break-word;
 
-  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN",
-               "Noto Sans JP", sans-serif;
+  font-family: var(--font-body);
   margin: 0;
-  padding: 0 1.5rem 4rem;
+  padding: 0 1.5rem 3rem;
+  /* 【ここを広げないこと】対戦表の1行の高さがこの値で決まる。
+     文章を広げたいときは、文章の側（.note・.news-body・読み物のCSS）で広げる。 */
   line-height: 1.6;
   background: var(--bg);
   color: var(--text);
-  /* アリーナの床のような、ごく薄いグリッド線。情報の邪魔をしない2%の明度差 */
-  background-image:
-    repeating-linear-gradient(0deg, rgba(147, 213, 0, 0.035) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(90deg, rgba(147, 213, 0, 0.035) 0 1px, transparent 1px 48px);
-  background-attachment: fixed;
-}
-
-/* 会場の照明。緑の光のかたまり2つが、ゆっくり漂う。
-   本文の後ろに固定で敷き、transform だけを動かしてGPUに任せる。 */
-body::before {
-  content: '';
-  position: fixed;
-  z-index: -1;
-  inset: -20% -10%;
-  pointer-events: none;
-  background:
-    radial-gradient(620px 340px at 22% 4%, rgba(122, 184, 0, 0.15), transparent 70%),
-    radial-gradient(520px 300px at 82% -4%, rgba(195, 245, 60, 0.1), transparent 70%);
-  animation: arena-lights 46s ease-in-out infinite alternate;
-}
-
-@keyframes arena-lights {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  50%  { transform: translate3d(3%, 1.5%, 0) scale(1.06); }
-  to   { transform: translate3d(-2%, 0.5%, 0) scale(1.02); }
 }
 
 ::selection {
@@ -189,10 +170,10 @@ body::before {
    タイポグラフィ
    --------------------------------------------------------------------------- */
 
-/* 見出しは字間を広めに取り、放送のテロップのような硬めの字面にする */
 h1, h2, h3, h4 {
-  line-height: 1.35;
-  letter-spacing: 0.06em;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
   /* 2行以上になるとき、各行の長さを揃える。放っておくと1行目が目一杯まで伸び、
      最後の行に1〜2文字だけ取り残される（「大会エントリー方 / 法」のような形）。 */
   text-wrap: balance;
@@ -205,111 +186,45 @@ p, li, dd, dt, figcaption, caption, blockquote {
 
 /* ---- 見出しの3段 ----
 
-   このサイトの見出しは、意味の階層と見た目の階層をそろえてある。
+   意味の階層と見た目の階層をそろえてある。
 
      1段目 … そのページの題（h1）。大会名・選手名・記事の題。1ページに1つだけ。
-             ホームだけは例外で、h1 はサイト名（ヒーローの大題）になり、
-             各ブロックの題（「注目の大会」など）が2段目に降りる。
-     2段目 … ページの中の区切り（h2）。「大会情報」「最終順位」など
-     3段目 … その中の小分け（h3）。「配信元」「ルール」など
+     2段目 … ページの中の区切り（h2）。「お知らせ」「最終順位」など
+     3段目 … その中の小分け（h3）
 
-   ページの題とホームのブロックの題は、見出しの深さが違っても同じ大きさで出す。
-   どちらも「ここから新しい話が始まる」という同じ役目を持っているため。
-   見分けは .page-head という器が付いているかどうかで付ける。
+   【どれも要素名だけで書くこと】main や :not([class]) を足して強くすると、
+   画面ごとのCSS（css/guide.css・css/legal.css）が .guide-step h2 のように書いた
+   指定に勝ってしまい、意図しない余白が漏れる。
 
-   【h1 をヘッダーのサイト名に使わないこと】ロゴは全ページで同じ文字列なので、
-   h1 にすると全ページの題が「IgniteArena」になり、検索結果でもページを見分け
-   られなくなる。ヘッダーのそれは p.site-title で、見出しではない。 */
-
-/* 1段目。画面幅に連れて大きくし、余白と一緒に「間」を作る。
-   小さい見出しをたくさん置くより、大きな題を1つ置いて空きを取るほうが
-   ページの切り替わりが分かりやすい。 */
-h1,
-.page-head h2 {
-  margin: 0 0 1.1rem;
-  font-size: clamp(1.5rem, 4.5vw, 2.1rem);
+   【h1 をヘッダーのサイト名に使わないこと】全ページで同じ文字列なので、h1 にすると
+   全ページの題が「IgniteArena」になり、検索結果でもページを見分けられなくなる。
+   ヘッダーのそれは p.site-title で、見出しではない。 */
+h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.5rem, 5vw, 1.9rem);
   font-weight: 800;
-  letter-spacing: 0.02em;
-  line-height: 1.25;
 }
 
-h2, h3 {
-  font-size: 1.15rem;
-  letter-spacing: 0.03em;
+h2 {
+  margin: 2.2rem 0 0.9rem;
+  font-size: 1.25rem;
 }
 
-/* 2段目（「大会情報」「最終順位」など）。ページの題との差を、大きさではなく
-   左の線と余白で作る。クラスの付いた見出し（一覧のカードの題、ガイドの章など）は
-   それぞれ専用の意匠を持つので対象から外す。 */
-main h2:not([class]) {
-  margin: 2.6rem 0 1rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--accent);
-  line-height: 1.4;
+h3 {
+  margin: 1.6rem 0 0.6rem;
+  font-size: 1.05rem;
 }
 
-/* .page-head の中の題（ホームのブロックの題）には線を付けない。
-   上の規則より詳しく書かないと勝てないので :not([class]) を重ねてある。 */
-.page-head h2:not([class]) {
-  margin: 0;
-  padding-left: 0;
-  border-left: none;
-}
+/* ---- ページの頭（題と、その下の一文）---- */
+.page-head { margin-bottom: 1.4rem; }
 
-/* 3段目（「配信元」「ルール」など）は、小さく字間を空けた札にする */
-main h3:not([class]) {
-  margin: 2rem 0 0.7rem;
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  color: var(--text-faint);
-}
-
-/* ---- ページの見出し（英字ラベル＋日本語の題）----
-
-   英字を小さく widely tracked で置き、その下に日本語の題を大きく置く。
-   日本語が主役で、英字はその上に乗る小さな見出し札という関係にする。
-   下の細い線までを1つの塊として、本文との間に大きく余白を空ける。 */
-.page-head {
-  margin-bottom: 2rem;
-  padding-bottom: 1.1rem;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.page-eyebrow {
-  margin: 0 0 0.55rem;
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--accent-bright);
-}
-
-/* 英字ラベルの前の小さな斜めの光。セクションの始まりの印 */
-.page-eyebrow::before {
-  content: '';
-  display: inline-block;
-  width: 0.5em;
-  height: 0.85em;
-  margin-right: 0.7em;
-  vertical-align: -0.06em;
-  background: var(--accent-grad);
-  transform: skewX(-18deg);
-  border-radius: 2px;
-  box-shadow: 0 0 10px var(--glow);
-}
-
-/* 題そのものの大きさと余白は「見出しの3段」の節で決めている。
-   ここで揃えるのは、器（.page-head）の中で下に余白を残さないことだけ。 */
-.page-head :is(h1, h2) {
-  margin: 0;
-}
+.page-head h1 { margin: 0; }
 
 /* 題のすぐ下に添える一文。題と離しすぎると別の段落に見えるので詰める */
-.page-head .note {
-  margin: 0.8rem 0 0;
-}
+.page-head .note { margin: 0.5rem 0 0; }
+
+/* 中身の無い一文は、余白ごと消す（JSが後から入れる欄がある） */
+.page-head .note:empty { display: none; }
 
 a { color: var(--accent-bright); }
 
@@ -318,123 +233,113 @@ a:hover { color: var(--accent-2); }
 /* 数値の桁を揃える。順位・スコア・人数が縦に並んだときに読みやすい。 */
 .rank-cell,
 .player-score,
-.stat-value,
 td {
   font-variant-numeric: tabular-nums;
 }
 
 /* ラテン文字と数字だけが出る場所は表示用フォント（Oxanium）。
-   日本語が混ざる場所には使わない（フォールバックの切り替わりが目立つため）。 */
+   日本語が混ざる場所には使わない（字の切り替わりが目立つため）。 */
 .rank-cell,
 .player-score,
-.stat-value,
 .seed-badge {
   font-family: var(--font-display);
 }
 
 /* ---------------------------------------------------------------------------
-   ヘッダーとナビゲーション
+   ヘッダー
+
+   【body > header と書くこと】ただの header にすると、ページの中で使っている
+   <header>（通報の一覧の .report-card-head）まで画面の上に貼り付く。
    --------------------------------------------------------------------------- */
 
-header {
+body > header {
   position: sticky;
   top: 0;
   z-index: 20;
-  margin: 0 -1.5rem 1.5rem;
+  margin: 0 -1.5rem 1.8rem;
   padding: 0.6rem 1.5rem;
-  background: rgba(5, 5, 5, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-soft);
+  background: rgba(18, 20, 19, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-/* 下辺は単色の線ではなく、中央が光るグラデーションの1px */
-header::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg,
-    transparent, rgba(122, 184, 0, 0.55) 30%, rgba(195, 245, 60, 0.85) 50%,
-    rgba(122, 184, 0, 0.55) 70%, transparent);
-}
-
-/* 左からメニューボタン、タイトル、右端にアカウント。
-   アイコンとタイトルの高さが違うので baseline ではなく中央で揃える。 */
+/* 本文（main）と同じ幅に収める。左の端が通っていると、
+   ヘッダーと中身が1枚の紙に見える。 */
 .header-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.6rem;
+  max-width: 1080px;
+  min-height: 2.6rem;
+  margin: 0 auto;
 }
 
-/* ヘッダーのサイト名。見出し（h1）にはしない ── 全ページで同じ文字列なので、
-   h1 にすると「そのページが何のページか」を示す枠を潰してしまう。
-   各ページの h1 は <main> の中にあり、大会名や選手名が入る。 */
-header .site-title {
+.site-title {
   margin: 0;
   margin-right: auto;
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
   min-width: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
-header .site-title a {
+.site-title a {
+  display: block;
+  overflow: hidden;
   color: var(--text);
   text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
-  display: block;
+  white-space: nowrap;
 }
 
-/* タイトルの前の小さな斜めの光。ロゴ代わりの目印 */
-header .site-title a::before {
+/* サイト名の前の小さな斜めの印。ロゴ代わりの目印 */
+.site-title a::before {
   content: '';
   display: inline-block;
-  width: 0.45em;
-  height: 0.85em;
-  margin-right: 0.55em;
-  vertical-align: -0.06em;
-  background: var(--accent-grad);
-  transform: skewX(-18deg);
+  width: 0.42em;
+  height: 0.82em;
+  margin-right: 0.5em;
   border-radius: 2px;
-  box-shadow: 0 0 10px var(--glow);
+  background: var(--accent);
+  transform: skewX(-14deg);
+  vertical-align: -0.05em;
 }
 
 .header-row #login-btn {
-  padding: 0.4rem 0.9rem;
-  font-size: 0.85rem;
   flex: none;
+  min-height: 2.4rem;
+  padding: 0.4rem 1rem;
+  font-size: 0.9rem;
 }
 
-/* ---- ハンバーガーメニュー（全画面共通） ---- */
+/* ---- メニュー ----
 
-/* 画面幅を問わず常に表示し、これがサイトの主ナビになる。 */
+   項目は1組だけ（index.html の #main-nav）。ここで置き方だけを切り替える。
+     狭い画面 … 右端のボタンを押すと、ヘッダーの下に一覧が開く
+     900px〜  … サイト名の隣に横一列で、最初から全部見えている
+   隠れているものは「無いもの」と同じに受け取られるので、並べられる幅があるなら
+   必ず並べる。 */
+
 .nav-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  padding: 0;
   flex: none;
-  background: transparent;
-  border: 1px solid var(--border);
+  width: 2.6rem;
+  min-height: 2.6rem;
+  padding: 0;
+  border: none;
   border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text);
   box-shadow: none;
 }
 
-/* :not(:disabled) は詳細度のため（.nav-close:hover と同じ理由）。
-   共通の button:hover に文字色を持っていかれると、3本線／×が黒くなって消える。 */
 .nav-toggle:hover:not(:disabled) {
   background: var(--surface-2);
-  border-color: var(--border-strong);
   color: var(--text);
-  filter: none;
 }
 
 /* 3本線。開いているときは中央を消して上下を交差させ、閉じる印にする。 */
@@ -442,11 +347,11 @@ header .site-title a::before {
 .nav-toggle-bars::before,
 .nav-toggle-bars::after {
   display: block;
-  width: 1.1rem;
+  width: 1.25rem;
   height: 2px;
   border-radius: 2px;
   background: currentColor;
-  transition: transform 0.18s ease, opacity 0.18s ease;
+  transition: transform 0.18s ease;
 }
 
 .nav-toggle-bars::before,
@@ -459,8 +364,8 @@ header .site-title a::before {
 .nav-toggle-bars::after  { top: 4px; }
 
 .nav-toggle[aria-expanded="true"] .nav-toggle-bars { background: transparent; }
-.nav-toggle[aria-expanded="true"] .nav-toggle-bars::before { transform: translateY(6px) rotate(45deg); }
-.nav-toggle[aria-expanded="true"] .nav-toggle-bars::after  { transform: translateY(-6px) rotate(-45deg); }
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars::before { background: var(--text); transform: translateY(6px) rotate(45deg); }
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars::after  { background: var(--text); transform: translateY(-6px) rotate(-45deg); }
 
 /* 既定で隠し、.open のときだけヘッダーの下へ重ねて出す。
    ヘッダー内に積むとヘッダーが伸びて本文が下にずれるため、絶対配置で「重ねる」。
@@ -473,142 +378,138 @@ header .site-title a::before {
   right: 0;
   z-index: 30;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0.5rem;
-  max-height: 80vh;
+  gap: 0.15rem;
+  max-height: calc(100svh - 4rem);
+  padding: 0.5rem 0.75rem 0.75rem;
   overflow-y: auto;
-  background: var(--surface);
   border-bottom: 1px solid var(--border);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
 
 #main-nav.open { display: flex; }
 
-/* 日本語の項目名を主に、英語を右に小さく添える。英語は同じ内容の言い換えで、
-   読まなくても困らない。字面にリズムを作るための添え物として置く。 */
+/* 指で押せる高さを確保する */
 #main-nav a {
-  position: relative;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.9rem;
-  padding: 0.75rem 0.9rem;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.4rem 0.9rem;
   border-radius: var(--r-sm);
-  color: var(--text-dim);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
   text-decoration: none;
-  font-size: 0.98rem;
-  font-weight: 500;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.nav-en {
-  flex: none;
-  font-family: var(--font-display);
-  font-size: 0.62rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
+#main-nav a:hover { background: var(--surface-2); }
 
-#main-nav a.active .nav-en { color: var(--accent-bright); }
-
-#main-nav a:hover {
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-/* 現在のページは塗りつぶさず、左のバーと文字色で示す。
-   全面を塗ると開いた瞬間に一箇所だけ強く光って落ち着かないため。 */
+/* いまいるページ。色だけに頼らず、面の形でも示す */
 #main-nav a.active {
   background: var(--accent-soft);
-  color: var(--text);
-  font-weight: 600;
+  color: var(--accent-bright);
 }
 
-#main-nav a.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0.5rem;
-  bottom: 0.5rem;
-  width: 3px;
-  border-radius: var(--r-pill);
-  background: var(--accent-bright);
-}
+@media (min-width: 900px) {
+  .nav-toggle { display: none; }
 
-/* お問い合わせ（外部リンク）。ページ内リンクと区別できるよう、線で区切って控えめに */
-#main-nav .nav-contact {
-  margin-top: 0.35rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--border-soft);
-  border-radius: 0;
-  font-size: 0.85rem;
-  color: var(--text-faint);
-}
+  .site-title { margin-right: 1rem; }
 
-#main-nav .nav-contact:hover { color: var(--text); }
+  #main-nav {
+    display: flex;
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    max-height: none;
+    margin-right: auto;
+    padding: 0;
+    overflow: visible;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
 
-/* メニューの区切り線。「サイトを知る／競技を見る／自分のこと」の3グループに分ける */
-#main-nav .nav-sep {
-  margin: 0.35rem 0.4rem;
-  border: none;
-  border-top: 1px solid var(--border-soft);
+  #main-nav a {
+    min-height: 2.4rem;
+    padding: 0.35rem 0.85rem;
+    border-radius: var(--r-pill);
+    color: var(--text-dim);
+    font-size: 0.95rem;
+  }
+
+  #main-nav a:hover { color: var(--text); }
+
+  #main-nav a.active {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+
+  /* 広い画面では、右端のアイコンの隣に同じ言葉が出ている */
+  #nav-profile-link { display: none; }
 }
 
 /* 保存中などのメッセージ行 */
 .sync-bar {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
   flex-wrap: wrap;
-}
-
-.sync-bar button {
-  padding: 0.3rem 0.9rem;
-  font-size: 0.85rem;
+  gap: 0.75rem;
+  max-width: 1080px;
+  margin: 0.5rem auto 0;
 }
 
 .status-line {
-  font-size: 0.88rem;
   min-height: 1.2em;
   color: var(--text-dim);
+  font-size: 0.9rem;
   overflow-wrap: break-word;
   word-break: break-word;
 }
 
 .status-line.error   { color: var(--loss); }
 .status-line.success { color: var(--win); }
-.status-line.loading { color: var(--warn); }
+.status-line.loading { color: var(--text-dim); }
 
-/* ---- ページ下部の共通リンク（規約類とお問い合わせ） ---- */
+/* ---- ページ下部の共通リンク（対戦環境の案内・規約類・お問い合わせ） ---- */
 .site-footer {
   max-width: 1080px;
   margin: 2.5rem auto 0;
   padding-top: 1.25rem;
   border-top: 1px solid var(--border-soft);
   text-align: center;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }
 
-/* 狭い画面では縦に折り返す。区切りの「/」は隙間で表現するので、
-   折り返しても行末に記号が残らない。
+/* 狭い画面では縦に折り返す。
    各リンクは中身より縮めない（縮むと「プライバシーポ / リシー」のように割れる）。 */
 .footer-links {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 0.5rem 1.25rem;
+  gap: 0.2rem 1.25rem;
 }
 
-.footer-links > a { white-space: nowrap; }
+/* 指で押せる高さを、文字の上下に確保する */
+.footer-links > a {
+  padding: 0.35rem 0;
+  color: var(--text-faint);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.footer-links > a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
 
 /* ---- 上へ戻る（長いページで下まで来たときだけ出る） ----
-   本文の上に浮くので、塗りつぶさず暗い面＋緑の枠にする。読んでいる最中に
-   明るいボタンが視界の端で光り続けると、文章から目が離れてしまう。 */
+   本文の上に浮くので、塗りつぶさず暗い面にする。読んでいる最中に
+   明るいボタンが視界の端にあり続けると、文章から目が離れてしまう。 */
 /* セレクタに button を足して .icon-btn（このファイルの後方で padding と
    アイコンの大きさを決めている）より強くする。setButtonIcon が付ける共通クラスを、
    この丸ボタンだけは上書きしたい。 */
@@ -625,12 +526,11 @@ button.scroll-top-btn {
   height: 2.9rem;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-pill);
-  background: var(--surface-2);
-  color: var(--accent-bright);
-  box-shadow: var(--shadow), 0 0 18px -5px var(--glow);
-  animation: scroll-top-in 0.18s ease-out;
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: var(--shadow);
 }
 
 button.scroll-top-btn svg {
@@ -639,19 +539,10 @@ button.scroll-top-btn svg {
 }
 
 button.scroll-top-btn:hover:not(:disabled) {
-  background: var(--accent-soft);
-  border-color: var(--accent-2);
-  color: var(--accent-2);
-  filter: none;
+  border-color: var(--accent);
+  background: var(--surface-3);
+  color: var(--accent-bright);
 }
-
-@keyframes scroll-top-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
-}
-
-.site-footer a { color: var(--text-faint); }
-.site-footer a:hover { color: var(--text); }
 
 /* ---------------------------------------------------------------------------
    セクション（各ページの器）
@@ -676,16 +567,9 @@ main {
   margin: 0 auto;
 }
 
-/* ページの器は「枠で囲う」のをやめ、余白だけで区切る。
-   全部の面をカードにすると、カードの中にカードが入って境界が増え、
-   どこからどこまでが1つの塊なのか読み取りにくくなる。黒を広く見せて、
-   浮かせるのは実際にまとまりを持つもの（一覧のカード・表・入力欄）だけにする。 */
-section {
-  margin: 0 0 3.5rem;
-  padding: 0;
-  border: none;
-  background: none;
-}
+/* ページの器は枠で囲わず、余白だけで区切る。全部の面をカードにすると、カードの中に
+   カードが入って境界が増え、どこからどこまでが1つの塊なのか読み取りにくくなる。 */
+section { margin: 0 0 2.5rem; }
 
 /* 入力欄の集まりだけは面を持たせる。枠が無いと、どこまでが1つの
    フォームなのか分からなくなる（項目が縦にただ並んでいるように見える）。 */
@@ -697,226 +581,157 @@ section {
 }
 
 @media (max-width: 640px) {
-  section { margin-bottom: 2.5rem; }
-
   .panel { padding: 1.1rem; }
 }
 
-/* ページを開いた瞬間、ふわっと持ち上がる。routeFromHash は同一ページの再描画では
-   hidden を切り替えないので、Realtimeの更新でこれが再生されることはない。 */
-.view { animation: view-in 0.28s ease-out; }
+/* ---- 画面の切り替え ----
+   前の画面から次の画面へ、すっと入れ替える。位置は動かさない。
+   View Transitions が使えるブラウザでは ::view-transition が、使えないブラウザでは
+   .view の view-in が受け持つ（両方は動かさない）。routeFromLocation は同じページの
+   描き直しでは呼び分けているので、Realtimeの更新でこれが再生されることはない。 */
+.view { animation: view-in 0.15s ease-out; }
 
 @keyframes view-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: none; }
+  from { opacity: 0; }
 }
 
-/* ホームは中で複数のブロックを積むので、外側の器は持たない */
-#view-home {
-  border: none;
-  background: none;
-  padding: 0;
+@supports (view-transition-name: none) {
+  .view { animation: none; }
 }
 
-.home-section { margin-bottom: 4.5rem; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.15s; }
+
+/* ---- ホームの区切り（「大会」「お知らせ」）---- */
+.home-section { margin-bottom: 2.4rem; }
 
 .home-section:last-child { margin-bottom: 0; }
 
-/* 見出しと右側のボタンを1行に並べる（「お知らせ」＋「新しいお知らせ」など） */
+/* 見出しと、右側のリンクやボタンを1行に並べる */
 .home-section-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
   flex-wrap: wrap;
+  gap: 0.4rem 1rem;
 }
 
-.home-section-head :is(h1, h2) { margin: 0; }
+.home-section-head h2 { margin: 0; }
 
-/* ホームのお知らせ見出し右の「すべて見る」。主役はカードなので控えめに */
+.home-section > .home-section-head { margin-bottom: 0.8rem; }
+
+/* 見出し右の「すべて見る」。主役はカードなので控えめに置き、
+   押せる高さだけは確保する */
 .see-all-link {
-  color: var(--text-faint);
-  font-size: 0.88rem;
+  padding: 0.4rem 0;
+  color: var(--text-dim);
+  font-size: 0.92rem;
   text-decoration: none;
   white-space: nowrap;
 }
 
-.see-all-link:hover { color: var(--text); }
-
-/* 見出しの直後に置く導入の一文。本文より一段大きくして、
-   ここだけ読めば概要が分かる「つかみ」にする。 */
-.home-lead {
-  margin: 0 0 2.5rem;
-  max-width: 34em;
-  font-size: clamp(1rem, 2.6vw, 1.15rem);
-  line-height: 1.9;
-  color: var(--text-dim);
-}
-
-/* ---- 「見る → 出る → 残る」の3段 ----
-
-   番号を大きく振って、上から順に読ませる。番号は飾りではなく順路の印なので、
-   文字より前に、文字より大きく置く。狭い画面では番号を上に逃がして
-   本文の幅を確保する。 */
-.home-steps {
-  list-style: none;
-  margin: 0 0 2rem;
-  padding: 0;
-  display: grid;
-  gap: 0;
-}
-
-.home-step {
-  display: flex;
-  align-items: flex-start;
-  gap: 1.6rem;
-  padding: 1.8rem 0;
-  border-top: 1px solid var(--border-soft);
-}
-
-.home-step:last-child { border-bottom: 1px solid var(--border-soft); }
-
-/* 番号。塗らずに輪郭だけの数字にして、面の主張を抑えつつ大きさで存在させる */
-.home-step-num {
-  flex: none;
-  font-family: var(--font-display);
-  font-size: clamp(1.8rem, 6vw, 2.6rem);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  background: var(--accent-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  /* 見出しの1行目と数字の天地を合わせる */
-  margin-top: 0.1em;
-}
-
-.home-step-body { min-width: 0; }
-
-.home-step-label {
-  margin: 0 0 0.3rem;
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-/* ホームの3段の見出し。番号（1・2・3）が印になっているので左の線は付けない。
-   クラスを持たせてあるのは、線を後から打ち消すためではなく、
-   「本文の中の小見出し（main h3:not([class])）」の札の意匠を最初から
-   受け取らないようにするため。 */
-.home-step-title {
-  margin: 0 0 0.5rem;
-  font-size: clamp(1.05rem, 3vw, 1.25rem);
-  letter-spacing: 0.03em;
-}
-
-.home-step-body p {
-  margin: 0;
-  color: var(--text-dim);
-  font-size: 0.95rem;
-  line-height: 1.85;
-}
-
-@media (max-width: 640px) {
-  .home-section { margin-bottom: 3rem; }
-
-  .home-lead { margin-bottom: 1.8rem; }
-
-  .home-step {
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1.4rem 0;
-  }
-
-  .home-step-num { margin-top: 0; }
+.see-all-link:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 /* ---------------------------------------------------------------------------
    ページ内タブ（大会一覧の 募集中／進行中／終了）
 
-   押すとURLが変わるリンク（/tournaments/?tab={タブ名}）。現在のタブは is-active と aria-current で示す。
+   押すとURLが変わるリンク（/tournaments/?tab={タブ名}）。
+   現在のタブは is-active と aria-current で示す。
+
+   3つを1本の帯にまとめて「この中から1つ選ぶ」形に見せる。
    --------------------------------------------------------------------------- */
 
-/* 下線でつなぐ横並びのタブ。面を塗らず、下の線と文字色だけで現在地を示す。
-   広い画面では文字の幅ぶんだけに詰めて左に寄せる（幅いっぱいに引き伸ばすと、
-   タブ同士が遠すぎて「並んでいる選択肢」に見えなくなる）。 */
 .page-tabs {
   display: flex;
-  gap: 0.4rem;
-  margin-bottom: 1.6rem;
-  border-bottom: 1px solid var(--border-soft);
+  gap: 0.25rem;
+  width: fit-content;
+  margin-bottom: 1.1rem;
+  padding: 0.3rem;
+  border-radius: var(--r-pill);
+  background: var(--surface);
 }
 
 .page-tab {
-  min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.5rem 1.2rem;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  color: var(--text-faint);
-  font-size: 0.92rem;
+  gap: 0.45rem;
+  min-height: 2.6rem;
+  padding: 0.35rem 1.3rem;
+  border-radius: var(--r-pill);
+  color: var(--text-dim);
+  font-size: 0.95rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
   text-decoration: none;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
 .page-tab:hover { color: var(--text); }
 
 .page-tab.is-active {
-  border-bottom-color: var(--accent-2);
+  background: var(--surface-3);
   color: var(--text);
+}
+
+/* その中にある大会の数 */
+.page-tab-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.page-tab.is-active .page-tab-count {
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 
 /* 狭い画面では指で押す的にするため、幅を等分して大きくする */
 @media (max-width: 640px) {
-  .page-tabs {
-    gap: 0;
-    margin-bottom: 1.2rem;
-  }
+  .page-tabs { width: auto; }
 
   .page-tab {
     flex: 1;
     min-width: 0;
-    padding: 0.5rem 0.4rem;
-    font-size: 0.88rem;
+    padding: 0.35rem 0.4rem;
   }
 }
 
 /* エントリー状況のグループ見出し。カードの束ごとの小さな区切り */
 .entries-group-title {
-  margin: 1.6rem 0 0.8rem;
-  font-size: 1.02rem;
+  margin: 1.8rem 0 0.8rem;
+  font-size: 1.1rem;
 }
 
 #entries-content .entries-group-title:first-child { margin-top: 0.4rem; }
 
+/* 説明の一文 */
 .note {
   color: var(--text-dim);
-  font-size: 0.88rem;
+  font-size: 0.93rem;
+  line-height: 1.75;
 }
 
 .meta-line {
   margin: 0.2rem 0;
-  color: var(--text-faint);
-  font-size: 0.85rem;
+  color: var(--text-dim);
+  font-size: 0.92rem;
 }
 
+/* 「まだ何も無い」の一言。枠で囲うと、押せる場所や入力欄に見えるので文だけにする */
 .empty-hint {
   margin: 0;
-  padding: 2rem 1rem;
-  text-align: center;
-  color: var(--text-faint);
-  font-size: 0.9rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--r);
-  background: rgba(255, 255, 255, 0.012);
+  padding: 1.2rem 0;
+  color: var(--text-dim);
+  font-size: 0.95rem;
 }
 
 /* ---------------------------------------------------------------------------
@@ -924,7 +739,9 @@ section {
    --------------------------------------------------------------------------- */
 
 /* ボタンとして見せるリンク（.as-link）にも同じ箱を与える。
-   別々に書くと、リンクだけ余白が付かないといったズレが起きるため。 */
+   別々に書くと、リンクだけ余白が付かないといったズレが起きるため。
+   塗るのは「いちばん押してほしいもの」だけ。1つの画面に1つか2つにとどめ、
+   ほかは .btn-secondary にする。 */
 button,
 .as-link {
   cursor: pointer;
@@ -932,32 +749,32 @@ button,
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  min-height: 2.4rem;
-  padding: 0.5rem 1.1rem;
+  min-height: 2.6rem;
+  padding: 0.5rem 1.2rem;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
-  background: var(--accent-grad);
+  background: var(--accent);
   color: var(--accent-fg);
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.2;
-  box-shadow: 0 2px 12px -3px var(--glow), var(--shadow-sm);
+  text-decoration: none;
   transition: filter 0.15s ease, border-color 0.15s ease, background 0.15s ease,
-              box-shadow 0.15s ease, transform 0.08s ease, color 0.15s ease;
+              color 0.15s ease;
 }
 
-/* グラデーションは transition できないので、明度で反応させる */
+/* 触れたときは明るさだけを変える。background で変えると、面の色を持たない
+   ボタン（閉じる・メニューの行など）まで、触れた瞬間に黄緑で塗られてしまう。 */
 button:hover:not(:disabled),
-.as-link:hover { filter: brightness(1.14); color: var(--accent-fg); }
+.as-link:hover { filter: brightness(1.08); color: var(--accent-fg); }
 
 button:active:not(:disabled),
-.as-link:active { filter: brightness(0.9); transform: translateY(1px); }
+.as-link:active { filter: brightness(0.92); }
 
 button:disabled {
-  opacity: 0.42;
+  opacity: 0.45;
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 /* 補助的な操作。面の色と枠線だけで、主操作より一段弱く見せる。 */
@@ -965,7 +782,6 @@ button:disabled {
   background: var(--surface-2);
   color: var(--text);
   border-color: var(--border);
-  box-shadow: none;
 }
 
 .btn-secondary:hover:not(:disabled),
@@ -981,7 +797,6 @@ a.btn-secondary:hover {
   background: transparent;
   color: var(--loss);
   border-color: rgba(226, 68, 92, 0.4);
-  box-shadow: none;
 }
 
 .btn-remove:hover:not(:disabled) {
@@ -1001,23 +816,16 @@ a.btn-secondary:hover {
   flex: none;
 }
 
-/* リンクをボタンと同じ見た目に揃える */
-.as-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  line-height: 1.2;
-}
-
+/* 前の画面へ戻るリンク。文字だけだが、指で押せる高さを上下に確保する */
 .back-link {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.7rem;
+  padding: 0.35rem 0;
   color: var(--text-dim);
   text-decoration: none;
-  font-size: 0.88rem;
+  font-size: 0.93rem;
 }
 
 .back-link:hover { color: var(--text); }
@@ -1025,11 +833,8 @@ a.btn-secondary:hover {
 .back-link.as-button {
   background: none;
   border: none;
-  padding: 0;
   min-height: 0;
-  box-shadow: none;
   font-weight: 400;
-  cursor: pointer;
 }
 
 .back-link.as-button:hover { background: none; }
@@ -1041,9 +846,9 @@ a.btn-secondary:hover {
 }
 
 .row-actions button {
-  min-height: 2.1rem;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.82rem;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
 }
 
 /* ---- 歯車から開く操作の一覧（js/app.js の setActionMenuOpen が開け閉めする）----
@@ -1053,7 +858,7 @@ a.btn-secondary:hover {
 
 /* 歯車は文字を持たないので、幅は絵のぶんだけでよい。
    .row-actions button の padding より後に書いて、そちらを上書きする。 */
-.action-menu-btn { padding: 0.35rem 0.55rem; }
+.action-menu-btn { padding: 0.4rem 0.6rem; }
 
 .action-menu-btn svg {
   width: 1.15rem;
@@ -1096,9 +901,8 @@ a.btn-secondary:hover {
   border: none;
   border-radius: var(--r-sm);
   background: none;
-  box-shadow: none;
   color: var(--text);
-  font-size: 0.88rem;
+  font-size: 0.93rem;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
@@ -1138,17 +942,19 @@ a.btn-secondary:hover {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
   color: var(--text-dim);
 }
 
+/* 【16px（1rem）より小さくしないこと】iPhoneは、字が16pxより小さい入力欄を
+   触ると、その欄に合わせて画面を勝手に拡大する。閉じても元の大きさに戻らず、
+   指で直す羽目になる。 */
 input,
 textarea,
 select {
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 1rem;
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1224,7 +1030,7 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
 }
 
 .field-note {
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   font-weight: 400;
   color: var(--text-faint);
 }
@@ -1237,7 +1043,7 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
 }
 
 .optional-tag {
-  font-size: 0.66rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--text-faint);
@@ -1276,20 +1082,23 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
 }
 
 /* 検索欄は入力欄そのものだけを置く。囲いを付けると、面が広い画面では
-   ただの帯になって、何のための箱なのか分からなくなる。 */
+   ただの帯になって、何のための箱なのか分からなくなる。
+   このページでやることは1つ（名前を入れる）なので、ほかの入力欄より大きくする。 */
 .player-search {
   margin-bottom: 1.6rem;
-  max-width: 26rem;
+  max-width: 28rem;
 }
 
 #player-search-input {
   display: block;
   width: 100%;
-  max-width: 420px;
+  min-height: 3rem;
   margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: var(--r);
 }
 
-/* 検索結果が出ているときだけ、ランキングとの間に余白を入れる（空なら詰める） */
+/* 検索結果が出ているときだけ、下のボタン（運営だけ）との間に余白を入れる */
 #player-list:not(:empty) { margin-bottom: 1.5rem; }
 
 /* ---------------------------------------------------------------------------
@@ -1336,8 +1145,10 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   margin: 0 0 0.6rem;
 }
 
-.skeleton-line-title { width: 70%; height: 1rem; }
-.skeleton-line-meta { width: 45%; margin-bottom: 0; }
+/* カードの中（js/util.js の skeletonCards）。上から 状態の札・題・日時 */
+.skeleton-line-chip { width: 4.6rem; height: 1.5rem; margin: 0 0 0.25rem; border-radius: var(--r-pill); }
+.skeleton-line-title { width: 70%; height: 1.2rem; margin: 0.15rem 0; }
+.skeleton-line-meta { width: 50%; margin: 0.2rem 0; }
 
 /* 見出しや本文の行に埋める仮置き。高さを 1em にして、入っている文字の行の高さに
    合わせる ── px で決め打ちすると、字の大きさが画面幅で変わるこのサイトでは
@@ -1359,20 +1170,21 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   border-radius: var(--r);
 }
 
-/* 大会詳細の仮置き。3枚まとめてエントリーの案内の枠（#tournament-entry-note）の中に置く。
-   立つ場所は、届いたあとにこの位置から始まるもの ── 大会情報／ルールのタブ
-   （.info-tabs）と、その中に入る対戦表・出場選手一覧への入口（.link-card）の2枚。
-   【3枚とも同じ枠の中に入れること】下の枠（大会情報）に分けて置くと、届いた中身が
-   その上に割り込んで仮置きを突き落とす。高さも余白も実物に揃えてある ──
+/* 大会詳細の仮置き。2枚まとめてエントリーの案内の枠（#tournament-entry-note）の
+   中に置く。立つ場所は、届いたあとにこの位置から始まるもの ── 対戦表・出場選手への
+   入口（.link-card）と、大会の情報（.info-rows）。
+   【2枚とも同じ枠の中に入れること】下の枠に分けて置くと、届いた中身がその上に
+   割り込んで仮置きを突き落とす。高さも余白も実物に揃えてある ──
    食い違うと、入れ替わった瞬間にその差ぶんだけずれる。 */
-.skeleton-panel-tabs {
-  height: 2.75rem;
-  margin: 0.5rem 0 0;
+.skeleton-panel-link {
+  height: 4.6rem;
+  margin: 1.4rem 0 0;
 }
 
-.skeleton-panel-link {
-  height: 4.5rem;
-  margin: 1.5rem 0 0;
+.skeleton-panel-info {
+  height: 15rem;
+  margin: 1.4rem 0 0;
+  border-radius: var(--r-lg);
 }
 
 /* 動きを止めている人には流さない。待っていることは形だけで伝わる。 */
@@ -1389,14 +1201,13 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.2rem 0.65rem;
+  padding: 0.15rem 0.7rem;
   border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  border: 1px solid transparent;
+  background: var(--surface-3);
   color: var(--text-dim);
-  font-size: 0.75rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -1413,24 +1224,21 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
 
 .status-chip.status-recruiting {
   color: var(--win);
-  border-color: rgba(67, 217, 163, 0.4);
-  background: rgba(67, 217, 163, 0.12);
+  background: rgba(67, 217, 163, 0.14);
 }
 
 .status-chip.status-running {
   color: var(--info);
-  border-color: rgba(95, 184, 255, 0.4);
-  background: rgba(95, 184, 255, 0.12);
+  background: rgba(116, 192, 255, 0.15);
 }
 
 .status-chip.status-pending {
   color: var(--warn);
-  border-color: rgba(245, 181, 68, 0.4);
-  background: rgba(245, 181, 68, 0.12);
+  background: rgba(245, 181, 68, 0.14);
 }
 
 .status-chip.status-finished {
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 /* 【.status-chip.status-draft はここにあった】公開前の大会に「準備中」を出すための印。
@@ -1440,21 +1248,19 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
    代わりが下の .status-unpublished。あちらが言うのは進行状況ではなく
    「まだ誰にも見えていない」ことで、出る場所も運営の一覧に限られる。 */
 .status-chip.status-unpublished {
-  color: var(--text-faint);
-  border-style: dashed;
+  color: var(--text-dim);
+  border: 1px dashed var(--border-strong);
+  background: none;
 }
 
 .pin-badge {
   display: inline-flex;
   align-items: center;
-  margin-right: 0.5rem;
-  padding: 0.12rem 0.5rem;
-  font-size: 0.68rem;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
   color: var(--accent-bright);
   background: var(--accent-soft);
-  border: 1px solid rgba(147, 213, 0, 0.4);
   border-radius: var(--r-pill);
   vertical-align: middle;
 }
@@ -1484,9 +1290,9 @@ table {
    はみ出す長い文字列は overflow-wrap だけで折り返し、それでも収まらない表は
    .table-scroll が横スクロールで受ける。 */
 th, td {
-  padding: 0.7rem 0.9rem;
+  padding: 0.75rem 0.9rem;
   text-align: left;
-  font-size: 0.9rem;
+  font-size: 0.93rem;
   border: none;
   border-bottom: 1px solid var(--border-soft);
   overflow-wrap: break-word;
@@ -1497,11 +1303,9 @@ th, td {
 thead th {
   padding-top: 0.6rem;
   padding-bottom: 0.6rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-dim);
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -1523,87 +1327,42 @@ code {
 td code { font-size: 0.85em; }
 
 /* ---------------------------------------------------------------------------
-   ホーム：ヒーローとお知らせ
+   ホームの先頭
+
+   何のサイトかを一言で言って、次に押す場所を2つだけ置く。
+   広い画面では左に言葉・右にロゴ、狭い画面ではロゴを上に積む。
+
+   【すぐ下の「大会」が最初の画面に入る高さに収めること】来た人がいちばん見たいのは
+   大会なので、ここを背の高い飾りにして下へ押しやらない。
    --------------------------------------------------------------------------- */
 
-/* 入口の顔。会場の照明が当たるステージのように、中央に据えて光らせる */
-/* サイトの顔。枠で囲った「箱」ではなく、黒い面の上に直接置いた見開きにする。
-   囲いを外したぶん、上下に大きく余白を取って場所そのものを主張させる。 */
 .hero {
-  position: relative;
-  overflow: hidden;
-  padding: 4.5rem 0 4rem;
-  margin-bottom: 4.5rem;
-  text-align: left;
-  border: none;
-  border-bottom: 1px solid var(--border-soft);
-  border-radius: 0;
-  background: none;
-}
-
-/* ステージの照明2つ。ゆっくり漂わせて「生きている画面」にする */
-.hero::before,
-.hero::after {
-  content: '';
-  position: absolute;
-  z-index: 0;
-  width: 480px;
-  height: 300px;
-  border-radius: 50%;
-  pointer-events: none;
-  filter: blur(10px);
-}
-
-.hero::before {
-  top: -180px;
-  left: -8%;
-  background: radial-gradient(closest-side, rgba(122, 184, 0, 0.22), transparent);
-  animation: hero-blob-a 14s ease-in-out infinite alternate;
-}
-
-.hero::after {
-  top: -120px;
-  right: -4%;
-  background: radial-gradient(closest-side, rgba(195, 245, 60, 0.16), transparent);
-  animation: hero-blob-b 18s ease-in-out infinite alternate;
-}
-
-@keyframes hero-blob-a {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(60px, 24px, 0) scale(1.12); }
-}
-
-@keyframes hero-blob-b {
-  from { transform: translate3d(0, 0, 0); }
-  to   { transform: translate3d(-70px, 30px, 0) scale(0.94); }
-}
-
-.hero > * { position: relative; z-index: 1; }
-
-/* ---- ホームのロゴ ----
-
-   ロゴは画像なので、サイトの配色（このファイルの冒頭）とは別に色を持つ。
-   絵の中に「IGNITE ARENA」の文字が入っていて、すぐ下の題と名前が重なるため、
-   ロゴを大きくしすぎない。あくまで名乗りの前置きの位置に留める:
-     * 幅は題より狭くする。ロゴが題より大きいと、どちらが名前なのか迷う
-     * 操作できるもの（ボタン）から離す。押せる物と間違えさせない
-     * 常に少しだけ彩度を落とす。主役は下の「IgniteArena」なので、
-       ロゴが画面でいちばん強い色にならないようにする
-
-   背景が白いロゴ画像でも黒い面から浮かないよう、.is-plated を付けると
-   白い台紙に載った印の形になる（js/app.js が画像の四隅を見て自動で付ける）。 */
-.hero-game {
   display: flex;
-  justify-content: flex-start;
-  margin-bottom: 2rem;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 1.5rem 2.5rem;
+  margin-bottom: 2.6rem;
+  padding: 2rem 2.5rem;
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
+
+.hero-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- サイトのロゴ ----
+   絵の中に「IGNITE ARENA」の文字が入っている。
+
+   背景が白いロゴ画像でも暗い面から浮かないよう、.is-plated を付けると
+   白い台紙に載った印の形になる（js/app.js が画像の四隅を見て自動で付ける）。 */
+.hero-game { flex: none; }
 
 .hero-game-logo {
-  width: min(46%, 230px);
+  display: block;
+  width: 210px;
   height: auto;
-  /* 黒地に置いた暖色は実際より強く光って見えるので、少しだけ落ち着かせる */
-  opacity: 0.92;
-  filter: saturate(0.94);
 }
 
 /* 白背景の画像用の台紙。透過画像でも「印」として成立する形にしてある */
@@ -1611,77 +1370,44 @@ td code { font-size: 0.85em; }
   padding: 0.7rem 1.1rem;
   border-radius: var(--r);
   background: #f7f7f5;
-  opacity: 1;
-  box-shadow: var(--shadow);
+}
+
+.hero-title {
+  margin: 0 0 0.6rem;
+  font-size: clamp(1.55rem, 6.6vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.hero-lead {
+  margin: 0;
+  color: var(--text-dim);
+  line-height: 1.8;
 }
 
 @media (max-width: 640px) {
-  .hero-game { margin-bottom: 1.5rem; }
+  .hero {
+    flex-direction: column;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem 1.25rem;
+    text-align: center;
+  }
 
-  .hero-game-logo { width: min(62%, 200px); }
+  .hero-body { width: 100%; }
+
+  .hero-game-logo { width: 8.5rem; }
+
+  .hero-lead { font-size: 0.95rem; }
 }
 
-/* 英字の小見出しはグラデーション文字で。表示用フォントの見せ場。
-   字間を広く取っているぶん実寸が長い。画面幅に応じて字間ごと縮め、
-   細い端末で「TOURNAMENT & / RANKING」と2行に割れないようにする。 */
-.hero-eyebrow {
-  margin: 0 0 1.1rem;
-  font-family: var(--font-display);
-  font-size: clamp(0.62rem, 2.6vw, 0.78rem);
-  font-weight: 700;
-  letter-spacing: clamp(0.16em, 0.9vw, 0.32em);
-  text-transform: uppercase;
-  white-space: nowrap;
-  background: var(--accent-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/* サイト名。ラテン文字だけなので表示用フォントの見せ場。
-   下線はサブタイトルの下（.hero-tagline::after）に置くので、ここには敷かない。
-
-   1語なので折り返す場所が無く、幅が足りないと枠からはみ出す。段階的に切り替える
-   （PCは2.6rem、スマホは1.9rem）のではなく画面幅に連動させて、どの幅でも
-   「1行に収まる最大の大きさ」になるようにしている。 */
-.hero-title {
-  margin: 0 0 0.7rem;
-  font-family: var(--font-display);
-  font-size: clamp(2.1rem, 10vw, 4rem);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1.05;
-  white-space: nowrap;
-}
-
-/* サブタイトル。名前とひと続きに読ませたいので間を詰め、下線でここまでを1つにまとめる。
-   11文字と短いので、どの幅でも1行に収める（「遊 / べ。」と割れると締まらない）。 */
-.hero-tagline {
-  margin: 0 0 1.1rem;
-  color: var(--accent-bright);
-  font-size: clamp(1.05rem, 4.4vw, 1.5rem);
-  font-weight: 700;
-  letter-spacing: clamp(0.06em, 0.5vw, 0.12em);
-  white-space: nowrap;
-}
-
-.hero-tagline::after {
-  content: '';
-  display: block;
-  width: 4.5rem;
-  height: 3px;
-  margin: 1.4rem 0 0;
-  border-radius: 999px;
-  background: var(--accent-grad);
-  box-shadow: 0 0 14px var(--glow);
-}
-
+/* 並べたボタン（ホームの先頭と、読み物ページの最後） */
 .hero-actions {
   display: flex;
   justify-content: flex-start;
   gap: 0.7rem;
   flex-wrap: wrap;
-  margin-top: 2.25rem;
+  margin-top: 1.4rem;
 }
 
 /* flexの中のボタンは、既定では「中身の最小幅（min-content）まで縮めてよい」と
@@ -1694,23 +1420,21 @@ td code { font-size: 0.85em; }
   min-width: max-content;
 }
 
-/* 狭い画面では、折り返しに任せず縦に積んで横幅いっぱいに広げる。
-   横に流して折り返させると、ボタンの文字数と画面幅の兼ね合いで区切れる位置が
-   端末ごとに変わり（「1つ＋2つ」「2つ＋1つ」）、揃っていないように見える。
-   縦に積めばどの幅でも同じ形になり、指で押せる的も大きくなる。 */
+/* 狭い画面では、同じ幅のボタンを2列に並べる。
+   横に流して折り返させると、ボタンの文字数と画面幅の兼ね合いで大きさも
+   折れる位置も端末ごとに変わり、揃っていないように見える。
+   2つ並ぶ幅が無いときは、1列ずつに落ちる。 */
 @media (max-width: 640px) {
   .hero-actions {
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
     gap: 0.6rem;
-    margin-top: 2rem;
   }
 
-  /* 上の min-width:max-content を解いて、幅いっぱいまで伸ばせるようにする */
   .hero-actions > * {
     min-width: 0;
-    width: 100%;
     min-height: 2.9rem;
+    padding: 0.5rem 0.6rem;
   }
 }
 
@@ -1718,125 +1442,128 @@ td code { font-size: 0.85em; }
 .dialog-actions { flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------------------
-   カード（募集・大会履歴・お知らせ 共通）
+   カード（大会・お知らせ・エントリー状況 共通）
 
-   一覧に並ぶ「島」の形をここで一本化する。上に画像の枠、下に本文。
-   画像が無いときは見出しの頭文字で枠を埋めるので、並べたときに高さが乱れない。
-   リンクにできる一覧（募集・履歴）はカード全体を1つのリンクにする。中に
-   ボタンを置かないので入れ子にならず、スマートフォンでも押し外しにくい。
+   左に文字、画像があるときだけ右に小さく添える。画像の無い大会・お知らせでも、
+   空の枠や頭文字で場所を取らない（枠だけ大きくて、肝心の大会名と日時が
+   小さくなっていた）。
+   カード全体を1つのリンクにする。中にボタンを置かないので入れ子にならず、
+   スマートフォンでも押し外しにくい。
    --------------------------------------------------------------------------- */
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 0.9rem;
 }
 
 .card {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-lg);
   background: var(--surface);
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-/* リンクになっているカードだけ、押せることが分かるように反応させる。
-   浮き上がり＋シアンの発光で「選ばれている」感を出す */
+/* リンクになっているカードだけ、押せることが分かるように反応させる */
 a.card:hover {
-  border-color: var(--accent);
-  transform: translateY(-3px);
-  box-shadow: 0 0 0 1px var(--accent-soft), 0 8px 28px -8px var(--glow), var(--shadow);
-  color: inherit;
-}
-
-/* 画像の枠。高さを固定して一覧の見た目をそろえつつ、中の画像は切り抜かず
-   全体を収める（縦長の告知画像でも内容が欠けない）。 */
-.card-thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 160px;
-  padding: 0.5rem;
+  border-color: var(--border-strong);
   background: var(--surface-2);
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* お知らせは詳細ページを持たず、ここが画像を見る唯一の場所なので枠を広く取る */
-.card-thumb.is-tall { height: 260px; }
-
-.card-thumb img {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  border-radius: var(--r-sm);
-}
-
-/* 画像が無いときは頭文字で枠を埋める。高さが変わらないので一覧が乱れない。 */
-.card-thumb.is-empty {
-  color: var(--text-faint);
-  font-size: 2.5rem;
-  font-weight: 800;
-  text-transform: uppercase;
+  color: inherit;
 }
 
 .card-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+/* 画像。切り抜かずに全体を収める（縦長の告知画像でも内容が欠けない） */
+.card-thumb {
+  flex: none;
+  width: 8.5rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.card-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 題の上に並ぶ札（大会の状態・固定） */
+.card-chips {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
-  padding: 1rem 1.1rem 1.15rem;
+  margin-bottom: 0.15rem;
 }
 
 .card-title {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.1rem;
   font-weight: 700;
-  line-height: 1.4;
+  line-height: 1.45;
   overflow-wrap: break-word;
   word-break: break-word;
 }
 
-.card-date {
+/* 日時・人数。横に並べ、入りきらなければ項目の切れ目で折る */
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
   margin: 0;
-  font-size: 0.85rem;
   color: var(--text-dim);
+  font-size: 0.93rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* 【.card-champion はここにあった】大会一覧・エントリー状況のカードに出していた
-   「優勝 ○○」を外したので、規則も一緒に消した。理由は js/app.js の championOf の
-   注記にある ── 一覧で優勝者を出すには、一覧に並んだ全大会ぶんの優勝者名が要り、
-   そのために選手を全員手元に持つことになるため。優勝者は大会詳細・対戦表に出る。 */
+.card-meta > * { white-space: nowrap; }
 
-/* エントリー状況の「自分の成績」。金の優勝者表示と紛れないよう普通の文字色で出す */
+/* 【優勝者はここに出さない】一覧で優勝者を出すには、並んだ全大会ぶんの
+   優勝者名が要り、そのために選手を全員手元に持つことになる
+   （js/app.js の championOf の注記）。優勝者は大会のページに出る。 */
+
+/* エントリー状況の「自分の成績」 */
 .card-my-result {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-dim);
+  margin: 0;
+  color: var(--text);
+  font-size: 0.93rem;
+  font-weight: 700;
 }
 
-/* お知らせ：固定したものは左にグラデーションの帯を付けて目立たせる */
-.card.pinned {
-  border-left: 3px solid transparent;
-  background:
-    linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(180deg, #7ab800, #c3f53c) border-box;
-}
-
-/* ---- 別ページへの入口（大会詳細からブラケットへ など） ----
+/* ---- 別の場所への入口（大会のページから対戦表・出場選手・配信へ） ----
    ボタンではなく「行」で見せる。ページ内の操作ではなく移動であることが
-   分かるよう、右端に矢印を置く。 */
+   分かるよう、右端に矢印を置く。広い画面では横に並べる。 */
+.link-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem;
+  margin: 1.4rem 0;
+}
+
+/* 行き先が1つも無い大会では、余白ごと消す */
+.link-cards:not(:has(> :not([hidden]))) { display: none; }
+
 .link-card {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: 1.5rem 0;
-  padding: 1rem 1.25rem;
+  min-height: 4.6rem;
+  padding: 0.8rem 1.25rem;
   border: 1px solid var(--border);
   border-radius: var(--r);
   background: var(--surface-2);
@@ -1846,7 +1573,7 @@ a.card:hover {
 }
 
 .link-card:hover {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
   background: var(--surface-3);
   color: inherit;
 }
@@ -1860,14 +1587,17 @@ a.card:hover {
 }
 
 .link-card-title {
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 700;
 }
 
 .link-card-note {
-  font-size: 0.82rem;
-  color: var(--text-faint);
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
 }
+
+.link-card-note:empty { display: none; }
 
 .link-card-arrow {
   flex: none;
@@ -1887,9 +1617,10 @@ a.card:hover {
 
 /* 本文の改行を入力どおり見せる（textContentで入れているのでHTMLは混ざらない） */
 .news-body {
+  max-width: 46rem;
   margin: 0;
-  color: var(--text-dim);
-  line-height: 1.85;
+  color: var(--text);
+  line-height: 1.95;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1907,34 +1638,31 @@ a.card:hover {
 /* ---- エントリーの案内（大会詳細・募集中だけ。js/entries.js の renderEntryNote）----
 
    申し込みはDiscordで行うので、ここに押す場所は無い。どこで申し込むのかと、
-   締切・残り枠だけを出す。左の縦線で、読み飛ばされない程度に本文から浮かせる。 */
+   締切・残り枠だけを出す。ほかの面より少しだけ色を付けて、読み飛ばされないようにする。 */
 .entry-note {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.9rem;
-  margin: 0.5rem 0 1.5rem;
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--border-soft);
-  border-left: 3px solid var(--accent);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 1.2rem 0;
+  padding: 1rem 1.25rem;
   border-radius: var(--r);
-  background: var(--surface-2);
+  background: var(--accent-soft);
 }
 
 .entry-note-text {
-  flex: 1 1 100%;
   margin: 0;
-  font-size: 0.92rem;
+  font-weight: 700;
   line-height: 1.7;
 }
 
-.entry-note-slots {
+.entry-note-sub {
   margin: 0;
-  font-size: 0.78rem;
   color: var(--text-dim);
+  font-size: 0.93rem;
 }
 
-/* 大会名の隣の状態バッジと、日付・人数の行。バッジが先に目に入るよう左に置く。 */
+/* 大会名の下の、状態の札と日時の行。札が先に目に入るよう左に置く。 */
 /* 進行状況の印（.status-chip）は、読み込みが終わるまで出せない（DBを見ないと
    募集中なのか終了なのか分からない）。印は文字より背が高いので、後から出ると
    この行が 13px ほど伸び、下の中身がまとめて押し下げられる。
@@ -1950,45 +1678,24 @@ a.card:hover {
 
 .tournament-status-line .meta-line { margin: 0; }
 
-/* エントリー締切の掲示。募集一覧のカードと、大会詳細のエントリーの案内で使う。
-   見た目を進行状況の印（.status-chip）に合わせているのは、どちらも「この大会が
-   いまどういう状態か」を一言で示すもので、同じ場所に並ぶこともあるため。
-   折り返しを許すのは、細い画面では日時と残り時間で1行に収まらないから。 */
+/* エントリーの締切。大会のカードと、大会のページの案内で使う（js/entries.js の
+   deadlineLine）。いつも同じ言い方・同じ形にする ── 場所ごとに見た目が違うと、
+   別の締切があるように読める。 */
 .entry-deadline {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3rem;
-  min-width: 0;
-}
-
-.entry-deadline-chip {
-  padding: 0.2rem 0.65rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  margin: 0;
   color: var(--text-dim);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 0.93rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* 残り3時間を切ったら警告色。ここから先は「今日中に決める」ではなく
-   「いま決める」時間帯なので、他の印より強く出てよい。 */
-.entry-deadline-chip.is-soon {
+/* 締切が近い。ここから先は「今日中に決める」ではなく「いま決める」時間帯なので、
+   ほかの文より強く出す。 */
+.entry-deadline.is-soon {
   color: var(--warn);
-  border-color: rgba(245, 181, 68, 0.4);
-  background: rgba(245, 181, 68, 0.12);
+  font-weight: 700;
 }
 
-/* 過ぎたものは引く。消してしまわないのは、締切を掲げていた事実まで消えると
-   「まだ間に合うのか」がかえって分からなくなるため。 */
-.entry-deadline-chip.is-passed {
-  color: var(--text-faint);
-  border-style: dashed;
-  background: none;
-}
+.entry-deadline.is-passed { color: var(--text-faint); }
 
 /* まだ公開していない大会の帯（運営だけが見る。js/entries.js の draftNotice）。
    見た目は公開後とほぼ同じなので、ページのいちばん上に置く。
@@ -1997,7 +1704,7 @@ a.card:hover {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  margin-top: 2rem;
+  margin: 0.4rem 0 1.4rem;
   padding: 0.9rem 1.1rem;
   border: 1px dashed var(--border-strong);
   border-radius: var(--r);
@@ -2005,16 +1712,13 @@ a.card:hover {
 }
 
 .draft-notice-title {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text);
 }
 
 .draft-notice-text {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.93rem;
   line-height: 1.7;
   color: var(--text-dim);
 }
@@ -2027,9 +1731,8 @@ a.card:hover {
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
-  margin-top: 1rem;
   color: var(--text-dim);
-  font-size: 0.88rem;
+  font-size: 0.93rem;
 }
 
 .setup-prompt-text {
@@ -2199,46 +1902,57 @@ a.card:hover {
   }
 }
 
-/* いちばん押してほしいボタン（エントリー状況のログイン）。他より一回り大きくし、
-   発光をひとまわり強くして視線が最初に止まるようにする。 */
-.btn-entry {
-  position: relative;
-  overflow: hidden;
-  min-height: 3rem;
-  padding: 0.75rem 2rem;
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  animation: entry-glow 3.2s ease-in-out infinite;
+/* ---- 大会の情報（大会のページ。js/app.js の renderTournamentInfo）----
+
+   左に項目名・右に中身の行を、上から下へ1列に並べる。
+   小さな枠を横に並べると、枠の幅と中身の長さが合わず、折り返しと空きばかりになる。 */
+.info-rows {
+  margin: 1.4rem 0 0;
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
-/* 呼吸のようなゆっくりした発光。目で追わせるのではなく、気配で気づかせる */
-@keyframes entry-glow {
-  0%, 100% { box-shadow: 0 4px 16px -4px var(--glow), var(--shadow-sm); }
-  50%      { box-shadow: 0 4px 26px -2px var(--glow), var(--shadow-sm); }
+.info-rows > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.15rem 1rem;
+  padding: 0.85rem 1.25rem;
 }
 
-/* hover で光が一度だけ走る */
-.btn-entry::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -75%;
-  width: 50%;
-  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-  transform: skewX(-18deg);
-  pointer-events: none;
+.info-rows > div + div { border-top: 1px solid var(--border-soft); }
+
+.info-rows dt {
+  color: var(--text-dim);
+  font-size: 0.93rem;
 }
 
-.btn-entry:hover:not(:disabled)::after { animation: btn-sweep 0.6s ease; }
-
-@keyframes btn-sweep {
-  from { left: -75%; }
-  to   { left: 125%; }
+.info-rows dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: break-word;
 }
 
-/* ---- 参加メンバー一覧（大会詳細）----
+/* 中身に添える説明。1行目（答え）より一段弱く */
+.info-rows-note {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+}
+
+/* 大会のルール（運営が書いた文章）。書いてある大会でだけ、いちばん下に出す */
+.tournament-rules {
+  max-width: 46rem;
+  margin: 0;
+  color: var(--text);
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- ログインの案内（マイページ・エントリー状況の、ログインしていないとき）---- */
+.login-panel { max-width: 22rem; }
+
+/* ---- 出場選手の一覧（/tournaments/{大会ID}/entrants/）----
 
    1枠ずつが対戦表の対戦カード（.match-box + .match-player）そのままなので、
    ここで決めるのは並べ方だけ。
@@ -2282,9 +1996,8 @@ a.card:hover {
    css/bracket.css へ分けた（index.html の data-css と js/app.js の loadViewCss）。
    --------------------------------------------------------------------------- */
 
-/* 詳細ページ（大会・お知らせ）の画像ヘッダー。セクションの左右いっぱいまで
-   広げて「見出し」らしく見せる。画像自体は切り抜かず、枠の中に全体を収める
-   （下の画像共通ルール）。 */
+/* 詳細ページ（大会・お知らせ）の画像ヘッダー。画像自体は切り抜かず、
+   枠の中に全体を収める（下の画像共通ルール）。 */
 /* 【高さを先に決めておくこと】画像は運営がアップロードしたもので、届くまで
    縦横比が分からない。何も決めずに置くと、読み込めた瞬間にその高さぶんだけ
    下の中身（大会名・エントリーの導線）が押し下げられる ── 押そうとした指の下で
@@ -2296,11 +2009,10 @@ a.card:hover {
   align-items: center;
   justify-content: center;
   min-height: 24rem;   /* 画像の上限 22rem ＋ 上下の padding */
-  margin: 0 -1.5rem 1.5rem;
-  padding: 1rem 1.5rem;
-  background: var(--surface-2);
-  border-top: 1px solid var(--border-soft);
-  border-bottom: 1px solid var(--border-soft);
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 
 .bracket-page-header {
@@ -2337,75 +2049,6 @@ a.card:hover {
 .tournament-share-btn svg {
   width: 1.15rem;
   height: 1.15rem;
-}
-
-/* ---------------------------------------------------------------------------
-   ランキングの印
-
-   【大会情報の残り物ではなく、ここに居残らせている】大会情報そのものは
-   css/bracket.css へ移した。この印だけを style.css に残しているのは、
-   以前は使い方ガイドの図でも使っていたため。いまは大会詳細だけなので、
-   移しても構わない（小さいので共通のまま置いてある）。
-   --------------------------------------------------------------------------- */
-
-/* ランキングに反映される大会かどうかの印。大会情報の先頭に置き、
-   条件を満たしていない場合は理由も一緒に見せる。
-   色だけに頼らず見出しの文言でも区別できるようにしている。 */
-.ranking-mark {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0 0 0.9rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border-soft);
-  border-left-width: 4px;
-  border-radius: var(--r);
-  background: var(--surface-2);
-}
-
-.ranking-mark-title {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.ranking-mark-title::before {
-  font-size: 0.9rem;
-  line-height: 1;
-}
-
-.ranking-mark-note {
-  font-size: 0.8rem;
-  line-height: 1.6;
-  color: var(--text-dim);
-}
-
-.ranking-mark-on {
-  border-left-color: var(--win);
-  background: rgba(67, 217, 163, 0.1);
-}
-
-.ranking-mark-on .ranking-mark-title {
-  color: var(--win);
-}
-
-.ranking-mark-on .ranking-mark-title::before {
-  content: "★";
-}
-
-.ranking-mark-off {
-  border-left-color: var(--border);
-}
-
-.ranking-mark-off .ranking-mark-title {
-  color: var(--text-faint);
-}
-
-.ranking-mark-off .ranking-mark-title::before {
-  content: "☆";
 }
 
 /* ---------------------------------------------------------------------------
@@ -2457,7 +2100,7 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
 /* ---------------------------------------------------------------------------
    通報と利用停止（BAN）
 
-   通報の入口は選手ページ、届いた通報の一覧は選手を探すページの上（運営だけ）。
+   通報の入口は選手ページと大会のページ、届いた通報の一覧は /reports/（運営だけ）。
    どちらもダイアログや対戦表の外に出るので、bracket.css ではなくここに置く
    （bracket.css は対戦表まわりの画面を開いたときにしか読まれない）。
    --------------------------------------------------------------------------- */
@@ -2467,8 +2110,7 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
 .btn-report {
   background: transparent;
   border: 1px solid var(--danger);
-  color: var(--danger);
-  box-shadow: none;
+  color: var(--loss);
 }
 
 .btn-report:hover:not(:disabled) {
@@ -2629,14 +2271,7 @@ dialog {
   width: calc(100% - 2rem);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 0 40px -12px var(--glow), var(--shadow-lg);
-  /* 上辺にグラデーションの光の線。radius に沿わせるため border-image は使わない */
-  background-image: linear-gradient(90deg,
-    transparent 6%, rgba(122, 184, 0, 0.7) 35%, rgba(195, 245, 60, 0.95) 50%,
-    rgba(122, 184, 0, 0.7) 65%, transparent 94%);
-  background-repeat: no-repeat;
-  background-size: 100% 2px;
-  background-position: top center;
+  box-shadow: var(--shadow-lg);
 }
 
 /* 開いた瞬間にわずかに浮き上がる */
@@ -2654,10 +2289,7 @@ dialog.dialog-wide { max-width: 560px; }
 dialog .inline-form > label,
 dialog .inline-form > .image-preview-row { flex: 1 1 100%; }
 
-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(5px);
-}
+dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
 
 dialog h3 {
   margin: 0 0 0.5rem;
@@ -2683,7 +2315,7 @@ dialog h3 {
 /* アプリ内ブラウザ（XやDiscordの中のブラウザ）で開いている人への案内。
    js/inAppBrowser.js が、ログインボタンの手前に差し込む。
 
-   ログインの入口はダイアログとマイページの2か所にあり、どちらも幅が違うので
+   ログインの入口はダイアログ・マイページ・エントリー状況にあり、幅が違うので
    幅の指定は持たせず、置かれた場所いっぱいに広がるようにしてある。 */
 .inapp-notice {
   margin-bottom: 1rem;
@@ -2771,17 +2403,34 @@ dialog h3 {
 
 .player-identity a:hover { color: var(--accent-bright); }
 
+/* ヘッダー右端の自分のアイコン。押すとマイページへ行く。
+   広い画面では「マイページ」の文字も添える（絵だけでは、押せる場所にも
+   行き先にも見えないため）。狭い画面ではメニューの中に同じ言葉がある。 */
 .account-avatar {
   display: inline-flex;
-  border-radius: 50%;
-  text-decoration: none;
-  color: inherit;
+  align-items: center;
+  gap: 0.5rem;
   flex: none;
+  padding: 0.25rem;
+  border-radius: var(--r-pill);
+  color: var(--text-dim);
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .account-avatar:hover {
-  outline: 2px solid var(--accent-bright);
-  outline-offset: 2px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.account-avatar-label { display: none; }
+
+@media (min-width: 900px) {
+  .account-avatar { padding-right: 0.9rem; }
+
+  .account-avatar-label { display: inline; }
 }
 
 .avatar-field { flex: 1 1 100%; }
@@ -2891,45 +2540,32 @@ dialog h3 {
 @media (max-width: 720px) {
   body { padding: 0 1rem 4rem; }
 
-  header {
-    margin: 0 -1rem 1.25rem;
-    padding: 0.55rem 1rem;
+  body > header {
+    margin: 0 -1rem 1.1rem;
+    padding: 0.4rem 0.6rem 0.4rem 1rem;
   }
 
-  #main-nav { padding: 0.4rem; }
+  .page-head { margin-bottom: 1.1rem; }
 
-  /* 指で押せる高さを確保する */
-  #main-nav a { padding: 0.85rem 0.9rem; }
-
-  /* 見出しの大きさは clamp() で画面幅に連動させてあるので、ここでの上書きは不要 */
-
-  .page-head {
-    margin-bottom: 1.5rem;
-    padding-bottom: 0.9rem;
+  .card {
+    gap: 0.8rem;
+    padding: 1rem;
   }
 
-  .page-eyebrow {
-    font-size: 0.64rem;
-    letter-spacing: 0.24em;
+  .card-thumb { width: 6.5rem; }
+
+  /* 項目名の列を詰めて、中身に幅を譲る */
+  .info-rows > div {
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+    gap: 0.15rem 0.7rem;
+    padding: 0.8rem 1rem;
   }
 
-  .hero {
-    padding: 2.5rem 0 2.75rem;
-    margin-bottom: 3rem;
-  }
-
-  /* ヒーローの文字は clamp() で画面幅に連動させてあるので、ここでの上書きは不要。
-     ボタンの並びも 640px 以下の指定（.hero-actions の直後）が受け持つ。 */
-
-  .card-body { padding: 0.9rem 1rem 1rem; }
-  .card-thumb.is-tall { height: 200px; }
-
-  /* セクションの余白が狭くなるぶん、画像ヘッダーのはみ出し量も合わせる。
-     枠の高さも画像の上限（下）に合わせて下げる（14rem ＋ 上下の padding）。 */
+  /* 枠の高さは画像の上限（下）に合わせて下げる（14rem ＋ 上下の padding） */
   .detail-hero {
     min-height: 15.5rem;
-    margin: 0 -1rem 1.25rem;
-    padding: 0.75rem 1rem;
+    margin: 0 0 1.25rem;
+    padding: 0.75rem;
   }
 
   /* 狭い画面では画像の上限を下げる。22rem のままだと、大会名と状態が
@@ -2939,8 +2575,6 @@ dialog h3 {
   .detail-hero img { max-height: 14rem; }
 
   th, td { padding: 0.6rem 0.7rem; }
-
-  .stat-value { font-size: 1.3rem; }
 
   .dialog-actions { flex-direction: column-reverse; }
   .dialog-actions button { width: 100%; min-height: 2.75rem; }
@@ -2979,1097 +2613,6 @@ dialog h3 {
   }
 }
 
-/* ===========================================================================
-   ステージ（見せる面）
-
-   ホームと読み物ページだけが使う層。大会・対戦表といった
-   「使う面」には及ばせない ── スクロールに連動して要素が動く演出は、密度と即応が
-   要る画面ではただの邪魔になるため。
-
-   ここで足すのは 構図・余白・動き の3つだけで、色は足さない。面は無彩色のまま、
-   緑は操作できる場所だけ、という このファイル冒頭の役割分担を崩さない。
-
-   【この層の要】.stage-ready が付いていないときは、何も透明にしない
-     登場アニメは「最初は透明 → 見えたら不透明」で作る。その透明を素で書くと、
-     動きを止めている人の画面で中身が永久に見えなくなる（すぐ上の一括停止は
-     animation を潰すだけで、opacity は戻してくれない）。
-     そこで初期状態はすべて .stage-ready の下にだけ置き、その印は index.html の
-     <head> の1行が「動きを許す人」にだけ付ける。
-   =========================================================================== */
-
-/* ---- スクロールに合わせた登場 ----
-   少し下から、わずかに傾いて起き上がる。js/stage.js が画面に入った順に
-   .is-in を付ける。一度付いたら外れないので、背景の自動更新で描き直されても
-   再生し直さない。
-
-   【最初の1画面には使わないこと】この仕組みは opacity:0 をJSでしか解けない。
-   読み込んだ時点で既に画面の中にいる要素（ホームのヒーロー）に付けると、
-   モジュールが全部届くまでそこが白紙になり、届かなければ永久に出ない。
-   ヒーローは下の「ヒーローの登場（JSを通さない）」でCSSだけで出している。 */
-.stage-ready .reveal {
-  opacity: 0;
-  transform: translateY(22px) rotate(0.35deg);
-  transition: opacity 0.65s ease-out, transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.stage-ready .reveal.is-in {
-  opacity: 1;
-  transform: none;
-}
-
-.stage-ready .stat-item:nth-child(2) { transition-delay: 0.08s; }
-.stage-ready .stat-item:nth-child(3) { transition-delay: 0.16s; }
-
-/* 【見出しの1文字送りは廃止した】ホームの <h1> だけが使っていた仕組みで、
-   js/stage.js が文字を span に割り、--char-i の順に出していた（.reveal-chars /
-   .stage-char / data-split）。ヒーローをJSの到着から切り離すにあたり、CSSだけでは
-   文字を割れないので塊ごとのフェードに変えた。使う側が1つも無くなったため、
-   CSS・JSとも消してある（要るときは git から戻せる）。 */
-
-/* ---------------------------------------------------------------------------
-   ホームのヒーロー（画面いっぱいの名乗り）
-   --------------------------------------------------------------------------- */
-
-/* 最初の1画面をロゴと名乗りだけで占める。ここに情報を足さないことが効き目の源
-   ── 読ませるのではなく「ここが何の場所か」を一目で置いていく面にする。
-   高さはヘッダー（約3.6rem）とその下の余白（1.5rem）を引いた残り全部。
-   svh を使うのは、スマートフォンでアドレスバーが伸縮しても跳ねないようにするため。 */
-.hero {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: calc(100vh - 5.2rem);
-  min-height: calc(100svh - 5.2rem);
-  padding: 2rem 0 4.5rem;
-  margin-bottom: 5.5rem;
-}
-
-/* ヒーローの中身は背景タイポより手前に置く */
-.hero-body {
-  position: relative;
-  z-index: 1;
-  max-width: 46rem;
-}
-
-/* 読ませない大きさで薄く敷く英字。写真素材を持たないぶん、字そのものを絵にする。
-   .hero が overflow:hidden なので、画面からはみ出したぶんは切り落とされる
-   （切れていること自体が、面の広さを感じさせる）。 */
-.hero-bg-word {
-  position: absolute;
-  z-index: 0;
-  top: 50%;
-  left: -0.05em;
-  transform: translateY(-52%);
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(5rem, 21vw, 14rem);
-  font-weight: 800;
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px rgba(147, 213, 0, 0.14);
-  pointer-events: none;
-  user-select: none;
-}
-
-/* 下にまだ続きがあることの合図。線が伸び縮みするだけの、静かな誘導にする
-   （矢印を出すと押せるものに見えてしまう）。 */
-.hero-scroll {
-  position: absolute;
-  left: 0;
-  bottom: 1.75rem;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 0.6rem;
-  font-weight: 600;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.hero-scroll::after {
-  content: '';
-  width: 3.5rem;
-  height: 1px;
-  transform-origin: left center;
-  background: linear-gradient(90deg, var(--accent-bright), transparent);
-  animation: hero-scroll-line 2.6s ease-in-out infinite;
-}
-
-@keyframes hero-scroll-line {
-  0%, 100% { transform: scaleX(0.3); opacity: 0.35; }
-  50%      { transform: scaleX(1);   opacity: 1; }
-}
-
-@media (max-width: 640px) {
-  .hero {
-    /* スマートフォンでは、画面を丸ごと使うと下のブロックの気配が消えて
-       「ここで終わり」に見える。少しだけ次を覗かせる。 */
-    min-height: calc(100svh - 9rem);
-    margin-bottom: 3.5rem;
-  }
-
-  .hero-scroll { bottom: 1rem; }
-  .hero-scroll::after { width: 2.5rem; }
-}
-
-/* ---------------------------------------------------------------------------
-   ホーム：これまでの大会（サムネイルの帯）
-   --------------------------------------------------------------------------- */
-
-/* 1件だけを大きく見せる。何枚も並べるのをやめて1枚に絞ったので、
-   小さなカードのままだと広い面に取り残されて弱く見える。
-   画像を左、文字を右に置き、狭い画面では縦に積む。 */
-.featured-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 1.75rem;
-  align-items: center;
-  text-decoration: none;
-  color: inherit;
-}
-
-/* 画像を持たない大会が選ばれることもある（選ぶ基準は出場人数であって、
-   絵の有無ではない）。そのときは文字だけで組む。 */
-.featured-card.is-textonly { grid-template-columns: minmax(0, 1fr); }
-
-.featured-thumb {
-  overflow: hidden;
-  aspect-ratio: 16 / 10;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r);
-  background: var(--surface-2);
-}
-
-.featured-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* 一覧のカード（.card-thumb）は全体を収めるが、ここは大きく見せる場所なので
-     切り抜いて枠を埋める。 */
-  object-fit: cover;
-  /* 黒い面に置いた写真は実際より強く見えるので、少しだけ落ち着かせる */
-  filter: saturate(0.88);
-  /* 拡大率は変数ごしに渡す。登場時（少し大きい状態から等倍へ）とホバーの拡大が
-     transform を直接奪い合うと、詳細度の勝ったほうが相手を殺してしまうため。 */
-  transform: scale(var(--thumb-scale, 1));
-  transition: transform 0.6s ease, filter 0.3s ease;
-}
-
-.featured-card:hover .featured-thumb img,
-.featured-card:focus-visible .featured-thumb img {
-  --thumb-scale: 1.05;
-  filter: saturate(1);
-}
-
-.featured-meta {
-  margin: 0 0 0.6rem;
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.featured-title {
-  margin: 0 0 1.1rem;
-  font-size: clamp(1.3rem, 3.4vw, 1.9rem);
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--text);
-}
-
-.featured-card:hover .featured-title { color: var(--accent-bright); }
-
-/* この枠が「なぜこの大会なのか」を言う一行。選んだ理由そのものなので、
-   題名の次に強く出す。写真が無いときは、ここが唯一の絵になる。 */
-.featured-count {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  margin: 0;
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--border-soft);
-}
-
-.featured-count-num {
-  font-family: var(--font-display);
-  font-size: clamp(2.2rem, 7vw, 3.2rem);
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.featured-count-unit {
-  font-size: 0.9rem;
-  color: var(--text-dim);
-}
-
-@media (max-width: 720px) {
-  .featured-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.1rem;
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   ホーム：これまでの積み上げ（数字）
-   --------------------------------------------------------------------------- */
-
-/* 写真が1枚も無くても成立する柱。数字そのものを大きく出し、説明は下に小さく置く。
-   数字は面の色（無彩色）のままにする ── 緑は操作できる場所の印なので、
-   押せないものに使うと印の意味が薄れる。 */
-.stat-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.stat-item {
-  padding: 2rem 1.75rem;
-  border-left: 1px solid var(--border-soft);
-}
-
-.stat-item:first-child {
-  padding-left: 0;
-  border-left: none;
-}
-
-.stat-label {
-  margin: 0 0 0.9rem;
-  font-family: var(--font-display);
-  font-size: 0.62rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--accent-bright);
-}
-
-.stat-value {
-  display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  margin: 0 0 0.5rem;
-}
-
-.stat-num {
-  font-family: var(--font-display);
-  font-size: clamp(2.6rem, 8vw, 4rem);
-  font-weight: 700;
-  line-height: 1;
-  /* 数えているあいだ桁が揺れないように、等幅の数字にする */
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.stat-unit {
-  font-size: 0.9rem;
-  color: var(--text-faint);
-}
-
-.stat-term {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--text-dim);
-}
-
-@media (max-width: 640px) {
-  .stat-item {
-    padding: 1.4rem 0;
-    border-left: none;
-    border-top: 1px solid var(--border-soft);
-  }
-
-  .stat-item:first-child { border-top: none; }
-}
-
-/* ---------------------------------------------------------------------------
-   全画面のメニュー
-   --------------------------------------------------------------------------- */
-
-/* ドロップダウンをやめ、画面を丸ごと使う。項目が大きくなるぶん押しやすく、
-   「いまメニューを見ている」ことが疑いなく分かる。
-   開閉の仕組み（.open の付け外し・aria-expanded・Escで閉じる）は
-   これまでのまま。ここで変えるのは見た目だけ。 */
-#main-nav {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  gap: 0;
-  /* 上はヘッダーのぶんだけ空ける。ヘッダーはこの上に重なったまま残るので、
-     ロゴと閉じるボタンが隠れない。 */
-  padding: 5.5rem 1.5rem 3rem;
-  max-height: none;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: rgba(5, 5, 5, 0.97);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: none;
-  box-shadow: none;
-}
-
-/* 背景に敷く、読ませない大きさの英字。ヒーローと同じ手で奥行きを作る */
-#main-nav::before {
-  content: 'MENU';
-  position: absolute;
-  right: -0.04em;
-  bottom: -0.12em;
-  font-family: var(--font-display);
-  font-size: clamp(6rem, 28vw, 16rem);
-  font-weight: 800;
-  line-height: 0.8;
-  color: transparent;
-  -webkit-text-stroke: 1px rgba(147, 213, 0, 0.1);
-  pointer-events: none;
-  user-select: none;
-}
-
-#main-nav.open { animation: nav-in 0.25s ease-out; }
-
-@keyframes nav-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* メニューの見出し行。左に「メニュー」、右に閉じる×。
-   ヘッダーのボタンも開いているあいだは×に変わるが、目線が項目の側にあるときは
-   左上まで戻るのが遠い。同じ入口をメニューの中にも置いて、どちらでも閉じられるようにする。
-   項目と同じ 1080px の列に揃えるので、右端が一覧の右端と一直線に並ぶ。 */
-.nav-head {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto 1.1rem;
-  padding-bottom: 0.9rem;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-/* 背景の大きな MENU と字面がぶつからないよう、こちらは日本語で小さく置く */
-.nav-head-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-faint);
-}
-
-/* ×ボタン。線の太さ（2px）と枠はヘッダーのメニューボタンと揃えて、
-   同じ役割の部品だと見た目で分かるようにする。 */
-.nav-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.6rem;
-  height: 2.6rem;
-  padding: 0;
-  flex: none;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-dim);
-  box-shadow: none;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-/* :not(:disabled) を付けているのは、共通の button:hover（文字色を
-   --accent-fg＝ほぼ黒にする）より詳細度を上げるため。付けないと、
-   暗い面の上で×が黒くなって消えてしまう。 */
-.nav-close:hover:not(:disabled) {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-  color: var(--text);
-  filter: none;
-}
-
-.nav-close-x {
-  position: relative;
-  display: block;
-  width: 1.05rem;
-  height: 1.05rem;
-}
-
-.nav-close-x::before,
-.nav-close-x::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  margin-top: -1px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.nav-close-x::before { transform: rotate(45deg); }
-.nav-close-x::after  { transform: rotate(-45deg); }
-
-/* 項目は本文と同じ幅（1080px）に収める。画面が広くても字が散らばらない */
-#main-nav a {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0.7rem 0;
-  border-radius: 0;
-  font-size: clamp(1.3rem, 5vw, 1.9rem);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  transition: color 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* 下から順に立ち上がる。区切り線（hr）は数に入らないので nth-of-type で数える */
-#main-nav.open a {
-  animation: nav-item-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-}
-
-#main-nav.open a:nth-of-type(1) { animation-delay: 0.04s; }
-#main-nav.open a:nth-of-type(2) { animation-delay: 0.08s; }
-#main-nav.open a:nth-of-type(3) { animation-delay: 0.12s; }
-#main-nav.open a:nth-of-type(4) { animation-delay: 0.16s; }
-#main-nav.open a:nth-of-type(5) { animation-delay: 0.20s; }
-#main-nav.open a:nth-of-type(6) { animation-delay: 0.24s; }
-#main-nav.open a:nth-of-type(7) { animation-delay: 0.28s; }
-#main-nav.open a:nth-of-type(8) { animation-delay: 0.32s; }
-#main-nav.open a:nth-of-type(9) { animation-delay: 0.36s; }
-
-@keyframes nav-item-in {
-  from { opacity: 0; transform: translateY(1.1rem); }
-  to   { opacity: 1; transform: none; }
-}
-
-/* 全面を塗らず、色と少しの押し出しで示す。面が大きいので、
-   塗るとそこだけ強く光って落ち着かない。 */
-#main-nav a:hover {
-  background: none;
-  color: var(--text);
-  transform: translateX(0.4rem);
-}
-
-#main-nav a.active {
-  background: none;
-  color: var(--text);
-}
-
-/* 現在のページの印。左の縦バーではなく、字の下に短い線を引く */
-#main-nav a.active::before {
-  top: auto;
-  bottom: 0.5rem;
-  width: 2.2ch;
-  height: 2px;
-}
-
-#main-nav .nav-en { font-size: 0.68rem; }
-
-/* 3グループの区切り。開いたときに線が左から伸びる */
-#main-nav .nav-sep {
-  width: 100%;
-  max-width: 1080px;
-  margin: 1rem auto;
-  border-top-color: var(--border-soft);
-}
-
-#main-nav.open .nav-sep {
-  transform-origin: left center;
-  animation: nav-sep-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  animation-delay: 0.1s;
-}
-
-@keyframes nav-sep-in {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
-}
-
-#main-nav .nav-contact {
-  margin-top: 1rem;
-  padding-top: 1.2rem;
-  font-size: 1rem;
-}
-
-/* メニューを開いているあいだ ---------------------------------------------- */
-
-/* 後ろの本文がスクロールしないように止める。body に指定した overflow は
-   ビューポートへ引き継がれるので、sticky なヘッダーはそのまま働く。 */
-body.nav-open { overflow: hidden; }
-
-/* ヘッダーはメニューより手前に残す（ロゴと閉じるボタンを隠さないため）。
-   ただし面と下線は消して、メニューの背景と地続きに見せる。 */
-body.nav-open header {
-  z-index: 40;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-body.nav-open header::after { opacity: 0; }
-
-/* ---------------------------------------------------------------------------
-   画面の切り替え
-   --------------------------------------------------------------------------- */
-
-/* View Transitions が使えるブラウザでは、切り替えの演出は下の
-   ::view-transition が受け持つ。.view の view-in と二重に動かさない
-   （非対応のブラウザでは、これまでどおり view-in だけが働く）。 */
-@supports (view-transition-name: none) {
-  .view { animation: none; }
-}
-
-::view-transition-old(root) {
-  animation: vt-out 0.18s ease-in both;
-}
-
-::view-transition-new(root) {
-  animation: vt-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-@keyframes vt-out {
-  to { opacity: 0; transform: translateY(-10px); }
-}
-
-@keyframes vt-in {
-  from { opacity: 0; transform: translateY(16px); }
-}
-
-/* ---------------------------------------------------------------------------
-   マスク開き（帯の下から立ち上がる／画像が広がって開く）
-   --------------------------------------------------------------------------- */
-
-/* 見出しは「ふわっと出る」のではなく、帯の下から立ち上がってくる。
-   js/stage.js が中身を .stage-mask-body で包み、data-mask を付ける
-   （'on' = まだ画面に入っていない / 'in' = 入った）。
-   印を class ではなく data 属性にしているのは、見出しに class を生やすと
-   main h2:not([class]) 系の字組みが外れてしまうため。
-
-   掛けてはいけない見出しと、その理由:
-     .hero-tagline  … ::after に下線バーを持つ。overflow:hidden で切り落とされる
-     .page-eyebrow  … ::before に斜めの光を持つ。同上（こちらは下の視差の担当）
-     .hero-title    … ヒーローの登場（下の「ヒーローの登場（JSを通さない）」）が
-                       既に動かしている。二重に動かさない。そもそも MASK_SELECTOR は
-                       .page-head の中しか見ないので、ここには届かない */
-
-.stage-mask-body { display: block; }
-
-.stage-ready [data-mask] {
-  overflow: hidden;
-  /* 日本語のディセンダ（「ジ」「ゃ」の下端）が切り落とされないよう、
-     わずかに下を逃がす。0.15em はほぼ見えない量。 */
-  padding-bottom: 0.15em;
-}
-
-.stage-ready [data-mask] .stage-mask-body {
-  transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.stage-ready [data-mask="on"] .stage-mask-body {
-  transform: translateY(105%);
-}
-
-/* 画像は下から広がって開く。中の写真は少し大きい状態から等倍へ戻し、
-   「引きながら開く」動きを重ねる。
-
-   拡大率をカスタムプロパティに逃がしているのは、ホバーの拡大と喧嘩させないため。
-   transform を直接上書きし合うと、詳細度の勝った側がホバーを殺してしまう。 */
-.stage-ready .featured-thumb {
-  clip-path: inset(0 0 100% 0);
-  transition: clip-path 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.stage-ready .featured-card.is-in .featured-thumb {
-  clip-path: inset(0 0 0 0);
-}
-
-.stage-ready .featured-card:not(.is-in) .featured-thumb img { --thumb-scale: 1.12; }
-
-/* 【ヒーローのロゴ（.hero-game）をここに戻さないこと】同じ「下から開く」動きだが、
-   .is-in を付けるのは js/stage.js なので、この形にするとロゴがJSの到着まで
-   閉じたままになる。ヒーローだけは下の節でCSSだけで開く。 */
-
-/* ---------------------------------------------------------------------------
-   ヒーローの登場（JSを通さない）
-   ---------------------------------------------------------------------------
-
-   ホームの最初の1画面だけは、上の .reveal（js/stage.js が .is-in を付ける）に
-   載せない。
-
-   【なぜ分けたか】.reveal は「最初は透明 → 画面に入ったら不透明」を
-   IntersectionObserver で切り替える仕組みで、透明を解けるのは js/stage.js だけ。
-   ところがヒーローは読み込んだ瞬間から画面の中にいるので、そもそもスクロールを
-   待つ理由が無い。にもかかわらず、約148KiBのモジュールが全部届くまでホームに
-   1文字も描かれない状態になっていた ── 実測で、ダウンロードするものが何も無い
-   文字が出るまでに 3,390ms（Slow 4G・CPU4倍）。
-   さらに悪いことに、JSが最後まで届かなければホームは永久に真っ黒だった。保険は
-   js/intro.js（4秒）と js/stage.js（5秒）にもあるが、どちらもモジュールの中なので
-   届かなければ動けず、index.html の6秒の保険は intro-playing / intro-hold を
-   外すだけで .is-in は付けない。
-
-   CSSのアニメーションに移すと、最初の描画と同時に動き出す。JSの到着どころか、
-   JSが動くことすら要らない。
-
-   【画面より下は今までどおり】.reveal はスクロールして初めて見える要素のための
-   仕組みで、そちらは正しく働いている。外したのはヒーローの中だけ。
-   --------------------------------------------------------------------------- */
-
-/* 幕（js/intro.js の開門）を出す回は、開門と同じ時刻に立ち上げる。
-   目印に .intro-playing ではなく .intro-on を使うのは、こちらが一度付いたら
-   外れない印だから ── .intro-playing は幕が消えるとき（約2.5秒）に外れるが、
-   animation-delay を決めている指定が途中で当たらなくなると、アニメーションは
-   頭から掛け直される（＝立ち上がりかけたヒーローが伏せてやり直す）。
-
-   1.9s は下の「導入の演出（開門）」にある .intro-half-* の animation-delay と
-   同じ値。片方だけ動かすと、幕が開いた先に空っぽのホームが見える（または逆に、
-   幕の裏でヒーローが立ち上がり終える）。直すときは必ず両方いっしょに直すこと。 */
-.stage-ready.intro-on .hero { --hero-gate: 1.9s; }
-
-.stage-ready .hero-body > :not(.hero-game) {
-  animation: hero-in 0.65s cubic-bezier(0.2, 0.8, 0.2, 1)
-             calc(var(--hero-gate, 0s) + var(--hero-i, 0) * 90ms) both;
-}
-
-/* 上から順にわずかにずらす。要素に番号を書かず nth-child で振るのは、画像が
-   無いときに js/app.js が .hero-game を隠しても番号が動かないため
-   （display:none になっても nth-child の数え方は変わらない）。 */
-.stage-ready .hero-body > :nth-child(2) { --hero-i: 1; }
-.stage-ready .hero-body > :nth-child(3) { --hero-i: 2; }
-.stage-ready .hero-body > :nth-child(4) { --hero-i: 3; }
-.stage-ready .hero-body > :nth-child(5) { --hero-i: 4; }
-
-@keyframes hero-in {
-  from { opacity: 0; transform: translateY(22px) rotate(0.35deg); }
-  to   { opacity: 1; transform: none; }
-}
-
-/* ロゴは下から広がって開く（フェードは重ねない。二重に動かすと落ち着かない）。
-
-   【閉じた状態を素の clip-path で書かないこと】書くと、動きを止めている人向けの
-   一括停止（animation: none）を掛けたときにロゴが閉じたまま残る。backwards の
-   効き目で待ち時間のあいだも from の状態が保たれるので、キーフレームの中だけで足りる。 */
-.stage-ready .hero-game {
-  animation: hero-game-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) var(--hero-gate, 0s) both;
-}
-
-@keyframes hero-game-in {
-  from { clip-path: inset(0 0 100% 0); }
-  to   { clip-path: inset(0 0 0 0); }
-}
-
-/* ---------------------------------------------------------------------------
-   スクロールに連動した視差
-   --------------------------------------------------------------------------- */
-
-/* 【必ず @supports で囲うこと】
-   animation-timeline に対応していないブラウザは、その宣言だけを捨てて
-   animation-name のほうは生かす。囲いを外すと、視差用のキーフレームが
-   読み込み時に1回だけ再生され、ズレた位置で固まってしまう。
-   囲えば、非対応の環境では何も動かない（＝いまの静止状態）だけで済む。
-
-   【タイムラインの選び分け】
-   view() も引数なしの scroll() も「いちばん近いスクロール容器」を見る。
-   .hero は overflow:hidden を持つスクロール容器なので、その中の要素に view() を
-   書いても進捗が永久に0のまま動かない。ヒーローの中だけは、文書全体のスクロールを
-   直接見る scroll(root block) を使い、範囲を画面1つぶんに切る。
-   注目の大会のカードにも視差は掛けず、上のマスク開きだけに任せている
-   （写真が開くのと同時に中身までずれると、何を見せたいのか散る）。
-
-   すべて .stage-ready の下に置く。動きを止めている人にはこの印が付かないので、
-   視差はそもそも1行も適用されない。 */
-
-@supports (animation-timeline: view()) {
-  /* 【ショートハンドを使わないこと】
-     animation: ... の一括指定は animation-timeline と animation-duration を
-     初期値へ巻き戻す。書く順で救われることもあるが壊れやすいので、
-     この節では最後までロングハンドで書く。
-     duration は書かない ── 進捗を決めるのはスクロール量であって時間ではない。 */
-
-  /* ---- ヒーロー（範囲は画面1つぶんのスクロール）---- */
-
-  /* 背景の巨大タイポが横に流れ続ける。この面でいちばん大きな動き。 */
-  .stage-ready .hero-bg-word {
-    animation-name: parallax-word;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 100vh;
-  }
-
-  @keyframes parallax-word {
-    /* 既定の translateY(-52%)（天地の中央合わせ）を保ったまま横へ送る */
-    to { transform: translateY(-52%) translateX(-10vw); }
-  }
-
-  /* 本文は上へ抜けながら薄くなる。スクロールで「離陸する」感じを出す。 */
-  .stage-ready .hero-body {
-    animation-name: parallax-hero-body;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 100vh;
-  }
-
-  @keyframes parallax-hero-body {
-    to { transform: translateY(-14vh); opacity: 0.15; }
-  }
-
-  /* ロゴだけは逆に少し下がる。本文と別の速さで動くことで層の差が出る。 */
-  .stage-ready .hero-game-logo {
-    animation-name: parallax-logo;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 100vh;
-  }
-
-  @keyframes parallax-logo {
-    to { transform: translateY(6vh); }
-  }
-
-  /* 少しスクロールしたら、下への誘導は役目を終える */
-  .stage-ready .hero-scroll {
-    animation-name: parallax-scroll-hint;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: scroll(root block);
-    animation-range: 0 25vh;
-  }
-
-  @keyframes parallax-scroll-hint {
-    to { opacity: 0; transform: translateY(1.2rem); }
-  }
-
-  /* ---- 各ブロック（cover = その要素が画面と重なっているあいだ全部）----
-     ここは overflow の囲いの外なので view() がそのまま使える。 */
-
-  /* 英字ラベルが横に滑る */
-  .stage-ready .stage .page-eyebrow {
-    animation-name: parallax-eyebrow;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: view();
-    animation-range: cover 0% cover 100%;
-  }
-
-  @keyframes parallax-eyebrow {
-    from { transform: translateX(-1.6rem); }
-    to   { transform: translateX(1.6rem); }
-  }
-
-  /* 01 / 02 / 03 が本文と別の速さで縦に流れる */
-  .stage-ready .stage .home-step-num {
-    animation-name: parallax-num;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: view();
-    animation-range: cover 0% cover 100%;
-  }
-
-  @keyframes parallax-num {
-    from { transform: translateY(2.2rem); }
-    to   { transform: translateY(-2.2rem); }
-  }
-
-  /* 数字は控えめに。桁が動きすぎると読み取れなくなる。 */
-  .stage-ready .stage .stat-num {
-    animation-name: parallax-num-soft;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: view();
-    animation-range: cover 0% cover 100%;
-  }
-
-  @keyframes parallax-num-soft {
-    from { transform: translateY(1.1rem); }
-    to   { transform: translateY(-1.1rem); }
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   動きを止めている人への最後の受け皿
-   --------------------------------------------------------------------------- */
-
-/* 通常はここへ来ない（.stage-ready が付かないので、透明にも視差にもならない）。
-   OSの設定を表示中に切り替えた場合の受け皿として、確実に見える状態へ戻す。 */
-@media (prefers-reduced-motion: reduce) {
-  .stage-ready .reveal,
-  .stage-ready .reveal.is-in,
-  .stage-ready [data-mask] .stage-mask-body {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
-  .stage-ready .featured-thumb,
-  .stage-ready .hero-game {
-    clip-path: none !important;
-  }
-
-  /* 【重要】スクロール連動アニメーションは duration を見ない（進捗はスクロール量が
-     決める）ので、このファイル冒頭寄りにある一括停止＝ animation-duration を
-     0.01ms に潰す指定では止まらない。名前ごと外して確実に止める。 */
-  .stage-ready .hero-bg-word,
-  .stage-ready .hero-body,
-  /* ヒーローの登場（hero-in / hero-game-in）。ロゴの閉じた状態はキーフレームの
-     中にしか無いので、名前ごと外せばそのまま開いた状態で出る。 */
-  .stage-ready .hero-body > *,
-  .stage-ready .hero-game-logo,
-  .stage-ready .hero-scroll,
-  .stage-ready .stage .page-eyebrow,
-  .stage-ready .stage .home-step-num,
-  .stage-ready .stage .stat-num {
-    animation: none !important;
-  }
-
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none !important;
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   導入の演出（開門）
-   ---------------------------------------------------------------------------
-   ホームに初めて来た人にだけ、いつもの画面の前に約2.5秒の見せ場を置く。
-
-     0.0–0.6s  黒。中央に細い緑の線が横に一閃する（点火）
-     0.35–1.4s 上下から向かい合う遠近格子が立ち上がる（闘技場の床と天井）
-     0.6–1.5s  「どこでも熱く、遊べ。」が字間を詰めながらぼやけて浮かぶ
-     1.5–2.5s  中央に縦の裂け目が走り、緑に強く発光する
-     1.9–2.5s  背景と文字ごと左右に開き、奥からいつものホームが現れる
-
-   【素材は使わない】写真もWebGLも無し。格子・光・走査線はすべてグラデーション。
-
-   【出す・出さないは index.html の <head> が決める】ここは既定を display:none に
-   しておくだけ。印（.intro-playing）が付かなければ一瞬も表示されない。
-   <head> はもう2つ印を付ける。
-     .intro-hold … 画面より下の登場アニメを待たせる。CSSでは使わない（js/stage.js）
-     .intro-on   … ヒーローの登場を開門と同じ時刻まで待たせる。上の
-                   「ヒーローの登場（JSを通さない）」が使う
-
-   【1.9s を動かすときは --hero-gate も一緒に動かすこと】下の .intro-half-* の
-   待ち時間と、ヒーローの --hero-gate は同じ値でなければならない。片方だけ変えると、
-   幕が開いた先に空っぽのホームが出る（または逆に、幕の裏でヒーローが立ち上がり
-   終える）。scripts/check-cache-version.mjs が両者を突き合わせて見張っている。
-
-   【スクロールは止めない】止めると縦スクロールバーが消えて本文が横にずれる。
-   代わりに js/intro.js が「スクロールしたら飛ばす」を受け持っている。
-
-   【pointer-events は常に none】終了処理が遅れても、下のリンクを塞がないため。
-   飛ばす操作は js/intro.js が document 側で受けている。
-   --------------------------------------------------------------------------- */
-
-.intro { display: none; }
-
-.intro-playing .intro {
-  display: block;
-  position: fixed;
-  inset: 0;
-  /* ヘッダー（20／メニューを開くと40）とオーバーレイメニュー（30）より上 */
-  z-index: 100;
-  /* 左右へ抜けていく2枚が横スクロールを作らないよう、ここで断ち切る */
-  overflow: hidden;
-  pointer-events: none;
-}
-
-/* 左右2枚。どちらも画面全体を覆い、clip-path で半分だけを見せる。
-   clip-path は要素と一緒に動くので、切り取った半分をそのまま持って外へ抜ける。 */
-.intro-half {
-  position: absolute;
-  inset: 0;
-  will-change: transform;
-}
-
-.intro-half-l {
-  clip-path: inset(0 50% 0 0);
-  animation: intro-open-l 0.62s cubic-bezier(0.7, 0, 0.2, 1) 1.9s both;
-}
-
-.intro-half-r {
-  clip-path: inset(0 0 0 50%);
-  animation: intro-open-r 0.62s cubic-bezier(0.7, 0, 0.2, 1) 1.9s both;
-}
-
-@keyframes intro-open-l {
-  from { transform: translateX(0); }
-  to   { transform: translateX(-100%); }
-}
-
-@keyframes intro-open-r {
-  from { transform: translateX(0); }
-  to   { transform: translateX(100%); }
-}
-
-/* 1枚ぶんの絵。2枚に同じものが入っている（index.html のコメント参照） */
-.intro-scene {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background-color: var(--bg);
-  /* 会場の照明。body::before と同じ手（緑の光のかたまり） */
-  background-image:
-    radial-gradient(70vw 46vh at 50% 120%, rgba(122, 184, 0, 0.28), transparent 70%),
-    radial-gradient(60vw 40vh at 50% -20%, rgba(195, 245, 60, 0.18), transparent 70%);
-}
-
-/* ---- 遠近格子（床と天井）---- */
-
-.intro-grid {
-  position: absolute;
-  left: -50%;
-  width: 200%;
-  height: 62%;
-  opacity: 0;
-  background-image:
-    repeating-linear-gradient(90deg, rgba(147, 213, 0, 0.55) 0 1px, transparent 1px 64px),
-    repeating-linear-gradient(0deg,  rgba(147, 213, 0, 0.38) 0 1px, transparent 1px 64px);
-  animation:
-    intro-grid-in 1.05s ease-out 0.35s both,
-    intro-grid-run 1.4s linear 0.35s infinite;
-}
-
-/* 地平線に向かって消していく。切りっぱなしだと帯の縁が線として見えてしまう */
-.intro-grid-floor {
-  bottom: 0;
-  transform: perspective(340px) rotateX(64deg);
-  transform-origin: bottom center;
-  -webkit-mask-image: linear-gradient(to top, #000 6%, transparent 92%);
-          mask-image: linear-gradient(to top, #000 6%, transparent 92%);
-}
-
-.intro-grid-ceil {
-  top: 0;
-  transform: perspective(340px) rotateX(-64deg);
-  transform-origin: top center;
-  -webkit-mask-image: linear-gradient(to bottom, #000 6%, transparent 92%);
-          mask-image: linear-gradient(to bottom, #000 6%, transparent 92%);
-}
-
-@keyframes intro-grid-in {
-  from { opacity: 0; }
-  to   { opacity: 0.85; }
-}
-
-/* 横線だけを1マスぶん送る。縦線（90deg）は縦に動かしても見た目が変わらないので据え置き */
-@keyframes intro-grid-run {
-  from { background-position: 0 0, 0 0; }
-  to   { background-position: 0 0, 0 64px; }
-}
-
-/* ---- 走査線 ---- */
-
-.intro-scan {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background-image: repeating-linear-gradient(
-    0deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 3px);
-  animation: intro-scan-in 0.8s ease-out 0.4s both;
-}
-
-@keyframes intro-scan-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* ---- 点火（横に一閃する線）---- */
-
-.intro-spark {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  margin-top: -1px;
-  background: linear-gradient(90deg,
-    transparent, var(--accent-2) 25%, #fff 50%, var(--accent-2) 75%, transparent);
-  box-shadow: 0 0 28px 4px var(--glow);
-  transform: scaleX(0);
-  animation: intro-spark 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) both;
-}
-
-@keyframes intro-spark {
-  0%   { transform: scaleX(0);    opacity: 0; }
-  18%  { transform: scaleX(0.1);  opacity: 1; }
-  55%  { transform: scaleX(1);    opacity: 1; }
-  100% { transform: scaleX(1);    opacity: 0; }
-}
-
-/* ---- 文字 ---- */
-
-/* ヒーローの「IgniteArena」は1文字ずつ送る動きを使っているので、
-   ここは行ごとの動き（字間が詰まりながら、ぼやけから像を結ぶ）にして重ねない。 */
-.intro-line {
-  position: relative;
-  margin: 0;
-  padding: 0 1.5rem;
-  text-align: center;
-  font-size: clamp(1.35rem, 6vw, 3rem);
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--text);
-  text-shadow: 0 0 32px rgba(147, 213, 0, 0.45);
-  white-space: nowrap;
-  animation: intro-line-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.6s both;
-}
-
-@keyframes intro-line-in {
-  from {
-    opacity: 0;
-    letter-spacing: 0.55em;
-    filter: blur(14px);
-    transform: translateY(0.25em);
-  }
-  60% { opacity: 1; }
-  to {
-    opacity: 1;
-    letter-spacing: 0.08em;
-    filter: blur(0);
-    transform: none;
-  }
-}
-
-/* ---- 裂け目 ---- */
-
-.intro-seam {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  margin-left: -1px;
-  background: linear-gradient(180deg,
-    transparent, var(--accent-2) 12%, #fff 50%, var(--accent-2) 88%, transparent);
-  box-shadow: 0 0 30px 8px var(--glow);
-  transform: scaleY(0);
-  opacity: 0;
-  animation: intro-seam 1s cubic-bezier(0.7, 0, 0.3, 1) 1.5s both;
-}
-
-@keyframes intro-seam {
-  0%   { transform: scaleY(0) scaleX(1); opacity: 0; }
-  32%  { transform: scaleY(1) scaleX(1); opacity: 1; }
-  55%  { transform: scaleY(1) scaleX(4); opacity: 1; }
-  100% { transform: scaleY(1) scaleX(1); opacity: 0; }
-}
-
-/* 動きを止めている人には .intro-playing が付かないので、ここへは来ない。
-   表示中にOSの設定を切り替えた場合の受け皿。 */
-@media (prefers-reduced-motion: reduce) {
-  .intro-playing .intro { display: none !important; }
-}
-
 /* ---------------------------------------------------------------------------
    配信用スコアボードのときだけ、サイトの装いを全部やめる
    （/tournaments/{大会ID}/scoreboard/・js/scoreboard.js）
@@ -4080,7 +2623,7 @@ body.nav-open header::after { opacity: 0; }
 
    【スコアボード本体のCSSは css/scoreboard.css にある。ここに置いてあるのは
      この数行だけ】あちらは画面を開いてから読み込まれる（data-css）ので、
-     届くまでのあいだヘッダーと導入の演出が見えてしまう。それは配信の画に
+     届くまでのあいだヘッダーが見えてしまう。それは配信の画に
      一瞬サイトが映るということなので、消す指示のほうは最初から読まれる
      このファイルに置く。ここを scoreboard.css へ移さないこと。
 
@@ -4098,12 +2641,10 @@ body.scoreboard-only {
   background-image: none;
 }
 
-/* body 直下から <main> 以外を一掃する（導入の演出・ヘッダー・フッター・
-   ダイアログ・「上へ戻る」まで、まとめて消える）。 */
+/* body 直下から <main> 以外を一掃する（ヘッダー・フッター・ダイアログ・
+   「上へ戻る」まで、まとめて消える）。 */
 body.scoreboard-only > *:not(main) { display: none !important; }
 body.scoreboard-only main { max-width: none; padding: 0; margin: 0; }
-/* 画面全体に敷いてある光の地模様。これを消さないと、薄い緑の膜が映像に乗る */
-body.scoreboard-only::before { display: none; }
 
 /* この画面だけは読み物ではないので、器の最低高さと余白も持たせない */
 #view-scoreboard { min-height: 0; padding: 0; margin: 0; }

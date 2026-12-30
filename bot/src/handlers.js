@@ -6,11 +6,11 @@
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
   discord, DiscordError, reply, replyPublic, update, thinkingPublic, editReply, message, user,
-  button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
+  button, linkButton, row, modal, modalValues, escapeMarkdown, EPHEMERAL, PRIMARY,
 } from './discord.js';
 import { currentMatch, findMatch, openMatches, roomIdOf, soloStart, winsNeeded } from './bracket.js';
 import {
-  siteUrl, entryMessage, introMessages, streamUrlMessage, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
+  siteUrl, entryMessage, introMessages, cancelRow, streamUrlMessage, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
   roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
@@ -134,7 +134,9 @@ const buttons = {
     if (!removed) return reply('この大会にはエントリーしていません。');
     later(refreshEntryMessage(env, id));
     later(quietly(setMember(env, i.guild_id, id, user(i).id, false)));
-    return reply('エントリーを取り消しました。');
+    // 本人だけに見える返事のボタンから押したときは、その返事ごと置き換える
+    const text = 'エントリーを取り消しました。';
+    return (i.message?.flags & EPHEMERAL) ? update(text) : reply(text);
   },
 
   async rename({ env, i }) {
@@ -312,10 +314,16 @@ async function enter(env, i, id, later) {
     return editReply(env, i, 'エントリーはできていますが、参加者のロールを付けられませんでした。'
       + '少し待ってから、もう一度「エントリーする」を押してください。だめなら運営に伝えてください。');
   }));
-  if (!added) return reply('もうエントリー済みです。チャンネルが見えないときは、少し待ってください。');
+  if (!added) {
+    return reply({ content: 'もうエントリー済みです。チャンネルが見えないときは、少し待ってください。', components: [cancelRow({ id })] });
+  }
   later(refreshEntryMessage(env, id));
-  return reply('エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n出られなくなったら、締切までに「取り消す」を押してください。\n'
-    + 'わからないことは、「質問・意見」にそのまま書くとAIが答えます。');
+  return reply({
+    content: 'エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n'
+      + '出られなくなったら、締切までに取り消してください。下のボタンは「選手連絡」にもあります。\n'
+      + 'わからないことは、「質問・意見」にそのまま書くとAIが答えます。',
+    components: [cancelRow({ id })],
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -362,7 +370,7 @@ async function createTournament(env, i, settings, rules, later) {
   }
   later(quietly(findTournament(env, id).then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
   return {
-    content: `大会を作りました！ → <#${at.entry}>\nルールと配信のURL: <#${at.rules}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
+    content: `大会を作りました！ → <#${at.entry}>\nルールと配信のURL: <#${at.rules}>\n運営への連絡: <#${at.staff}>（最初に読んでください。「運営メニュー」もここにあります）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],

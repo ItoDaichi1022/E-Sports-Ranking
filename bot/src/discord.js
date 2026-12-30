@@ -84,7 +84,7 @@ export async function verifySignature(env, request, body) {
 
 export const user = (interaction) => interaction.member.user; // 操作した人
 
-const EPHEMERAL = 64; // 押した本人にだけ見える
+export const EPHEMERAL = 64; // 押した本人にだけ見える
 export const NO_MENTIONS = { parse: [] }; // 名前などに @everyone と書かれても通知を飛ばさない
 
 export function message(payload) {

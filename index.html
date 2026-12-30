@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- モバイルのブラウザUI（アドレスバー）も暗い面に揃える -->
-<meta name="theme-color" content="#050505">
+<meta name="theme-color" content="#121413">
 <!-- 【ここに書いてあるのはトップページの分だけ】
      title・description・og:・canonical・構造化データは、ページが決まるたびに
      js/seo.js が書き換える（大会ページなら「大会名 | IgniteArena」になる）。
@@ -29,19 +29,19 @@
      【1200x630 の絵がまだ無い】いまの icon.png は正方形なので、大会のバナーが
      登録されていないページでは twitter:card を summary（小さい四角）に落としている
      （js/seo.js）。横長の共通画像を用意したら、そこの判定ごと見直すこと。 -->
-<meta name="description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。対戦表・戦績・順位を、ログインなしで全部のぞけます。">
+<meta name="description" content="「フラッシュパーティー」の大会サイトです。対戦表・成績・出場選手を、ログインなしで見られます。エントリーと試合の進行はDiscordで行います。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="IgniteArena">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="IgniteArena｜どこでも熱く、遊べ。">
-<meta property="og:description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。対戦表・戦績・順位を、ログインなしで全部のぞけます。">
-<meta property="og:image" content="/img/icon.png?v=220">
+<meta property="og:description" content="「フラッシュパーティー」の大会サイトです。対戦表・成績・出場選手を、ログインなしで見られます。エントリーと試合の進行はDiscordで行います。">
+<meta property="og:image" content="/img/icon.png?v=222">
 <meta name="twitter:card" content="summary_large_image">
 <!-- ブラウザのタブとスマートフォンのホーム画面のアイコン。
      img/README.md に置くべきファイルをまとめてある（差し替えるときはそこを参照）。
      タブはWebP。iOSのホーム画面（apple-touch-icon）だけはWebPを読まないのでPNGを残す。 -->
-<link rel="icon" href="/img/icon.webp?v=220" type="image/webp">
-<link rel="apple-touch-icon" href="/img/icon.png?v=220">
+<link rel="icon" href="/img/icon.webp?v=222" type="image/webp">
+<link rel="apple-touch-icon" href="/img/icon.png?v=222">
 <!-- 見出し・数字用フォント（同梱）。CSSより先に読ませてチラつきを抑える -->
 <link rel="preload" href="/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
 <!-- 大会の画像とデータの取りに行き先。CSSを読んでいるあいだに名前解決とTLSの
@@ -55,155 +55,47 @@
 <link rel="preconnect" href="https://zgqoeicdnneivzasneez.supabase.co" crossorigin>
 <!-- ?v= はキャッシュ更新用。デプロイするときは、このファイル内の ?v= の数字を
      すべて同じ値に上げる（`node scripts/check-cache-version.mjs` で確認できる）。 -->
-<link rel="stylesheet" href="/css/style.css?v=220">
+<link rel="stylesheet" href="/css/style.css?v=222">
 <!-- 【css/reveal.css はここで読まない】順位発表の画面（/reveal/・持ち主専用）だけで
      使う45KBで、しかもほとんどの人は一度も開かない。ここに <link> を置くと、
      ブラウザはそれを読み終えるまで最初の描画を始めないので、全員の表示が
      その分だけ遅くなる。読み込みは、その画面を開いたときに1回だけ行う
      （<section id="view-reveal" data-css="..."> と js/app.js の loadViewCss）。 -->
-
-<!-- スクロールに合わせた登場アニメの「入れ物」を開ける印。
-     登場アニメは「最初は透明 → 見えたら不透明」で作るが、その透明を素で
-     CSSに書くと、動きを止めている人（prefers-reduced-motion）の画面で
-     中身が永久に見えなくなる（このファイル末尾の一括停止は animation を
-     潰すだけで、opacity は戻らないため）。
-     そこで .stage-ready が付いているときだけ透明にする形にし、この1行が
-     「動きを許す人」にだけ印を付ける。止めている人には最初から全部見えている。
-     CSSより後・body より前に置くこと（body を描く前に決まっていないと、
-     一瞬見えてから消えるちらつきになる）。 -->
-<script>
-  (function () {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var root = document.documentElement;
-    root.classList.add('stage-ready');
-
-    // 導入の演出「点火 → 開門」を出すかどうかも、ここで決める。
-    // モジュールの読み込みを待って決めると、いつものホームが一瞬見えてから
-    // 幕が被さる。CSSは .intro を既定で display:none にしてあるので、
-    // ここで印が付かなければ一瞬も表示されない。
-    //
-    // 出す条件（3つすべて）:
-    //   1. 動きを止めていない人（上で弾いている）
-    //   2. ホームを開いたとき（/tournaments/xxx/ を直接開いた人には出さない）
-    //   3. そのタブでまだ見ていない
-    //
-    // 旧形式のURL（#tournament/xxx）で着地した人もホーム扱いにしない。
-    // パスとしては「/」だが、この直後に js/router.js が大会ページへ書き換えるので、
-    // ここで幕を出すと、開いた瞬間だけ関係のない演出が挟まることになる。
-    if (location.pathname !== '/' || location.hash) return;
-
-    // 見た印は「終わったとき」ではなく「始める前」に書く。
-    // 終わりに書くと、演出の途中で再読み込みした人にまた最初から出てしまう。
-    // sessionStorage はプライベートモードで例外を投げるので包む（js/formDraft.js と同じ作法）。
-    try {
-      if (sessionStorage.getItem('ignitearena.introSeen') === '1') return;
-      sessionStorage.setItem('ignitearena.introSeen', '1');
-    } catch (e) { /* 使えないブラウザでは「毎回出す」側に倒す */ }
-
-    // 印は3つ。役目が違うので、外れる時機も違う。
-    //   intro-playing … 幕を出す（CSS）。幕が消えるときに外れる
-    //   intro-hold    … 画面より下の登場アニメを待たせる（js/stage.js）。
-    //                   幕が「開き始めた」ところで外れる。閉じきるまで待つと、
-    //                   開いていく0.6秒のあいだ、中身が空っぽのホームが見えてしまう
-    //   intro-on      … ヒーローの登場を開門と同じ時刻まで待たせる。こちらはCSSだけで
-    //                   動く（css/style.css の「ヒーローの登場（JSを通さない）」）。
-    //
-    // 【intro-on だけは外さないこと】幕が終わっても付けたままにする。ヒーローの
-    // 待ち時間（animation-delay）をこの印で決めているので、途中で外れると
-    // アニメーションが頭から掛け直され、立ち上がりかけたヒーローが一度伏せて
-    // やり直す。飛ばされたときだけ js/intro.js が外すが、そちらは「まだ開門が
-    // 始まっていない」ことを確かめてから外している。
-    root.classList.add('intro-playing', 'intro-hold', 'intro-on');
-
-    // 保険。js/intro.js が何かの理由で動かなくても、6秒後には必ず幕を下ろす。
-    // 印を外せばCSSの display:none に戻るので、幕が画面を塞いだままになることはない。
-    setTimeout(function () {
-      root.classList.remove('intro-playing', 'intro-hold');
-    }, 6000);
-  })();
-</script>
 </head>
 <body>
-<!-- 導入の演出「点火 → 開門」。動かしているのは css/style.css の
-     「導入の演出（開門）」の節で、js/intro.js は終わらせる役だけを持つ。
-     通信もJSも待たずに最初の描画から動き出す（待ち時間が増えない）。
-
-     左右2枚（.intro-half）はどちらも画面全体を覆い、同じ中身を同じ位置に持つ。
-     clip-path で左半分・右半分だけを見せているので、2枚合わせて1枚の絵に見える。
-     文字や背景がHTML上で2回出てくるのはこのため ── 半分ずつ描き分けるのではなく、
-     「1枚の絵を2枚重ねて、それぞれ半分だけ見せる」形にしないと、
-     左右へ抜けていくときに切り口が動いてしまう。
-     読み上げには一切載せない（aria-hidden と inert）。 -->
-<div class="intro" id="intro" aria-hidden="true" inert>
-  <div class="intro-half intro-half-l">
-    <div class="intro-scene">
-      <span class="intro-grid intro-grid-ceil"></span>
-      <span class="intro-grid intro-grid-floor"></span>
-      <span class="intro-scan"></span>
-      <span class="intro-spark"></span>
-      <p class="intro-line">どこでも熱く、遊べ。</p>
-    </div>
-  </div>
-  <div class="intro-half intro-half-r">
-    <div class="intro-scene">
-      <span class="intro-grid intro-grid-ceil"></span>
-      <span class="intro-grid intro-grid-floor"></span>
-      <span class="intro-scan"></span>
-      <span class="intro-spark"></span>
-      <p class="intro-line">どこでも熱く、遊べ。</p>
-    </div>
-  </div>
-  <!-- 中央の裂け目。左右どちらの器にも属さないので、開いても切り取られない -->
-  <span class="intro-seam"></span>
-</div>
 <header>
   <div class="header-row">
-    <!-- 全画面共通のメニューボタン。ナビはここから開くドロップダウンに統一している -->
-    <button type="button" id="nav-toggle" class="nav-toggle"
-            aria-controls="main-nav" aria-expanded="false" aria-label="メニューを開く">
-      <span class="nav-toggle-bars"></span>
-    </button>
     <!-- サイト名は見出しにしない。全ページで同じ文字列なので、h1 にすると
          どのページを開いても題が「IgniteArena」になり、検索結果でもページを
          見分けられなくなる。各ページの h1 は <main> の中（大会名・選手名など）。 -->
     <p class="site-title"><a href="/">IgniteArena</a></p>
-    <!-- メニューは「サイトを知る」「競技を見る」「自分のこと」の3グループに
-         区切り線で分ける。大会の状態（募集中・進行中・終了）はメニューでは分けず、
-         「大会」ページの中のタブに任せる。 -->
-    <nav id="main-nav">
-      <!-- 開いたメニューを閉じる入口。左上のボタン自体も開いているあいだは×に変わるが、
-           項目を読んでいる途中の目線からは遠いので、同じ入口をメニューの中にも置く。
-           位置は項目一覧と同じ列の右上（CSS の .nav-head）。 -->
-      <div class="nav-head">
-        <span class="nav-head-title">メニュー</span>
-        <button type="button" id="nav-close" class="nav-close" aria-label="メニューを閉じる">
-          <span class="nav-close-x" aria-hidden="true"></span>
-        </button>
-      </div>
-      <a href="/" data-page="home"><span class="nav-ja">ホーム</span><span class="nav-en">Home</span></a>
-      <a href="/guide/" data-page="guide"><span class="nav-ja">はじめに</span><span class="nav-en">Getting Started</span></a>
-      <a href="/news/" data-page="newslist"><span class="nav-ja">お知らせ</span><span class="nav-en">News</span></a>
-      <hr class="nav-sep">
-      <a href="/tournaments/" data-page="tournaments"><span class="nav-ja">大会</span><span class="nav-en">Tournaments</span></a>
-      <a href="/players/" data-page="players"><span class="nav-ja">選手</span><span class="nav-en">Players</span></a>
-      <!-- 対戦環境の案内。「はじめに」（サイトの使い方）とは役割が違うので、
-           操作の話ではなく競技の話として2つ目のグループに置く -->
-      <a href="/setup/" data-page="setup"><span class="nav-ja">対戦環境を整える</span><span class="nav-en">Setup</span></a>
-      <hr class="nav-sep">
-      <a href="/entries/" data-page="entries"><span class="nav-ja">エントリー状況</span><span class="nav-en">My Entries</span></a>
-      <a href="/profile/" data-page="profile"><span class="nav-ja">マイページ</span><span class="nav-en">Profile</span></a>
-      <!-- 届いている通報。運営にだけ出す（出し入れは js/app.js の applyAuthUI）。
-           ここに置いてあるのは、他の人には無いページだから ── 見えるのが運営だけの
-           行き先を、みんなに見える「大会」「選手」の並びに混ぜない。 -->
-      <a href="/reports/" data-page="reports" id="nav-reports-link" hidden><span class="nav-ja">届いている通報</span><span class="nav-en">Reports</span></a>
-      <!-- お問い合わせだけは画面遷移ではなく外部（X）へ飛ぶので、区切り線で分ける -->
-      <a href="https://x.com/tomokkugyu" target="_blank" rel="noopener noreferrer"
-         class="nav-contact">お問い合わせ（X）</a>
+    <!-- メニュー。項目を書くのはここだけで、広い画面では横に並べたまま出し、
+         狭い画面では右端のボタン（#nav-toggle）からヘッダーの下に開く
+         （切り替えは css/style.css の「メニュー」の節）。
+
+         【増やさないこと】見に来た人が使うのは、いつも出ている4つだけ。
+         後ろの3つは、出す相手がいるときだけ js/app.js の applyAuthUI が出す。
+         規約・お問い合わせ・対戦環境の案内は、ページのいちばん下にある。 -->
+    <nav id="main-nav" aria-label="メニュー">
+      <a href="/tournaments/" data-page="tournaments">大会</a>
+      <a href="/players/" data-page="players">選手</a>
+      <a href="/news/" data-page="newslist">お知らせ</a>
+      <a href="/guide/" data-page="guide">はじめに</a>
+      <!-- ここから2つは、ログインしている人だけ -->
+      <a href="/entries/" data-page="entries" id="nav-entries-link" hidden>エントリー状況</a>
+      <a href="/profile/" data-page="profile" id="nav-profile-link" hidden>マイページ</a>
+      <!-- 届いている通報。運営にだけ出す。押しても追い返されるリンクを、
+           ほかの人のメニューに並べない。 -->
+      <a href="/reports/" data-page="reports" id="nav-reports-link" hidden>届いている通報</a>
     </nav>
-    <!-- アカウント操作は右端にまとめる。ログイン中は名前ではなくアイコンを出し、
-         押すとマイページへ行く。1行に収めて、上段が2段に折り返さないようにしている。 -->
+    <!-- 自分のアイコン。押すとマイページへ行く。中身は js/app.js の applyAuthUI が入れる -->
     <a href="/profile/" id="account-avatar" class="account-avatar" title="マイページ" hidden></a>
     <button type="button" id="login-btn">ログイン</button>
+    <!-- 狭い画面だけに出す、メニューを開くボタン。親指が届く右端に置く -->
+    <button type="button" id="nav-toggle" class="nav-toggle"
+            aria-controls="main-nav" aria-expanded="false" aria-label="メニューを開く">
+      <span class="nav-toggle-bars"></span>
+    </button>
   </div>
   <!-- 保存中などのメッセージ用。何も無いときは JS が丸ごと隠すので場所を取らない -->
   <div class="sync-bar" id="sync-bar" hidden>
@@ -217,7 +109,7 @@
     <p class="note">ログインすると、自分の選手プロフィールの編集と、出場した大会の確認ができます。</p>
 
     <div class="oauth-buttons">
-      <button type="button" id="discord-login-btn" class="btn-secondary">Discordでログイン</button>
+      <button type="button" id="discord-login-btn">Discordでログイン</button>
     </div>
 
     <p id="login-error" class="status-line error"></p>
@@ -299,232 +191,79 @@
 </dialog>
 
 <main>
-  <!-- class="stage" は「見せる面」の目印。この印が付いた画面にだけ、
-       スクロール連動の視差とマスク開き（js/stage.js と css の「ステージ」節）が働く。
-       大会・対戦表のような密な画面には付けない ── そこで要素が
-       動くと、読むのにも押すのにも邪魔になるため。 -->
-  <section id="view-home" class="view stage">
-    <!-- サイトの顔。名乗りだけを置き、説明文は書かない。
-         言葉を足すほど強度が下がるので、名前とサブタイトルの2行で止める。
-         行き先は下のボタンが示す。 -->
+  <section id="view-home" class="view">
+    <!-- サイトの顔。何のサイトかを一言で言って、次に押す場所を2つだけ置く。
+         くわしい使い方は「はじめに」の担当なので、ここには足さない。 -->
     <div class="hero">
-      <!-- 読ませない大きさで薄く敷く英字。写真素材を持たないぶん、字そのものを
-           絵として使い、黒い面に奥行きを作る。装飾なので読み上げからは外す。 -->
-      <p class="hero-bg-word" aria-hidden="true">TOURNAMENT</p>
+      <!-- サイトのロゴ。名前（IgniteArena）は絵の中に入っているので、同じ名前の
+           大きな題は並べない。画像が読めないときは js/app.js がこのブロックごと隠す
+           （名前はヘッダーにも出ているので、困ることは無い）。 -->
+      <div class="hero-game" id="hero-game">
+        <!-- alt を空にしてあるのは、名前をヘッダーが先に読み上げているから。
+             alt に文字を入れると、画像を読み終えるまでのあいだその文字が描かれ、
+             画像に差し替わった瞬間に消える（＝名前が一瞬ちらつく）。
 
-      <!-- 【この中に class="reveal" を付けないこと】ヒーローは読み込んだ瞬間から
-           画面の中にいるので、スクロールを待つ .reveal の仕組み（透明にしておいて
-           js/stage.js が .is-in を付ける）に載せる必要が無い。載せると、約148KiBの
-           モジュールが全部届くまでホームに1文字も出なくなる ── 実測で 3,390ms
-           （Slow 4G・CPU4倍）、しかもJSが最後まで届かなければ永久に真っ黒だった。
-           いまは css/style.css の「ヒーローの登場（JSを通さない）」がCSSだけで出す。
-           画面より下（お知らせ・注目の大会・数字）は今までどおり .reveal でよい。 -->
+             width/height は「画像の実寸」を書く（表示の大きさはCSSが決める）。
+             これが無いと、画像が届くまで高さが 0 のままになり、届いた瞬間に
+             下のものが押し下げられる。画像を差し替えるときは、この2つの数字も
+             実寸に合わせること（img/README.md 参照）。
+
+             【fetchpriority="high" を外さないこと】PCのホームで最後に出る大きなものが
+             この絵なので、先に取りに行かせる。
+             対になる先読みは worker/index.js の HOME_LOGO が、ホームのときだけ
+             <head> に差し込む。index.html は全ルートで同じものを返すので、ここの
+             <head> に書くと、ホームを開かない人にもこの絵を配ることになる。
+             URLが1文字でも違うと二重に取りに行くので、版数を上げるときは両方そろえること
+             （scripts/check-cache-version.mjs が突き合わせて止める）。
+
+             【差し替えるときは重さに気を付けること】表示幅は最大で 210 CSS px しかない。
+             いまの絵は 466×429・36.2KB で、PCの高精細画面（210×2倍）に足りている。
+             太い黒の輪郭が全面に走っているため、非可逆WebPは写真より重くなる ──
+             quality 90 では 46.9KB あり、それだけで 40KB の上限を超える
+             （上限は scripts/check-cache-version.mjs が見張っている）。 -->
+        <img class="hero-game-logo" id="hero-game-logo" fetchpriority="high"
+             src="/img/game-logo.webp?v=222" alt="" width="466" height="429">
+      </div>
+
       <div class="hero-body">
-        <!-- サイトのロゴ。初めて来た人が、文字を読む前にここが何の場所かを
-             掴めるようにする。すぐ下の題（IgniteArena）と同じ名前が絵の中にも
-             入っているので、大きさは抑えて「名乗りの前置き」の位置に留める。
-             画像が無いときは js/app.js がこのブロックごと隠す。 -->
-        <div class="hero-game" id="hero-game">
-          <!-- alt を空にしてあるのは、この絵が「飾り」だから。
-               すぐ下の <h1> が同じ「IgniteArena」を名乗っているので、ここに
-               代替テキストを置くと読み上げが同じ名前を2回言うことになる。
-               表示の面でも、alt に文字を入れると画像を読み終えるまでのあいだ
-               その文字が描画され、画像に差し替わった瞬間に消える
-               （＝名前が一瞬ちらつく）。画像が読めなかったときは
-               js/app.js がこのブロックごと隠すので、取りこぼす情報は無い。 -->
-          <!-- width/height は「画像の実寸」を書く（表示の大きさはCSSが決める）。
-               これが無いと、画像を読み終えるまで高さが 0 のままになる。
-               このブロックはスクロールで開く演出（clip-path）の対象なので、
-               高さ0のあいだは「画面に入った」と判定されず、開かないまま
-               ロゴが出てこないことがある。場所を先に取らせて、それを防ぐ。
-               画像を差し替えるときは、この2つの数字も実寸に合わせること
-               （img/README.md 参照）。
-
-               【fetchpriority="high" を外さないこと】この絵がホームのLCP要素そのもの。
-               付けたり外したりを繰り返したので、経緯を残しておく。
-
-                 v165で外した … 当時ホームの名乗りは .reveal で伏せてあり、JSが届く
-                                まで文字が1つも出なかった。最初に見えるものを決めて
-                                いたのはJSの到着時刻だったので、飾りの絵の優先度を
-                                上げてもJSから帯域を奪うだけだった。
-                 v167で戻した … ヒーローをCSSだけで出すようにした（v166）結果、文字は
-                                幕と同時に出るようになり、いちばん大きい要素である
-                                この絵がLCP要素になった。実測で LCP 3,820ms のうち
-                                3,390ms（89%）がこの1枚の取得だった。
-
-               つまり「外す/戻す」を分けているのは好みではなく、ホームで最後に
-               出るものが文字か絵かという事実。そこが変わらないうちは動かさないこと。
-
-               【preload は付けない】index.html は全ルートで同じものを返すので、
-               <head> に preload を置くと、ホームを開かない人にもこの絵を高い優先度で
-               配ることになる（下の「全ページに配られている」も参照）。
-
-               【差し替えるときは大きさに気を付けること】表示幅は
-               PCで 230 CSS px、スマホで 200 CSS px（.hero-game-logo）しかない。
-               いまの絵は 466×429・36.2KB で、PCの高精細画面（230×2倍）にちょうど合う。
-               2026年8月時点では 700×623・93.7KB あり、大会ヘッダーの写真より重かった
-               ── 絵は見た目では重さが分からないので、これは気付けない。
-               scripts/check-cache-version.mjs が 40KB を上限として見張っている。
-
-               【<head> の preload と対になっている】このURLは worker/index.js の
-               HOME_LOGO にも書いてあり、ホームのときだけ <head> に
-               rel="preload" as="image" の link として差し込まれる（この注記の中に
-               タグの形で書かないこと。grep が実物と見分けられなくなる）。
-               1文字でも違えば二重に取りに行くので、版数を上げるときは両方そろえること
-               （scripts/check-cache-version.mjs が突き合わせて止める）。
-
-               【圧縮の勘が効かない】太い黒の輪郭が全面に走っているため、
-               非可逆WebPは写真より高いビットレートを要る。実測（466px幅）で
-               quality 90 は 46.9KB あり、それだけで 40KB の基準を超える。
-               いまは quality 80 で 37.0KB。幅を 700px にすると同じ quality でも
-               60KB になるので、幅も quality も上げ下げして実測すること。 -->
-          <img class="hero-game-logo" id="hero-game-logo" fetchpriority="high"
-               src="/img/game-logo.webp?v=220" alt="" width="466" height="429">
-        </div>
-
-        <p class="hero-eyebrow">Tournament &amp; Ranking</p>
-        <!-- ホームの h1。ここだけはページの題がサイト名になる（他のページの
-             h1 は大会名・選手名など、そのページ固有の名前が入る）。
-
-             【1文字送りをやめた経緯】以前は data-split を付けて js/stage.js に
-             1文字ずつの span へ割らせていた。CSSだけでは文字を割れないので、
-             ヒーローをJSから切り離すのと引き換えに、塊ごとのフェードにした。 -->
-        <h1 class="hero-title">IgniteArena</h1>
-        <p class="hero-tagline">どこでも熱く、遊べ。</p>
-
+        <h1 class="hero-title">どこでも熱く、遊べ。</h1>
+        <p class="hero-lead">「フラッシュパーティー」の大会サイトです。対戦表と成績を、ログインなしで見られます。</p>
         <div class="hero-actions">
-          <a class="as-link" href="/tournaments/">募集中の大会を見る</a>
-          <a class="as-link btn-secondary" href="/guide/">初めての方へ（使い方）</a>
-          <a class="as-link btn-secondary" href="/players/">選手を探す</a>
+          <a class="as-link" href="/tournaments/">大会を見る</a>
+          <a class="as-link btn-secondary" href="/guide/">はじめての方へ</a>
         </div>
       </div>
-
-      <!-- 下にまだ続きがあることの合図。押せるものではないので読み上げから外す
-           （ここをリンクにすると、ハッシュだけで画面を決めているルーティングに
-           知らないページ名が入ってしまう）。 -->
-      <p class="hero-scroll" aria-hidden="true"><span>Scroll</span></p>
     </div>
 
-    <!-- お知らせ。ヒーローのすぐ下 ── ホームで一番動くのがここで、
-         再訪した人が最初に確かめるのも「前に来たときから何かあったか」だから。
-         注目の大会より先に置いてあるのは、大会の開催・中止・ルールの変更といった
-         「先に知らないと困ること」がここに載るため。 -->
+    <!-- いま動いている大会。来た人がいちばん見たいのはここなので、一番上に置く。
+         何を並べるかと題の言葉は js/app.js の renderHome が決める
+         （進行中・募集中が1つも無い時期は「最近の大会」になる）。 -->
     <div class="home-section">
-      <div class="page-head reveal">
-        <div class="home-section-head">
-          <div>
-            <p class="page-eyebrow">News</p>
-            <h2>お知らせ</h2>
-          </div>
-          <!-- ホームには最新の数件だけを出す。全件はお知らせ一覧ページ（#news）の担当 -->
-          <a class="see-all-link" href="/news/">すべて見る →</a>
-        </div>
+      <div class="home-section-head">
+        <h2 id="home-tournaments-title">大会</h2>
+        <a class="see-all-link" href="/tournaments/">すべて見る →</a>
       </div>
+      <div id="home-tournaments"></div>
+    </div>
 
+    <!-- お知らせ。最新の数件だけを出し、全件はお知らせ一覧ページ（/news/）が持つ。
+         1件も無いあいだは題ごと出さない ── 「まだありません」と書くだけの枠を
+         置いても、読む人の役に立たないため。 -->
+    <div class="home-section" id="home-news" hidden>
+      <div class="home-section-head">
+        <h2>お知らせ</h2>
+        <a class="see-all-link" href="/news/">すべて見る →</a>
+      </div>
       <div id="announcement-list"></div>
-    </div>
-
-    <!-- 直近3か月でいちばん出場人数が多かった大会を1つだけ大きく見せる。
-         中身は js/stage.js が state.tournaments から選んで作る。
-         直近3か月に大会が1つも無いあいだは、このブロックごと出さない
-         （空の枠を置くと、大会がまだ無いことがそのまま貧相さに見えるため）。 -->
-    <div class="home-section" id="home-featured" hidden>
-      <div class="page-head reveal">
-        <div class="home-section-head">
-          <div>
-            <p class="page-eyebrow">Featured</p>
-            <h2>注目の大会</h2>
-          </div>
-          <a class="see-all-link" href="/tournaments/">すべて見る →</a>
-        </div>
-      </div>
-      <div id="home-featured-slot"></div>
-    </div>
-
-    <!-- 初めて来た人が数秒で「何のサイトか・自分は対象か」を掴むための短い紹介。
-         詳しい説明は「はじめに」の担当なので、ここは短く止める。
-
-         【長さの上限はXのポスト1本ぶん（140字）】この段落は、下の3段（見る→出る→残る）
-         を読ませるための入口でしかない。ここが長いと、いちばん伝えたい3段に届く前に
-         読むのをやめられる。書き足したくなったら「はじめに」か3段の側に足すこと。
-
-         【書きぶりは「出る人」の側から】サイトの機能を並べる書き方（大会運営と
-         ランキングを備えています、など）は、読む人を運営側に立たせてしまう。
-         ここに来るのはほとんどが出る側の人なので、主語は常に「あなた」にして、
-         そのとき何ができるようになるかを書く。
-
-         【幅があるのは結果であって、特徴そのものではない】このサイトの特徴は
-         「大会が色々ある」ことではなく、対戦表の管理からランキングの集計までを
-         ひとつにまとめていて、大会運営そのものが簡単にできること。だからこそ
-         本気の大規模大会も、仲間内のエンジョイ大会も、同じ場所に集まってくる
-         ──という順で書く。原因と結果を逆にしない。 -->
-    <div class="home-section">
-      <div class="page-head reveal">
-        <p class="page-eyebrow">About</p>
-        <h2>IgniteArenaとは</h2>
-      </div>
-      <p class="home-lead reveal">
-        IgniteArenaは、大会の運営もランキングの集計もひとつにまとめたサイトです。
-        大会はDiscordで進み、対戦表と戦績はここに残っていきます。
-        本気で頂点を目指す大規模大会から、仲間と楽しむエンジョイ大会まで、ここから生まれています。
-      </p>
-
-      <!-- 「見る → 出る → 残る」の3段。番号を大きく振って、
-           上から順に読めば参加までの流れが分かる形にする。
-
-           本文は「何ができるか」＋「だから自分にどう良いか」の2文まで、50字程度。
-           3つとも同じ長さにそろえること ── 1つだけ長いと、並べたときに
-           そこだけ重く見えて、3段が同じ重みの流れに読めなくなる。 -->
-      <ol class="home-steps">
-        <li class="home-step reveal">
-          <span class="home-step-num">01</span>
-          <div class="home-step-body">
-            <p class="home-step-label">Watch</p>
-            <h3 class="home-step-title">ログインなしで、全部のぞける</h3>
-            <p>対戦表も戦績もランキングも、登録なしで見られます。どんな相手が出ているのか、先に確かめてから決められます。</p>
-          </div>
-        </li>
-        <li class="home-step reveal">
-          <span class="home-step-num">02</span>
-          <div class="home-step-body">
-            <p class="home-step-label">Enter</p>
-            <h3 class="home-step-title">Discordで、ボタン1つで名乗る</h3>
-            <p>出たい大会には、Discordのボタンで参加表明。対戦の案内も結果の報告もそのまま届くので、迷わず戦えます。</p>
-          </div>
-        </li>
-        <li class="home-step reveal">
-          <span class="home-step-num">03</span>
-          <div class="home-step-body">
-            <p class="home-step-label">Record</p>
-            <h3 class="home-step-title">勝った分だけ、順位が動く</h3>
-            <p>試合の結果は自動であなたの戦歴に残り、ランキングに反映されます。出るほどに、次に狙う相手が見えてきます。</p>
-          </div>
-        </li>
-      </ol>
-
-      <p class="note reveal">参加のしかたは<a href="/guide/">「はじめに」</a>をどうぞ。</p>
-    </div>
-
-    <!-- 積み上がってきたものを数字で見せる。写真素材が1枚も無くても成立する、
-         ホームのもう1本の柱。中身は js/stage.js が state から数える。 -->
-    <div class="home-section" id="home-stats">
-      <div class="page-head reveal">
-        <p class="page-eyebrow">Numbers</p>
-        <h2>これまでの積み上げ</h2>
-      </div>
-      <div class="stat-row" id="home-stat-row"></div>
     </div>
   </section>
 
   <!-- お知らせの一覧。ホームは最新の数件だけなので、全件はこのページで見せる。
        新規投稿ボタン（運営のみ）もお知らせの管理場所であるここに置く。 -->
-  <section id="view-news-list" class="view stage" hidden>
+  <section id="view-news-list" class="view" hidden>
     <div class="page-head">
       <div class="home-section-head">
-        <div>
-          <p class="page-eyebrow">News</p>
-          <h1>お知らせ</h1>
-        </div>
+        <h1>お知らせ</h1>
         <button type="button" id="announcement-new-btn" class="btn-secondary" hidden>新しいお知らせ</button>
       </div>
     </div>
@@ -533,7 +272,7 @@
 
   <!-- お知らせの詳細。一覧のカードは画像・題名・日付だけの入口にしているので、
        本文はここで読ませる。上から 画像 → 題名 → 日付 → 本文 → 運営操作。 -->
-  <section id="view-news" class="view stage" hidden>
+  <section id="view-news" class="view" hidden>
     <a class="back-link" id="news-back-link" href="/news/">← お知らせ一覧へ</a>
     <div id="news-hero" class="detail-hero" hidden></div>
     <h1 id="news-title"></h1>
@@ -543,29 +282,30 @@
   </section>
 
   <!-- 初めての人向けの使い方。中身は pages/guide.html（初回に開いたとき読み込む） -->
-  <section id="view-guide" class="view stage" hidden data-src="/pages/guide.html?v=220" data-css="/css/guide.css?v=220"></section>
+  <section id="view-guide" class="view" hidden data-src="/pages/guide.html?v=222" data-css="/css/guide.css?v=222"></section>
 
   <!-- 本番までの環境づくり（回線・コントローラ）。中身は pages/setup.html。
        エントリー済みの大会詳細から誘導する（js/entries.js の setupPrompt）。
        楽天アフィリエイトのリンクを含むので、広告である旨の明示がページ冒頭にある。 -->
-  <section id="view-setup" class="view stage" hidden data-src="/pages/setup.html?v=220" data-css="/css/guide.css?v=220"></section>
+  <section id="view-setup" class="view" hidden data-src="/pages/setup.html?v=222" data-css="/css/guide.css?v=222"></section>
 
   <!-- 大会の一覧。募集中・進行中・終了をタブで切り替える（#tournaments/{タブ名}）。
        「履歴」ページに進行中が混ざる分かりにくさを避けるため、状態ごとの
        別ページではなく1ページ＋タブにまとめた。 -->
   <section id="view-tournaments" class="view" hidden>
     <div class="page-head">
-      <p class="page-eyebrow">Tournaments</p>
       <h1>大会</h1>
     </div>
     <!-- タブは絞り込みの条件なので、押しても履歴を積まない（data-nav-replace）。
-         積むと、3つ見比べてから戻ろうとした人が、戻るボタンを何度も押す羽目になる。 -->
+         積むと、3つ見比べてから戻ろうとした人が、戻るボタンを何度も押す羽目になる。
+         数字はその中にある大会の数。押す前に空かどうかが分かるようにする
+         （0のときは出さない。js/app.js の renderTournamentsPage）。 -->
     <div class="page-tabs">
-      <a id="tournaments-tab-recruiting" class="page-tab" data-nav-replace href="/tournaments/?tab=recruiting">募集中</a>
-      <a id="tournaments-tab-running" class="page-tab" data-nav-replace href="/tournaments/?tab=running">進行中</a>
-      <a id="tournaments-tab-finished" class="page-tab" data-nav-replace href="/tournaments/?tab=finished">終了</a>
+      <a id="tournaments-tab-recruiting" class="page-tab" data-nav-replace href="/tournaments/?tab=recruiting">募集中<span class="page-tab-count" hidden></span></a>
+      <a id="tournaments-tab-running" class="page-tab" data-nav-replace href="/tournaments/?tab=running">進行中<span class="page-tab-count" hidden></span></a>
+      <a id="tournaments-tab-finished" class="page-tab" data-nav-replace href="/tournaments/?tab=finished">終了<span class="page-tab-count" hidden></span></a>
     </div>
-    <p class="note" id="tournaments-note"></p>
+    <p class="note" id="tournaments-note" hidden></p>
     <div id="tournaments-list"></div>
   </section>
 
@@ -573,27 +313,29 @@
        自分がエントリー・出場した大会への入口はこの独立ページに集約する。 -->
   <section id="view-entries" class="view" hidden>
     <div class="page-head">
-      <p class="page-eyebrow">My Entries</p>
       <h1>エントリー状況</h1>
       <p class="note" id="entries-note"></p>
     </div>
-    <div id="entries-login-panel" hidden>
-      <button type="button" id="entries-login-btn" class="btn-entry">ログインして確認する</button>
+    <!-- 未ログインのときだけ出す。マイページの #profile-login-panel と同じ形にそろえる -->
+    <div id="entries-login-panel" class="login-panel" hidden>
+      <div class="oauth-buttons">
+        <button type="button" id="entries-login-btn">Discordでログイン</button>
+      </div>
+      <p id="entries-login-error" class="status-line error"></p>
     </div>
     <div id="entries-content"></div>
   </section>
 
-  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=220">
+  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=222">
     <div class="page-head">
-      <p class="page-eyebrow">Profile</p>
       <h1 id="profile-title">マイページ</h1>
       <p class="note" id="profile-note"></p>
     </div>
 
     <!-- 未ログインのときだけ出るログイン案内 -->
-    <div id="profile-login-panel" hidden>
+    <div id="profile-login-panel" class="login-panel" hidden>
       <div class="oauth-buttons">
-        <button type="button" id="profile-discord-btn" class="btn-secondary">Discordでログイン</button>
+        <button type="button" id="profile-discord-btn">Discordでログイン</button>
       </div>
       <p id="profile-login-error" class="status-line error"></p>
     </div>
@@ -609,13 +351,14 @@
     </div>
   </section>
 
-  <!-- 大会詳細。上から 画像 → 大会名 → 大会情報／ルールのタブ。
-       対戦表と出場選手一覧は別ページに分けてあり、その入口は「大会情報」タブの
-       いちばん上に入る（実物の <a> はこのファイルの下のほうにあり、
-       js/app.js が移してくる）。 -->
-  <!-- 参加メンバー一覧の1枠は対戦カードそのままなので、対戦表のCSSが要る
-       （data-css / js/app.js の loadViewCss）。対戦表を開いても読み直さない。 -->
-  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=220">
+  <!-- 大会詳細。上から 画像 → 大会名と日時 → エントリーの案内（募集中だけ）→
+       対戦表・出場選手・配信への入口 → 大会の情報 → ルール（あるときだけ）。
+       長い中身は別ページに分けてあり、ここは大会の玄関にする。
+
+       data-css は、この画面のためではない（ここに出るものは css/style.css だけで組める）。
+       次に開かれるのはほとんどが対戦表か出場選手なので、そのCSSを先に読んでおく ──
+       開いてから読むと、装飾の無い対戦表が一瞬見えてしまう。 -->
+  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=222">
     <a class="back-link" id="tournament-back-link" href="/tournaments/">← 大会一覧へ</a>
 
     <!-- 公開前の帯（運営だけが見る。中身は js/entries.js の draftNotice）。
@@ -665,44 +408,49 @@
       </div>
     </div>
     <!-- エントリーの案内と締切。募集中の大会でだけJSが中身を入れる（js/entries.js の
-         renderEntryNote）。読み込み中は仮置き（対戦表・出場選手一覧への入口2枚ぶん）を
-         ここに出す（js/app.js の renderTournamentDetailLoading）。 -->
+         renderEntryNote）。読み込み中は、この下に並ぶものの仮置きもここに出す
+         （js/app.js の renderTournamentDetailLoading）。 -->
     <div id="tournament-entry-note" hidden></div>
 
-    <!-- 【この2枚は出る場所がここではない】対戦表と出場選手一覧への入口は、
-         下の #tournament-info の「大会情報」タブの中（表のすぐ上）へ、
-         js/app.js の renderTournamentInfo が要素ごと移して出す。
-         あちらは innerHTML で毎回作り直す節なので、押せる入口を中に直接書くと
-         描き直すたびに作り直すことになる ── だから実物はここに置いてある。
-         ここに残しているあいだは hidden のままなので、画面には出ない。 -->
+    <!-- 別の場所への入口。行き先の無いものはJSが隠す。 -->
+    <div class="link-cards" id="tournament-links">
+      <!-- 対戦表。まだ組まれていない大会では隠す。 -->
+      <a class="link-card" id="bracket-link" href="/" hidden>
+        <span class="link-card-main">
+          <span class="link-card-title">対戦表</span>
+          <span class="link-card-note" id="bracket-link-note"></span>
+        </span>
+        <span class="link-card-arrow" aria-hidden="true">→</span>
+      </a>
 
-    <!-- ブラケット（対戦表）への入口。まだ組まれていない大会ではJSが隠す。 -->
-    <a class="link-card" id="bracket-link" href="/" hidden>
-      <span class="link-card-main">
-        <span class="link-card-title">トーナメントを見る</span>
-        <span class="link-card-note" id="bracket-link-note"></span>
-      </span>
-      <span class="link-card-arrow" aria-hidden="true">→</span>
-    </a>
+      <!-- 出場選手。32枠64枠の顔ぶれをこのページに直に並べると、その下の情報が
+           画面から押し出されるので、別ページに分けてある。
+           エントリーが1つも無い大会では隠す。 -->
+      <a class="link-card" id="entrants-link" href="/" hidden>
+        <span class="link-card-main">
+          <span class="link-card-title" id="entrants-link-title">出場選手</span>
+          <span class="link-card-note" id="entrants-link-note"></span>
+        </span>
+        <span class="link-card-arrow" aria-hidden="true">→</span>
+      </a>
 
-    <!-- 出場選手一覧（#entrants/{大会ID}）への入口。対戦表と同じく別ページに
-         分けてある ── 32枠64枠の顔ぶれをこのページに直に並べると、その下の
-         大会情報が画面から押し出されてしまうため。
-         エントリーが1つも無い大会ではJSが隠す。 -->
-    <a class="link-card" id="entrants-link" href="/" hidden>
-      <span class="link-card-main">
-        <span class="link-card-title" id="entrants-link-title">出場選手一覧を見る</span>
-        <span class="link-card-note" id="entrants-link-note"></span>
-      </span>
-      <span class="link-card-arrow" aria-hidden="true">→</span>
-    </a>
+      <!-- 配信。外のサイトへ出るので、押す前にどこへ飛ぶか分かるよう
+           行き先のドメインを添える。配信元が決まっていない大会では隠す。 -->
+      <a class="link-card" id="stream-link" href="/" target="_blank" rel="noopener noreferrer" hidden>
+        <span class="link-card-main">
+          <span class="link-card-title">配信を見る</span>
+          <span class="link-card-note" id="stream-link-note"></span>
+        </span>
+        <span class="link-card-arrow" aria-hidden="true">↗</span>
+      </a>
+    </div>
 
-    <div id="tournament-info" class="tournament-info"></div>
+    <div id="tournament-info"></div>
   </section>
 
   <!-- ブラケット（対戦表）。画面全体を1枚の対戦表にする（css/bracket.css の「画面いっぱいの対戦表」）。
        表のほかに出すのは上の細い帯だけ。順位や案内は、帯の右のボタンを押したときに開く。 -->
-  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=220">
+  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=222">
     <div class="bracket-bar">
       <a class="back-link" id="bracket-back-link" href="/tournaments/">← 大会へ</a>
       <div class="bracket-heading">
@@ -727,7 +475,7 @@
        （「あの人は出ているか」を探すためのページなので、シード順にはしていない）。
        1枠ずつの見た目は対戦表の対戦カードと同じにしてある（js/bracketView.js の
        buildEntrantRow）── ここで見た枠が、そのまま対戦表の中で見つかるように。 -->
-  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=220">
+  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=222">
     <a class="back-link" id="entrants-back-link" href="/tournaments/">← 大会の詳細へ</a>
     <h1 id="entrants-title"></h1>
     <p id="entrants-meta" class="meta-line"></p>
@@ -748,37 +496,29 @@
 
        【この画面だけ、器の外まで作りが違う】表示専用のほうはページではなく
        映像素材で、OBSのブラウザソースにURLを貼って使う。開いているあいだ body に
-       .scoreboard-only が付き、ヘッダー・ナビ・フッター・導入の演出・背景まで
+       .scoreboard-only が付き、ヘッダー・ナビ・フッター・背景まで
        すべて消える（css/style.css の同名の節）。背景が透けていなければ、
        中継の画に黒い長方形が貼り付いてしまうため。 -->
-  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=220">
+  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=222">
     <div id="scoreboard-root"></div>
   </section>
 
-  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=220">
+  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=222">
     <button type="button" id="player-back-btn" class="back-link as-button">← 戻る</button>
     <div id="player-detail"></div>
   </section>
 
-  <!-- ランキングと選手検索は同じページ。「あの人は何位だろう」と「ランキングを見たい」は
-       同じ流れの中にあるので、上に検索、下にランキングを置いて1画面にまとめている。 -->
-  <!-- 選手を探すページ（#players）。
-       以前はここにランキングの表と公開の操作も置いていたが、順位はお知らせで
-       発表する形にしたので、サイトに常設するのは「選手を探せること」だけにした。
-       集計と発表そのものは順位発表の画面（#reveal・持ち主専用）に集約してある。 -->
-  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=220">
+  <!-- 選手を探すページ（/players/）。
+       順位はお知らせで発表するので、ここに置くのは「選手を探せること」だけ。
+       集計と発表は順位発表の画面（/reveal/・持ち主専用）に集約してある。 -->
+  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=222">
     <div class="page-head">
-      <p class="page-eyebrow">Players</p>
       <h1>選手</h1>
+      <p class="note">名前で検索すると、プロフィールと大会の成績が見られます。以前の名前でも見つかります。</p>
     </div>
 
-    <p class="note">
-      名前で検索すると、その選手のプロフィール・使用キャラクター・大会ごとの成績が見られます。
-      改名した選手は、以前の名前でも見つかります。
-    </p>
-
     <div class="player-search">
-      <input type="text" id="player-search-input" placeholder="選手を名前で検索">
+      <input type="text" id="player-search-input" placeholder="選手の名前を入力" aria-label="選手を名前で検索">
     </div>
     <div id="player-list"></div>
 
@@ -798,7 +538,6 @@
        止めるかどうかを決めるのは人で、自動では何も起きない。 -->
   <section id="view-reports" class="view" hidden>
     <div class="page-head">
-      <p class="page-eyebrow">Reports</p>
       <h1>届いている通報</h1>
     </div>
     <div id="report-review" class="report-review"></div>
@@ -813,10 +552,9 @@
        中身は js/reveal.js、見た目は css/reveal.css。 -->
   <!-- data-css: この画面を初めて開いたときにだけ読むCSS（js/app.js の loadViewCss）。
        ?v= は他と同じ版数にそろえること（scripts/check-cache-version.mjs が確認する）。 -->
-  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=220">
+  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=222">
     <div id="reveal-setup">
       <div class="page-head">
-        <p class="page-eyebrow">Reveal</p>
         <h1>順位発表</h1>
       </div>
       <p class="note">
@@ -915,7 +653,7 @@
              2本目に data-src を持たせていないのは、2本が同時に15MBを取りに行くのを
              避けるため ── 1本目が流せる状態になってから js/reveal.js が src を渡す。
              そのときには実体がブラウザのキャッシュにあるので、取り直しは起きない。 -->
-        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=220"
+        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=222"
                muted playsinline preload="none" aria-hidden="true"></video>
         <video id="reveal-bg-b" class="reveal-bg"
                muted playsinline preload="auto" aria-hidden="true"></video>
@@ -934,16 +672,18 @@
 
   <!-- 規約類。中身は pages/terms.html と pages/privacy.html
        （どちらもフッターから開く。初回に開いたとき読み込む） -->
-  <section id="view-terms" class="view legal stage" hidden data-src="/pages/terms.html?v=220" data-css="/css/legal.css?v=220"></section>
+  <section id="view-terms" class="view legal" hidden data-src="/pages/terms.html?v=222" data-css="/css/legal.css?v=222"></section>
 
-  <section id="view-privacy" class="view legal stage" hidden data-src="/pages/privacy.html?v=220" data-css="/css/legal.css?v=220"></section>
+  <section id="view-privacy" class="view legal" hidden data-src="/pages/privacy.html?v=222" data-css="/css/legal.css?v=222"></section>
 
 </main>
 
 <!-- ページ下部の共通リンク。main の外にあるので、どのページでも同じものが出る。
-     お問い合わせはハンバーガーメニューの一番下にも同じ入口がある。 -->
+     ときどきしか要らないもの（対戦環境の案内・規約・お問い合わせ）は、
+     メニューではなくここにまとめる。 -->
 <footer class="site-footer">
-  <nav class="footer-links">
+  <nav class="footer-links" aria-label="このサイトについて">
+    <a href="/setup/">対戦環境を整える</a>
     <a href="/terms/">利用規約</a>
     <a href="/privacy/">プライバシーポリシー</a>
     <a href="https://x.com/tomokkugyu" target="_blank" rel="noopener noreferrer">お問い合わせ（X: @tomokkugyu）</a>
@@ -967,7 +707,7 @@
      実行されるため、この行は必ず下の app.js より先に走る。
      js/supabaseClient.js は window.supabase がある前提で書いてあるので、
      この順番が崩れると起動時に例外で止まる ── 動かすときは必ずそこを確かめること。 -->
-<script defer src="/js/vendor/supabase.js?v=220"></script>
+<script defer src="/js/vendor/supabase.js?v=222"></script>
 
 <!-- キャッシュ更新用の版数を1か所にまとめる。
      app.js の src だけに ?v= を付けても、app.js が import する各モジュールのURLは
@@ -979,36 +719,34 @@
 <script type="importmap">
 {
   "imports": {
-    "/js/auth.js":           "/js/auth.js?v=220",
-    "/js/bracket.js":        "/js/bracket.js?v=220",
-    "/js/bracketView.js":    "/js/bracketView.js?v=220",
-    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=220",
-    "/js/characterData.js":  "/js/characterData.js?v=220",
-    "/js/characterFocus.js": "/js/characterFocus.js?v=220",
-    "/js/characterPicker.js": "/js/characterPicker.js?v=220",
-    "/js/characters.js":     "/js/characters.js?v=220",
-    "/js/db.js":             "/js/db.js?v=220",
-    "/js/entries.js":        "/js/entries.js?v=220",
-    "/js/formDraft.js":      "/js/formDraft.js?v=220",
-    "/js/icons.js":          "/js/icons.js?v=220",
-    "/js/imageUrl.js":       "/js/imageUrl.js?v=220",
-    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=220",
-    "/js/intro.js":          "/js/intro.js?v=220",
-    "/js/playerStats.js":    "/js/playerStats.js?v=220",
-    "/js/players.js":        "/js/players.js?v=220",
-    "/js/profile.js":        "/js/profile.js?v=220",
-    "/js/ranking.js":        "/js/ranking.js?v=220",
-    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=220",
-    "/js/reveal.js":         "/js/reveal.js?v=220",
-    "/js/router.js":         "/js/router.js?v=220",
-    "/js/scoreboard.js":     "/js/scoreboard.js?v=220",
-    "/js/seo.js":            "/js/seo.js?v=220",
-    "/js/stage.js":          "/js/stage.js?v=220",
-    "/js/state.js":          "/js/state.js?v=220",
-    "/js/supabaseClient.js": "/js/supabaseClient.js?v=220",
-    "/js/tournamentState.js": "/js/tournamentState.js?v=220",
-    "/js/tournamentTier.js": "/js/tournamentTier.js?v=220",
-    "/js/util.js":           "/js/util.js?v=220"
+    "/js/auth.js":           "/js/auth.js?v=222",
+    "/js/bracket.js":        "/js/bracket.js?v=222",
+    "/js/bracketView.js":    "/js/bracketView.js?v=222",
+    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=222",
+    "/js/characterData.js":  "/js/characterData.js?v=222",
+    "/js/characterFocus.js": "/js/characterFocus.js?v=222",
+    "/js/characterPicker.js": "/js/characterPicker.js?v=222",
+    "/js/characters.js":     "/js/characters.js?v=222",
+    "/js/db.js":             "/js/db.js?v=222",
+    "/js/entries.js":        "/js/entries.js?v=222",
+    "/js/formDraft.js":      "/js/formDraft.js?v=222",
+    "/js/icons.js":          "/js/icons.js?v=222",
+    "/js/imageUrl.js":       "/js/imageUrl.js?v=222",
+    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=222",
+    "/js/playerStats.js":    "/js/playerStats.js?v=222",
+    "/js/players.js":        "/js/players.js?v=222",
+    "/js/profile.js":        "/js/profile.js?v=222",
+    "/js/ranking.js":        "/js/ranking.js?v=222",
+    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=222",
+    "/js/reveal.js":         "/js/reveal.js?v=222",
+    "/js/router.js":         "/js/router.js?v=222",
+    "/js/scoreboard.js":     "/js/scoreboard.js?v=222",
+    "/js/seo.js":            "/js/seo.js?v=222",
+    "/js/state.js":          "/js/state.js?v=222",
+    "/js/supabaseClient.js": "/js/supabaseClient.js?v=222",
+    "/js/tournamentState.js": "/js/tournamentState.js?v=222",
+    "/js/tournamentTier.js": "/js/tournamentTier.js?v=222",
+    "/js/util.js":           "/js/util.js?v=222"
   }
 }
 </script>
@@ -1016,11 +754,11 @@
 <!-- 【起動時に要るモジュールを、ここで先に取りに行かせる】
      ES モジュールは、親をダウンロードして解析し終えるまで子のURLが分からない。
      この行が無いと、ブラウザは
-         HTML → app.js（157KB）→ db.js ほか22本 → characterPicker ほか3本 → DBへ問い合わせ
+         HTML → app.js（157KB）→ db.js など → characterPicker など → DBへ問い合わせ
      と、回線の往復を4回、順番待ちで行うことになる。実測（Slow 4G・大会詳細）では
      app.js が届くのが 2.3秒、そこで初めて db.js を取りに行って 4.8秒、
      DBの1本目が返るのが 6.8秒。中身は合計153KBしか無いのに、大半が待ち時間だった。
-     ここに並べておくと、HTMLを読んだ時点で全部のURLが分かるので、26本が
+     ここに並べておくと、HTMLを読んだ時点で全部のURLが分かるので、
      いっせいに流れ出す ── 往復2回ぶんが丸ごと消える。
 
      【必ずインポートマップより後ろに置くこと】
@@ -1041,58 +779,52 @@
      動的importにした意味が消える。
      app.js 自身も入れない（いちばん下の <script type="module"> が取りに行く）。
 
-     intro.js はここに入れる。app.js の5行目に `import './intro.js';` と
-     書かれた静的importで、起動時に必ず落ちてくる ── 名前を伴わない副作用だけの
-     import なので、目でも検査でも見落としやすい（実際に一度見落とした）。
-
      過不足は scripts/check-cache-version.mjs が app.js からの静的import を
      辿って突き合わせる。import を足したら、ここにも1行足すこと。
 
      【fetchpriority="low" を消さないこと（v169で追加）】
-     この27本は、何も書かなければブラウザの中で「高」の優先度で走る。すると、
-     LCPになる画像に fetchpriority="high" を付けても27本と横並びになるだけで、
+     ここに並べたものは、何も書かなければブラウザの中で「高」の優先度で走る。すると、
+     LCPになる画像に fetchpriority="high" を付けても、これらと横並びになるだけで、
      細い回線が等分され続ける ── 実測（Slow 4G・大会詳細）で、preload も high も
      付いている36.5KBのヘッダー写真が、取得だけで 2,280ms かかっていた。
      転送そのものは180ms ぶんしかなく、残りは順番待ち。3回測って幅40msという
      再現性だったので、混雑ではなく構造だと判断した。
-     low を付けると、この27本はLCPの絵より後ろへ回る。
+     low を付けると、LCPの絵より後ろへ回る。
 
      代償は、app.js の起動がそのぶん遅れること。大会詳細のように中身をJSがDBから
      取ってくる画面では「絵は早く、中身は遅く」という交換になる。承知のうえで入れてある。
-     効きが悪ければ、この属性を27本から消すだけで元に戻せる
+     効きが悪ければ、この属性を消すだけで元に戻せる
      （scripts/check-cache-version.mjs の「先読みの優先度」の検査も一緒に外すこと）。 -->
-<link rel="modulepreload" href="/js/auth.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/bracket.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterData.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterFocus.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterPicker.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/characters.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/db.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/entries.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/formDraft.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/icons.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/imageUrl.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/inAppBrowser.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/intro.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/playerStats.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/players.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/profile.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/ranking.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/rankingEligibility.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/router.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/seo.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/stage.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/state.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/supabaseClient.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentState.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentTier.js?v=220" fetchpriority="low">
-<link rel="modulepreload" href="/js/util.js?v=220" fetchpriority="low">
+<link rel="modulepreload" href="/js/auth.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/bracket.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterData.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterFocus.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterPicker.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/characters.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/db.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/entries.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/formDraft.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/icons.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/imageUrl.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/inAppBrowser.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/playerStats.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/players.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/profile.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/ranking.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/rankingEligibility.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/router.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/seo.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/state.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/supabaseClient.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentState.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentTier.js?v=222" fetchpriority="low">
+<link rel="modulepreload" href="/js/util.js?v=222" fetchpriority="low">
 <!-- 【fetchpriority="low" を消さないこと（v170で追加）】
-     app.js は上に並べた27本の静的importが全部そろうまで1行も実行できない。その27本は
-     v169で「低」に落としてある。だからこの1本だけを「高」で先に届けても、残りの26本を
+     app.js は、上に並べた静的importが全部そろうまで1行も実行できない。それらは
+     v169で「低」に落としてある。だからこの1本だけを「高」で先に届けても、残りを
      待って手持ち無沙汰にしているだけで、起動は1msも早まらない ── その間ずっと、
      LCPになる画像から回線を奪い続ける。
-     実測（Slow 4G・大会詳細）で、27本を低くした時点で画像の取得が 2,280ms → 1,260ms。
+     実測（Slow 4G・大会詳細）で、上を低くした時点で画像の取得が 2,280ms → 1,260ms。
      残り1,080ms の内訳のうち、48KiB ぶんがこの1本だった。
 
      代償は画像1枚ぶん。JSの到着は画像の転送時間（36.5KBで約180ms）だけ後ろへずれる。
@@ -1102,6 +834,6 @@
      【css/style.css は同じ手では下げられない】残る最大の先客はCSSだが、あちらは
      レンダリングを止める <link> なので優先度が「最高」で、画像より上にいる。
      下げると画面が白いまま待たされる。あちらは分割するしかない。 -->
-<script type="module" src="/js/app.js?v=220" fetchpriority="low"></script>
+<script type="module" src="/js/app.js?v=222" fetchpriority="low"></script>
 </body>
 </html>
