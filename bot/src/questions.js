@@ -5,10 +5,11 @@
 // 読むのは、その大会のルール（rules.js）。無ければ、サーバー共通のルール用チャンネルを読む。
 
 import { findTournament } from './db.js';
-import { discord, message, reply, thinkingPublic, editReply, user } from './discord.js';
+import { discord, reply, thinkingPublic, editReply, user } from './discord.js';
 import { jstText } from './dates.js';
 import { listChannels, tournamentIdOf } from './channels.js';
 import { readTournamentRules } from './rules.js';
+import { send } from './progress.js';
 import { answerMessage, unansweredMessage, askOrganizersMessage } from './messages.js';
 
 export const QUESTION_MAX = 200;
@@ -24,6 +25,7 @@ const HOW_TO = `・終わったら、勝者が、試合の部屋の「結果を�
 ・試合中に困ったら、試合の部屋の「運営を呼ぶ」ボタンで運営に知らせる。
 ・エントリーは「エントリーする」ボタン。締切までは「取り消す」ボタンで取り消せる。
 ・回戦が始まると、「試合・結果」チャンネルの中に、対戦する2人だけの試合の部屋（スレッド）ができる。
+・1試合ずつ配信する回戦では、順番が来た試合から部屋ができる。順番が来るまでは、試合を始めずに待つ。
 ・ゲームの部屋は2人のどちらかが作り、試合の部屋の「ルームIDを入力」ボタンで相手に伝える。入力すると、結果を入力するボタンが出る。`;
 
 const SYSTEM = `あなたはゲーム大会の案内係です。<資料>に書いてあることだけを使って、参加者の質問に日本語で答えます。
@@ -80,8 +82,7 @@ async function answer(env, i, question) {
   if (!result.problem) return editReply(env, i, answerMessage(question, result));
 
   await editReply(env, i, unansweredMessage(question, result.problem, Boolean(t)));
-  // 返事の書き換えでは通知が飛ばないので、運営への呼びかけは別の投稿にする
-  if (t) await discord(env, 'POST', `/channels/${i.channel_id}/messages`, message(askOrganizersMessage(t, user(i).id)));
+  if (t) await send(env, t, 'staff', askOrganizersMessage(t, user(i).id, question, i.channel_id));
   return null;
 }
 

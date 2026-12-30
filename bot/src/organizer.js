@@ -2,20 +2,23 @@
 //
 // 押せる人の確認はすべてDBの関数がする。メニューは今の状態で使えるものだけを並べる。
 
-import { rpc, findTournament, UserError } from './db.js';
+import {
+  addNotices, releaseNotice, rpc, findTournament, UserError, ALWAYS,
+} from './db.js';
 import {
   discord, reply, update, thinking, editReply, modal, modalValues, user, button, row, userSelect, escapeMarkdown,
   PRIMARY, DANGER,
 } from './discord.js';
 import { discordTime } from './dates.js';
 import {
-  allDecided, chosenStream, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, roomIdOf, roundIndexOf, roundLabel, winsNeeded,
+  allDecided, chosenStream, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, pairKey, roomIdOf,
+  roundIndexOf, roundLabel, waitingMatches, winsNeeded,
 } from './bracket.js';
 import {
-  nameOf, chosenText, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
+  nameOf, chosenText, startRoundRows, nextMatchRows, selectRows, finishRow, walkoverRow, scoreText,
   walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice, streamUrlMessage,
 } from './messages.js';
-import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream } from './progress.js';
+import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
 import {
@@ -49,6 +52,10 @@ export const buttons = {
     if (next !== null && !rows.length) {
       lines.push(`次は **${roundLabel(t.bracket, next)}** です。${chosenText(t, next)}`);
       rows.push(...startRoundRows(t, next));
+    }
+    if (t.status === 'running' && waitingMatches(t).length && !rows.length) {
+      lines.push('配信の順番を待っている試合があります。前の試合の途中でも、選ぶと始められます。');
+      rows.push(...nextMatchRows(t));
     }
     if (allDecided(t)) {
       lines.push('全試合が終わっています。');
@@ -205,11 +212,16 @@ export const buttons = {
       }]);
     }
     const early = new Date(t.date) > new Date() ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : '';
+    const several = matchId !== 'none' && openMatches(t.bracket, index).length > 1;
     return reply({
       content: `${chosen ? chosenText(t, index) : '配信: なし'}\n`
-        + `**${roundLabel(t.bracket, index)}** を始めますか？ 出場する${openMatches(t.bracket, index).length * 2}人に通知が届きます。${early}`,
+        + `**${roundLabel(t.bracket, index)}** を始めますか？ 出場する${openMatches(t.bracket, index).length * 2}人に通知が届きます。${early}${several
+          ? '\n・**全試合を同時に始める**: ほかの試合も、いま始まります\n・**1試合ずつ配信する**: 配信台の試合だけを始めます。終わるたびに、次の試合を選びます' : ''}`,
       components: matchId === 'none' && chosen ? startRoundRows(t, index).slice(-1)
-        : [row(button('始める', `start:${id}:${index}:${matchId}`, PRIMARY))],
+        : [row(
+          button(several ? '全試合を同時に始める' : '始める', `start:${id}:${index}:${matchId}`, PRIMARY),
+          ...(several ? [button('1試合ずつ配信する', `solo:${id}:${index}:${matchId}`, PRIMARY)] : []),
+        )],
     });
   },
   async unstream({ env, i, id, args: [index], later }) {
@@ -223,6 +235,9 @@ export const buttons = {
     });
   },
   async start({ env, i, id, args: [index, matchId], later }) {
+    // 前に「1試合ずつ」で始めようとして失敗した印が残っていたら消す
+    const me = await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
+    await releaseNotice(env, id, 'solo', `${index}:${me}`, ALWAYS);
     const started = await rpc(env, 'bot_start_round', {
       p_tournament_id: id,
       p_round_index: Number(index),
@@ -232,6 +247,38 @@ export const buttons = {
     if (!started) return update('この回戦は、もう始まっています。');
     later(progress(env, id));
     return update('始めました。まもなくチャンネルに案内が出ます。');
+  },
+
+  // 1試合ずつ配信する。どれも配信するので、サイトには回戦の全試合を配信台として残す
+  async solo({ env, i, id, args: [arg, matchId], later }) {
+    const index = Number(arg);
+    const me = await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
+    const t = await findTournament(env, id);
+    if (nextRound(t) !== index) return update('この回戦は、もう始まっているか、まだ始められません。');
+    const first = chosenStream(t, index);
+    if (first?.id !== matchId) return update('配信台が変わっています。もう一度選んでください。');
+    await addNotices(env, id, 'solo', [`${index}:${me}`], ALWAYS);
+    const started = await rpc(env, 'bot_start_round', {
+      p_tournament_id: id,
+      p_round_index: index,
+      p_discord_id: user(i).id,
+      p_streamed: openMatches(t.bracket, index).map((m) => m.id),
+    });
+    if (!started) return update('この回戦は、もう始まっています。');
+    later(quietly(addNotices(env, id, 'live', [pairKey(first)], new Date().toISOString()).then(() => progress(env, id))));
+    return update('始めました。結果が入ると、「運営連絡」に次の試合を選ぶ案内が出ます。');
+  },
+  async next({ env, i, id }) {
+    const t = await load(env, i, id);
+    const m = waitingMatch(t, i.data.values[0]);
+    return modal(`live:${id}:${m.id}`, 'この試合を始める', [{
+      id: 'room',
+      label: 'ルームID',
+      description: `${nameOf(t, m.player1Id)} vs ${nameOf(t, m.player2Id)}（送信すると始まります。まだなら空欄）`,
+      value: roomIdOf(t, m),
+      max_length: 50,
+      required: false,
+    }]);
   },
 
   // --- 結果の入力と修正 ---
@@ -328,14 +375,14 @@ export const buttons = {
   },
 };
 
-// 運営用の通話などを、運営にだけ見せる。できなければ、管理者に手で直してもらう
+// 運営のチャンネルを、運営にだけ見せる。できなければ、管理者に手で直してもらう
 async function setAccess(env, i, t, discordId, isOrganizer, done) {
   try {
     await setOrganizerAccess(env, i.guild_id, t, discordId, isOrganizer);
   } catch (err) {
     console.error(err);
     await editReply(env, i, {
-      content: `${done}\n⚠️ ただし、運営用などのチャンネルの権限を変えられませんでした。`
+      content: `${done}\n⚠️ ただし、「運営連絡」などのチャンネルの権限を変えられませんでした。`
         + 'サーバーの管理者に、ボットの「ロールの管理」の権限を確かめてもらうか、チャンネルの権限を手で変えてもらってください。',
       components: [],
     });
@@ -352,6 +399,12 @@ async function deleteChannels(env, guildId, id, channelId) {
   const remove = (list) => Promise.all(list.map((c) => discord(env, 'DELETE', `/channels/${c}`)));
   await remove(ids);
   await remove(emptiedCategories(channels, ids).map((c) => c.id));
+}
+
+function waitingMatch(t, matchId) {
+  const match = waitingMatches(t).find((m) => m.id === matchId);
+  if (!match) throw new UserError('この試合は、もう始まっているか、結果が出ています。');
+  return match;
 }
 
 const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える」ときに返す番号
@@ -394,6 +447,17 @@ export const modals = {
         + `${room ? '' : '\nルームIDは、同じ試合をもう一度選ぶと入れられます。'}`,
       components: [row(button('この配信台で始める', `pick:${id}:${index}:${m.id}`, PRIMARY))],
     });
+  },
+
+  // 1試合ずつ配信する回戦の、次の試合
+  async live({ env, i, id, args: [matchId], later }) {
+    const t = await load(env, i, id);
+    const m = waitingMatch(t, matchId);
+    later(startNext(env, t, m, modalValues(i).room.trim()).catch((err) => {
+      console.error(err);
+      return editReply(env, i, '試合を始められませんでした。少し待ってから、もう一度選んでください。');
+    }));
+    return reply(`${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))} を始めます。まもなく2人に通知が届きます。`);
   },
 
   async edit({ env, i, id, later }) {

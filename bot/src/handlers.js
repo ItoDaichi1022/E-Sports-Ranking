@@ -8,7 +8,7 @@ import {
   discord, DiscordError, reply, replyPublic, update, thinking, thinkingPublic, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
-import { currentMatch, findMatch, openMatches, roomIdOf, winsNeeded } from './bracket.js';
+import { currentMatch, findMatch, openMatches, roomIdOf, soloStart, winsNeeded } from './bracket.js';
 import {
   siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
   roomIdMessage,
@@ -84,6 +84,8 @@ const commands = {
     components: [row(button('大会を作る', 'create', PRIMARY), button('名前を変える', 'rename'))],
   }),
 };
+
+const WALKOVER_WAIT = 10 * 60 * 1000;
 
 const quietly = (promise) => promise.catch((err) => console.error(err));
 
@@ -180,6 +182,11 @@ const buttons = {
   async absent({ env, i, id, args: [matchId], later }) {
     const [t, at] = await findWithPlaces(env, i, id);
     const { match, me, opponent } = currentMatch(t, user(i).id, matchId);
+    // 1試合ずつ配信する回戦では、その試合が始まったときから数える（DBは回戦の開始から数える）
+    const startedAt = soloStart(t, match);
+    if (startedAt && Date.now() - startedAt < WALKOVER_WAIT) {
+      throw new UserError('不戦勝の申請は、試合の開始から10分たってからできます。');
+    }
     const requestId = await rpc(env, 'bot_request_walkover', {
       p_tournament_id: id, p_match_id: match.id, p_discord_id: user(i).id,
     });
@@ -351,7 +358,7 @@ async function createTournament(env, i, settings, rules) {
     throw err;
   }
   return {
-    content: `大会を作りました！ → <#${at.entry}>\n運営用: <#${at.staff}>\n`
+    content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };

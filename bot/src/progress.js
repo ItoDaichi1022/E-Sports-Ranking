@@ -3,27 +3,30 @@
 // 1分ごとの定期処理と、結果が入った直後の両方から呼ばれる。どちらも「いまの状態を見て、
 // まだ送っていない案内を送る」だけなので、重なっても、途中で失敗しても、次の回で追いつく。
 
-import { rpc, findTournament, activeTournaments, releaseNotice, noticeKey, ALWAYS } from './db.js';
+import { addNotices, rpc, findTournament, activeTournaments, releaseNotice, noticeKey, noticeTargets, ALWAYS } from './db.js';
 import { discord, message } from './discord.js';
 import {
-  allDecided, buildBracket, chosenStream, findMatch, nextRound, openMatches, roomIdOf, threadOf,
+  allDecided, buildBracket, chosenStream, findMatch, isSolo, nextRound, openMatches, pairKey, roomIdOf, soloStart, threadOf,
+  waitingMatches,
 } from './bracket.js';
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
-  streamMessage, noRoomsMessage, matchRoomMessage, resultRoomMessage,
+  streamMessage, nextMessage, liveMessage, noRoomsMessage, matchRoomMessage, resultRoomMessage,
 } from './messages.js';
 import { findPlaces } from './channels.js';
 import { openRooms, setRoomId, MAX_ROOMS } from './rooms.js';
 import { cleanup } from './cleanup.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
-const PRESTART = 30 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const PRESTART = 30 * MINUTE;
+const REMIND = { remind_players: 20 * MINUTE, remind_organizers: 30 * MINUTE }; // DBの bot_due_reminders と同じ
 
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
   bracket: 'news', prestart: 'notice', round: 'notice', stream: 'notice', finished: 'news',
-  too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff',
+  too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff', next: 'staff',
 };
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
@@ -45,7 +48,7 @@ export async function tick(env, now = new Date()) {
     }
   }
   if (busy) return;
-  await remind(env, list);
+  await remind(env, list, now);
   if (now.getUTCMinutes() === 0) await cleanup(env, now); // 片づけは1時間に1回で足りる
 }
 
@@ -75,10 +78,13 @@ async function advance(env, t, now, quota) {
     }
   }
   for (const round of started) {
-    if (openMatches(t.bracket, round.round_index).length) {
+    // 始めた直後で、最初の試合の印がまだ付いていないときは、次の回に任せる
+    const justStarted = isSolo(t, round) && !startedCount(t, round) && now - new Date(round.started_at) < MINUTE;
+    if (openMatches(t.bracket, round.round_index).length && !justStarted) {
       const sent = await notify(env, t, 'round', String(round.round_index), round.started_at,
         (_env, _t, at) => roundMessage(env, t, round, at));
       did = await makeRooms(env, t, round, quota) || sent || did;
+      did = await askNext(env, t, round) || did;
     }
   }
   const next = nextRound(t);
@@ -94,6 +100,27 @@ async function advance(env, t, now, quota) {
     did = await notify(env, t, 'decided', '', ALWAYS, decidedMessage) || did;
   }
   return did;
+}
+
+// その回戦で、1試合ずつ始めた回数（結果の修正でやり直した分も数える）
+const startedCount = (t, round) => t.bracket.rounds[round.round_index].matches
+  .reduce((n, m) => n + noticeTargets(t, 'live', m.id).length, 0);
+
+// 1試合ずつ配信する回戦で、始まっている試合が終わったら、次の試合を運営に選んでもらう
+async function askNext(env, t, round) {
+  const open = openMatches(t.bracket, round.round_index);
+  const waiting = waitingMatches(t).filter((m) => open.includes(m));
+  if (!waiting.length || waiting.length < open.length) return false;
+  return notify(env, t, 'next', `${round.round_index}:${startedCount(t, round)}:${waiting.length}`, ALWAYS,
+    () => nextMessage(env, t, round.round_index));
+}
+
+// 順番が来た試合を始める
+export async function startNext(env, t, match, room) {
+  await setRoomId(env, t, match, room); // 部屋の最初の投稿に載るように、先に入れる
+  await addNotices(env, t.id, 'live', [pairKey(match)], new Date().toISOString());
+  await send(env, t, 'notice', liveMessage(t, match, room)).catch((err) => console.error(err)); // 部屋でも知らせる
+  await progress(env, t.id);
 }
 
 // 試合ごとの部屋を作る。権限が足りなければ運営に知らせ、直るまで数分おきに試す
@@ -129,8 +156,15 @@ async function close(env, t) {
 }
 
 // 開始から20分で選手に（それぞれの試合の部屋で）、30分で運営に（1つの投稿にまとめて）知らせる
-async function remind(env, list) {
-  const due = (await rpc(env, 'bot_due_reminders', {})).slice(0, MAX_REMINDERS);
+async function remind(env, list, now) {
+  // 1試合ずつ配信する回戦では、その試合が始まったときから数える（DBは回戦の開始から数える）
+  const isDue = (d) => {
+    const t = list.find((x) => x.id === d.tournament_id);
+    const match = findMatch(t?.bracket, d.match_id);
+    const startedAt = match && soloStart(t, match);
+    return match && startedAt !== null && !(now - startedAt < REMIND[d.kind]);
+  };
+  const due = (await rpc(env, 'bot_due_reminders', {})).filter(isDue).slice(0, MAX_REMINDERS);
   for (const t of list) {
     const rows = (kind) => due.filter((d) => d.tournament_id === t.id && d.kind === kind)
       .map((d) => [kind, d.match_id, d.started_at]);

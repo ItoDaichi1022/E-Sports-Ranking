@@ -13,7 +13,7 @@ import {
   addNotices, noticeTargets, releaseNotice, rpc, ALWAYS,
 } from './db.js';
 import { discord, message } from './discord.js';
-import { matchLabel, openMatches, pairKey, roomIdOf, threadOf } from './bracket.js';
+import { isWaiting, matchLabel, openMatches, pairKey, roomIdOf, threadOf } from './bracket.js';
 import { nameOf, matchRoomMessage } from './messages.js';
 import { findPlaces } from './channels.js';
 
@@ -34,14 +34,15 @@ export async function setRoomId(env, t, m, text) {
   }
 }
 
-// まだ部屋の無い試合に、部屋を作る。作った数を返す（残りは次の1分）
+// まだ部屋の無い試合に、部屋を作る。作った数を返す（残りは次の1分）。配信の順番待ちの試合には、まだ作らない
 export async function openRooms(env, t, round, max, now = new Date()) {
   // 作っている途中で止まったら、数分後にやり直す。同じ時間帯の印は1つしか取れないので、重ならない
   const busy = (m) => [...t.notices].some((key) => {
     const [kind, target, baseAt] = key.split('|');
     return kind === 'thread' && target === pairKey(m) && now - new Date(baseAt) < CLAIM + MINUTE;
   });
-  const waiting = openMatches(t.bracket, round.round_index).filter((m) => !threadOf(t, m) && !busy(m)).slice(0, max);
+  const waiting = openMatches(t.bracket, round.round_index)
+    .filter((m) => !threadOf(t, m) && !busy(m) && !isWaiting(t, m)).slice(0, max);
   if (!waiting.length) return 0;
 
   const baseAt = new Date(Math.floor(now / CLAIM) * CLAIM).toISOString();

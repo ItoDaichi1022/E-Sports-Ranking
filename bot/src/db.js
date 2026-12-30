@@ -55,7 +55,7 @@ const TOURNAMENT_COLUMNS = 'id,name,date,entry_deadline,capacity,status,stream_u
   + 'third_place_match,ranking_opt_in,finished_at,brackets(data),bot_notices(kind,target,base_at),'
   + 'tournament_entries(player_id,placement,entered_at,players(display_name,discord_id)),'
   + 'tournament_organizers(player_id,players(display_name,discord_id)),'
-  + 'tournament_rounds(round_index,streamed_match_ids,started_at),'
+  + 'tournament_rounds(round_index,streamed_match_ids,started_at,started_by),'
   + 'walkover_requests(id,match_id,requester_id,resolved_at),'
   + 'bot_entry_blocks(player_id,players!bot_entry_blocks_player_id_fkey(display_name)),'
   + 'creator:players!tournaments_created_by_fkey(id,discord_id)';

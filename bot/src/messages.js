@@ -3,7 +3,7 @@
 import { button, linkButton, row, select, escapeMarkdown, PRIMARY, SUCCESS, DANGER } from './discord.js';
 import { discordTime } from './dates.js';
 import {
-  chosenStream, matchLabel, openMatches, roomIdOf, roundLabel, threadOf, winsNeeded,
+  chosenStream, isSolo, isWaiting, matchLabel, openMatches, roomIdOf, roundLabel, threadOf, waitingMatches, winsNeeded,
 } from './bracket.js';
 
 const COLOR = 0xff6a2b;
@@ -133,7 +133,8 @@ export const introMessages = (env, t, at) => ({
     + `ルール: <#${at.entry}>　質問: <#${at.question}>`,
   question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
   staff: {
-    content: '**運営だけに見える**通話チャンネルです。不戦勝の申請や「結果が違う」の連絡は、このチャットに届きます。',
+    content: '**運営だけに見える**チャンネルです。運営への連絡は、すべてここに届きます。\n'
+      + '（配信台を選ぶ案内、不戦勝の申請、「結果が違う」「運営を呼ぶ」、AIが答えられなかった質問、終わっていない試合）',
     components: [row(button('運営メニュー', `manage:${t.id}`))],
   },
 });
@@ -155,12 +156,17 @@ export function selectRows(customId, placeholder, options) {
   return rows;
 }
 
+const matchOptions = (t, matches) => matches.map((m) => ({
+  label: `${m.isThirdPlace ? '3位決定戦: ' : ''}${nameOf(t, m.player1Id)} vs ${nameOf(t, m.player2Id)}`,
+  value: m.id,
+}));
+
+// 1試合ずつ配信する回戦で、次の試合を選ぶ部品
+export const nextMatchRows = (t) => selectRows(`next:${t.id}`, '次に配信する試合を選ぶ', matchOptions(t, waitingMatches(t)));
+
 // 配信台を選んで回戦を始める部品（案内の投稿と、運営メニューの両方で使う）
 export function startRoundRows(t, index) {
-  const options = openMatches(t.bracket, index).map((m) => ({
-    label: `${m.isThirdPlace ? '3位決定戦: ' : ''}${nameOf(t, m.player1Id)} vs ${nameOf(t, m.player2Id)}`,
-    value: m.id,
-  }));
+  const options = matchOptions(t, openMatches(t.bracket, index));
   const chosen = chosenStream(t, index);
   return [
     ...selectRows(`pick:${t.id}:${index}`, chosen ? '配信台・ルームIDを変える' : '配信する試合を選ぶ', options),
@@ -196,6 +202,21 @@ export const streamMessage = (t, match, room, old) => ({
     ...(old ? [`${mention(t, old.player1Id)} ＆ ${mention(t, old.player2Id)}　配信台ではなくなりました`] : []),
   ].join('\n'),
   ...notifyOnly([match, old].filter(Boolean).flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
+});
+
+// 1試合ずつ配信する回戦。運営に次の試合を選んでもらう
+export const nextMessage = (env, t, index) => ({
+  content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** の、次に配信する試合を選んでください（残り${waitingMatches(t).length}試合）。\n`
+    + 'ルームIDを入れると、その試合が始まります。',
+  ...notifyOnly(organizerIds(t)),
+  components: nextMatchRows(t),
+});
+
+// 順番が来た2人へ
+export const liveMessage = (t, m, room) => ({
+  content: `${mention(t, m.player1Id)} ＆ ${mention(t, m.player2Id)}　配信台です。**順番が来ました！**\n${
+    room ? roomText(room) : 'ルームID：試合の部屋で、どちらかが入力してください'}`,
+  ...notifyOnly(discordIdsOf(t, [m.player1Id, m.player2Id])),
 });
 
 // ---------------------------------------------------------------------------
@@ -240,11 +261,12 @@ export const noRoomsMessage = (env, t) => ({
 // 配信台の2人だけは、見落とさないように1人ずつメンションする
 export function roundMessage(env, t, round, at) {
   const matches = openMatches(t.bracket, round.round_index);
-  const streamed = (m) => round.streamed_match_ids.includes(m.id);
-  const lines = matches.map((m) => `${streamed(m) ? '📺 配信台: ' : ''}${m.isThirdPlace ? '3位決定戦: ' : ''}`
+  const solo = isSolo(t, round);
+  const streamed = (m) => (solo ? !isWaiting(t, m) : round.streamed_match_ids.includes(m.id));
+  const lines = matches.map((m) => `${streamed(m) ? '📺 配信台: ' : solo ? '⏳ 順番待ち: ' : ''}${m.isThirdPlace ? '3位決定戦: ' : ''}`
     + (streamed(m) ? `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}` : pairText(t, m)));
   const call = everyone(t, at);
-  const content = `${call.text}\n**${roundLabel(t.bracket, round.round_index)}を開始します！**\n${lines.join('\n')}`;
+  const content = `${call.text}\n**${roundLabel(t.bracket, round.round_index)}を開始します！**${solo ? '\n1試合ずつ配信します。**順番待ちの人は、呼ばれるまで試合を始めないでください。**' : ''}\n${lines.join('\n')}`;
   const wins = winsNeeded(t, matches[0]);
   return {
     // Discordの決まりで2000文字まで。長い名前が多いときは、行の切れ目で止める
@@ -257,7 +279,7 @@ export function roundMessage(env, t, round, at) {
       color: COLOR,
       description: [
         `**BO${wins * 2 - 1}（${wins}本先取）**です${matches.some((m) => m.isThirdPlace) ? `。3位決定戦はBO${t.best_of}` : ''}。`,
-        `1. <#${at.result}> の中に、**2人だけの部屋**ができます。届いた通知から開いてください`,
+        `1. ${solo ? '順番が来ると、' : ''}<#${at.result}> の中に、**2人だけの部屋**ができます。届いた通知から開いてください`,
         '2. どちらかがルームIDを入力すると、相手に伝わります',
         '3. 終わったら、**勝者**が同じ部屋で結果を入力します',
       ].join('\n'),
@@ -300,13 +322,16 @@ export const resultRoomMessage = (t, m) => ({
 });
 
 // 運営が結果を直した知らせ。直したことで相手が変わった・やり直しになった試合も並べる
-export function fixMessage(env, t, match, replay) {
+export function fixMessage(env, t, match, changed) {
+  const replay = changed.filter((m) => !isWaiting(t, m));
+  const waiting = changed.filter((m) => isWaiting(t, m));
   const line = (m) => `${matchLabel(t.bracket, m)}: ${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`;
   const lines = [`✏️ **運営が結果を直しました。** ${match.confirmed ? resultLine(t, match) : `${line(match)} は試合前に戻りました。`}`];
   if (replay.length) lines.push('**次の試合を行ってください。**', ...replay.map(line));
+  if (waiting.length) lines.push('**次の試合は、配信の順番を待ってください。**', ...waiting.map(line));
   return {
     content: lines.join('\n').slice(0, 2000),
-    ...notifyOnly([match, ...replay].flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
+    ...notifyOnly([match, ...changed].flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
     components: [row(bracketButton(env, t))],
   };
 }
@@ -403,8 +428,9 @@ export const unansweredMessage = (question, problem, callsOrganizers) => ({
     callsOrganizers ? '運営に聞きます。' : '運営に直接聞いてください。'}`,
 });
 
-export const askOrganizersMessage = (t, askerId) => ({
-  content: `${organizerMentions(t)} 上の質問に答えてください（<@${askerId}> さんから）。`,
+export const askOrganizersMessage = (t, askerId, question, channelId) => ({
+  content: `${organizerMentions(t)} ❓ <@${askerId}> さんの質問に、AIが答えられませんでした。 → <#${channelId}>\n${quoted(question)}\n`
+    + '答えは、質問のあったチャンネルに書いてください。',
   ...notifyOnly(organizerIds(t)),
 });
 

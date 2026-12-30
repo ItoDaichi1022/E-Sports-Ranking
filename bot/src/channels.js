@@ -1,7 +1,7 @@
 // 大会ごとのカテゴリとチャンネル。
 //
 // 1つの大会につき、カテゴリ1つと、その中に役割ごとのチャンネルを作る。どれがどの役割かは
-// DBに持たず、トピック（大会のURL＋説明）で見分ける。トピックを付けられない運営用の通話は、
+// DBに持たず、トピック（大会のURL＋説明）で見分ける。トピックを付けられない運営の通話は、
 // 「同じカテゴリの、みんなには見えない通話チャンネル」で見分ける。
 // 参加者に付けるロールも大会ごとに作り、IDは「選手連絡」のトピックに書いておく。
 // 役割のチャンネルが無い大会（以前の形、手で消された）では、大会のチャンネルに出す。
@@ -42,7 +42,10 @@ const ROLES = {
     members: VIEW_CHANNEL | SEND_IN_THREADS,
   },
   question: { name: '質問・意見', topic: '質問と意見' },
-  staff: { name: '運営用', type: VOICE, deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL },
+  staff: {
+    name: '運営連絡', topic: '運営への連絡', deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL | SEND_MESSAGES,
+  },
+  voice: { name: '運営通話', type: VOICE, deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL },
 };
 export const ROLE_KEYS = Object.keys(ROLES);
 
@@ -99,14 +102,14 @@ export function tournamentIdOf(env, channel) {
     ? channel.topic.slice(mark.length).match(/^([0-9a-f-]{36})\/(?: |$)/)?.[1] ?? null : null;
 }
 
-const isStaff = (c) => c.type === VOICE
+const isStaffVoice = (c) => c.type === VOICE
   && (c.permission_overwrites ?? []).some((o) => o.type === 0 && (BigInt(o.deny ?? 0) & VIEW_CHANNEL));
 
 // その大会のためにボットが作ったチャンネル
 export function channelsOf(env, channels, tournamentId) {
   const made = channels.filter((c) => tournamentIdOf(env, c) === tournamentId);
   const categories = categoriesOf(channels, made.map((c) => c.id)).map((c) => c.id);
-  return [...made, ...channels.filter((c) => isStaff(c) && categories.includes(c.parent_id))];
+  return [...made, ...channels.filter((c) => isStaffVoice(c) && categories.includes(c.parent_id))];
 }
 
 // 役割 → チャンネル。無い役割は入らない。rules は、以前の形の大会にだけある
@@ -114,7 +117,7 @@ export function rolesOf(env, channels, t) {
   const made = channelsOf(env, channels, t.id);
   const found = {};
   for (const role of ROLE_KEYS) {
-    const channel = role === 'staff' ? made.find(isStaff) : made.find((c) => c.topic?.startsWith(topicOf(env, t.id, role)));
+    const channel = role === 'voice' ? made.find(isStaffVoice) : made.find((c) => c.topic?.startsWith(topicOf(env, t.id, role)));
     if (channel) found[role] = channel;
   }
   const url = siteUrl(env, t.id);
@@ -131,6 +134,7 @@ export const memberRoleOf = (channels) => channels.map((c) => c.topic?.match(/ <
 export function placesOf(env, channels, t) {
   const roles = rolesOf(env, channels, t);
   roles.news ??= roles.notice; // 「お知らせ」ができる前の大会
+  roles.staff ??= roles.voice; // 「運営連絡」ができる前の大会では、通話のチャットに出す
   return {
     ...Object.fromEntries(ROLE_KEYS.map((role) => [role, roles[role]?.id ?? t.discord.channel_id])),
     memberRole: roles.notice && memberRoleOf([roles.notice]),

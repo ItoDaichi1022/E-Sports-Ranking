@@ -82,6 +82,26 @@ export const pairKey = (m) => `${m.id}:${m.player1Id}:${m.player2Id}`;
 export const threadOf = (t, m) => noticeTargets(t, 'thread_id', pairKey(m))[0] ?? null;
 export const roomIdOf = (t, m) => noticeTargets(t, 'room', m.id)[0] ?? '';
 
+// 1試合ずつ配信する回戦（準決勝や決勝など）。回戦を始めても、配信の順番が来た試合だけを始める。
+// 目印は bot_notices に置く。target の形は
+//   solo  回戦の番号:始めた運営の選手ID（別の運営が同時に「全試合」で始めても、取り違えないため）
+//   live  試合ID:選手1:選手2（base_at は、その試合を始めた時刻）
+export const isSolo = (t, round) => t.notices.has(noticeKey('solo', `${round.round_index}:${round.started_by}`, ALWAYS));
+
+// その試合を始めた時刻。順番待ちなら null、1試合ずつの回戦でなければ undefined
+export function soloStart(t, m) {
+  const index = roundIndexOf(t.bracket, m);
+  if (!t.rounds.some((r) => r.round_index === index && r.started_at && isSolo(t, r))) return undefined;
+  const times = [...t.notices].map((key) => key.split('|'))
+    .filter(([kind, target]) => kind === 'live' && target === pairKey(m)).map((x) => new Date(x[2]));
+  return times.length ? new Date(Math.max(...times)) : null;
+}
+export const isWaiting = (t, m) => soloStart(t, m) === null;
+
+// 配信の順番を待っている試合
+export const waitingMatches = (t) => t.rounds.filter((r) => r.started_at)
+  .flatMap((r) => openMatches(t.bracket, r.round_index)).filter((m) => isWaiting(t, m));
+
 // 1回戦がまだ始まっていないか（組み合わせを変えられるのはこの間だけ）
 export const firstRoundOpen = (t) => t.status === 'running' && !t.rounds.some((r) => r.started_at);
 
@@ -103,7 +123,7 @@ export function currentMatch(t, discordId, matchId) {
   if (!me) throw new UserError('この大会の参加者ではありません。');
   for (const { round_index: index, started_at: startedAt } of t.rounds) {
     const match = startedAt && t.bracket
-      && openMatches(t.bracket, index).find((m) => m.player1Id === me.id || m.player2Id === me.id);
+      && openMatches(t.bracket, index).find((m) => [m.player1Id, m.player2Id].includes(me.id) && !isWaiting(t, m));
     if (match && (!matchId || match.id === matchId)) {
       const opponentId = match.player1Id === me.id ? match.player2Id : match.player1Id;
       return { match, me, opponent: t.entrants.find((e) => e.id === opponentId) };
