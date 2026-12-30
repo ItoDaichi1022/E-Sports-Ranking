@@ -17,6 +17,7 @@ import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { setRoomId } from './rooms.js';
 import { postRules } from './rules.js';
+import { reviewRules } from './review.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
 } from './channels.js';
@@ -275,7 +276,7 @@ const modals = {
     const settings = readSettings(input);
     if (typeof settings === 'string') return inputProblem(settings, input, 'retry');
     // チャンネル作りは3秒を超えることがあるので、先に「考え中」を返す
-    later(createTournament(env, i, settings, input.rules.trim()).then(
+    later(createTournament(env, i, settings, input.rules.trim(), later).then(
       (payload) => editReply(env, i, payload),
       (err) => editReply(env, i, inputProblem(errorText(err), input, 'retry').data),
     ));
@@ -318,7 +319,7 @@ async function enter(env, i, id, later) {
 // 大会の作成
 // ---------------------------------------------------------------------------
 
-async function createTournament(env, i, settings, rules) {
+async function createTournament(env, i, settings, rules, later) {
   const discordId = user(i).id;
   const id = await rpc(env, 'bot_create_tournament', { p_discord_id: discordId, p_settings: settings });
   const made = []; // 作ったもの（カテゴリ・チャンネル・ロール）の場所
@@ -355,6 +356,7 @@ async function createTournament(env, i, settings, rules) {
     for (const r of await Promise.allSettled(undo)) if (r.status === 'rejected') console.error(r.reason);
     throw err;
   }
+  later(quietly(findTournament(env, id).then((t) => reviewRules(env, t, rules))));
   return {
     content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`

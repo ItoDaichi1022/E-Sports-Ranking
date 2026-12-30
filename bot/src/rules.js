@@ -13,7 +13,7 @@ export const RULES_FIELD = {
   description: 'エントリーのチャンネルに載ります。参加者の質問には、AIがこれを読んで答えます',
   style: 2, // 何行でも書ける欄
   max_length: 4000, // Discordの上限
-  placeholder: '例: 切断したら、その試合をやり直します。\n使えるステージは…',
+  placeholder: '例: 3位決定戦はあります。\n切断したら、その試合をやり直します。\n10分の遅刻で不戦敗です。',
 };
 
 export const rulesModal = (t, text) => modal(`rules:${t.id}`, 'ルールを変える', [{ ...RULES_FIELD, value: text }]);

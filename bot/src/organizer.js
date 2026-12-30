@@ -21,6 +21,7 @@ import {
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
+import { reviewRules } from './review.js';
 import {
   channelsOf, emptiedCategories, findPlaces, listChannels, memberRoleOf, renameChannels, setMember, setOrganizerAccess,
 } from './channels.js';
@@ -482,7 +483,8 @@ export const modals = {
     if (!text) return reply('ルールが空です。');
     later(saveRules(env, i, t, text).then(async (channelId) => {
       await quietly(send(env, t, 'news', rulesNotice(channelId)));
-      return editReply(env, i, `ルールを変えました。 → <#${channelId}>`);
+      await editReply(env, i, `ルールを変えました。 → <#${channelId}>\nAIが点検して、迷いそうなところを「運営連絡」に出します。`);
+      await quietly(reviewRules(env, t, text));
     }).catch((err) => {
       console.error(err);
       // 書いた文章が消えてしまわないように返す

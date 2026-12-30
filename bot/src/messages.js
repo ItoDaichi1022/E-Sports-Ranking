@@ -160,7 +160,7 @@ export const introMessages = (env, t, at) => ({
       description: [
         `参加者が <#${at.question}> に書いた質問に、AIが**大会のルール**を読んで返信します。運営がすることは2つだけです。`,
         '',
-        '1. **ルールをくわしく書いておく。** 書いてあることだけを答えるので、くわしいほど答えられます',
+        '1. **ルールをくわしく書いておく。** 書いてあることだけを答えるので、くわしいほど答えられます。書いたあとにAIが点検し、迷いそうなところをここで知らせます',
         `2. **AIが答えられなかった質問に答える。** ここに届くので、<#${at.question}> で返信してください`,
         '',
         '運営が書いたものには、AIは返信しません（試すときは、運営でない人に書いてもらってください）。',
@@ -465,9 +465,9 @@ export const unansweredMessage = (problem) => ({
 });
 
 // post は質問の書き込み
-export const askOrganizersMessage = (t, guildId, post, text, problem) => ({
+export const askOrganizersMessage = (t, guildId, post, text, { problem, reason }) => ({
   content: `${organizerMentions(t)} ❓ **AIが答えられませんでした。** <@${post.author.id}> さんの質問です。 → <#${post.channel_id}>\n${
-    text ? `${quoted(cut(text, 300))}\n` : ''}${PROBLEMS[problem][1]}\n`
+    text ? `${quoted(cut(text, 300))}\n` : ''}${PROBLEMS[problem][1]}\n${reason ? `AIのメモ: ${oneLine(reason, 300)}\n` : ''}`
     + '質問に「返信」して答えてください。ルールにも書き足しておくと、次からはAIが答えます。',
   ...notifyOnly(organizerIds(t)),
   components: [row(
@@ -475,6 +475,28 @@ export const askOrganizersMessage = (t, guildId, post, text, problem) => ({
     button('ルールを変える', `rules:${t.id}`),
   )],
 });
+
+// ルールの点検の結果。points は { quote, problem, example }（review.js）
+export const reviewMessage = (t, points, thirdPlace) => {
+  const items = [
+    ...(thirdPlace ? ['**3位決定戦をするかどうか**\n'
+      + 'ルールに「3位」とありますが、設定では3位決定戦が「なし」です。このままだと、対戦表に3位決定戦ができません。\n'
+      + '・する: 締切までに、「運営メニュー」→「大会を編集」で「3位決定戦をありにする」を押す\n'
+      + '・しない: ルールに「3位決定戦はありません」と書き足す'] : []),
+    ...points.map((p) => `「${oneLine(p.quote, 80)}」\n${oneLine(p.problem, 130)}${
+      p.example?.trim() ? `\n書き足す例: ${oneLine(p.example, 130)}` : ''}`),
+  ];
+  if (!items.length) return { content: '📝 AIがルールを読みました。参加者が迷いそうなところは、見つかりませんでした。' };
+  return {
+    content: '📝 **AIがルールを読みました。参加者が迷いそうなところがあります。**',
+    embeds: [{
+      color: COLOR,
+      description: `${items.map((text, n) => `**${n + 1}.** ${text}`).join('\n\n')}\n\n`
+        + '-# AIの点検なので、外れていることもあります。直すかどうかは運営が決めてください。はっきりしないことを聞かれたら、AIは答えずにここで相談します。',
+    }],
+    components: [row(button('ルールを変える', `rules:${t.id}`), button('運営メニュー', `manage:${t.id}`))],
+  };
+};
 
 // ---------------------------------------------------------------------------
 // 終わり
