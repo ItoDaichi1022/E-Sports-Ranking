@@ -227,6 +227,35 @@ export const walkoverDeniedMessage = (t, requesterId) => ({
 });
 
 // ---------------------------------------------------------------------------
+// ルールの質問（questions.js）
+// ---------------------------------------------------------------------------
+
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
+
+export const answerMessage = (question, { answer, quote, channelId }) => ({
+  content: `**Q. ${oneLine(question, 200)}**\n${escapeMarkdown(cut(answer, 500))}\n\n`
+    + `> 根拠: ${oneLine(quote, 200)}\n`
+    + `-# AIの回答です。間違うこともあるので、<#${channelId}> も確かめてください。最後は運営の判断が優先です。`,
+});
+
+const PROBLEMS = {
+  unknown: 'ルールからは、はっきりした答えを見つけられませんでした。',
+  norules: 'ルールを読めませんでした。名前に「ルール」が入ったチャンネルに、文字でルールを書いてください。',
+  quota: '今日AIが答えられる数を使い切りました（毎朝9時に戻ります）。',
+  error: 'いまAIが答えられません。',
+};
+export const unansweredMessage = (question, problem, callsOrganizers) => ({
+  content: `**Q. ${oneLine(question, 200)}**\n${PROBLEMS[problem]}${
+    callsOrganizers ? '運営に聞きます。' : '運営に直接聞いてください。'}`,
+});
+
+export const askOrganizersMessage = (t, askerId) => ({
+  content: `${organizerMentions(t)} 上の質問に答えてください（<@${askerId}> さんから）。`,
+  ...notifyOnly(organizerIds(t)),
+});
+
+// ---------------------------------------------------------------------------
 // 終わり
 // ---------------------------------------------------------------------------
 

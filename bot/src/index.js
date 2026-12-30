@@ -12,6 +12,12 @@ import { tick } from './progress.js';
 // チャンネルを見る・管理、メッセージの送信、埋め込みリンク、メッセージ履歴を読む
 const PERMISSIONS = (1 << 10) | (1 << 4) | (1 << 11) | (1 << 14) | (1 << 16);
 
+// アプリの設定の印。ルール用チャンネルの本文を読むには MESSAGE_CONTENT が要る（/質問）。
+// 書き換えてよいのは *_LIMITED の3つだけなので、ほかの印は送らない
+const MESSAGE_CONTENT = 1 << 18;
+const MESSAGE_CONTENT_LIMITED = 1 << 19;
+const EDITABLE_FLAGS = (1 << 13) | (1 << 15) | MESSAGE_CONTENT_LIMITED;
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname, origin } = new URL(request.url);
@@ -47,16 +53,32 @@ async function setup(env, origin) {
     if (app.interactions_endpoint_url !== `${origin}/`) {
       await discord(env, 'PATCH', '/applications/@me', { interactions_endpoint_url: `${origin}/` });
     }
+    const canRead = await allowReading(env, app);
     const invite = `https://discord.com/oauth2/authorize?client_id=${app.id}`
       + `&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
     return page(`準備ができました。${app.bot_public
       ? '<p>⚠️ このボットは、いま誰でも自分のサーバーに入れられます。Discordの開発者ページで Public Bot をオフにしてください。</p>'
-      : ''}<p><a href="${invite}">ボットをサーバーに入れる</a></p>`);
+      : ''}${canRead ? '' : '<p>⚠️ ルールの質問に答えるには、Discordの開発者ページの Bot で Message Content Intent をオンにしてください。</p>'
+    }<p><a href="${invite}">ボットをサーバーに入れる</a></p>`);
   } catch (err) {
     console.error(err);
     return page(err.status === 401
       ? 'Discordのトークンが違うようです。DISCORD_BOT_TOKEN を確かめてください。'
       : 'うまくいきませんでした。1分ほど待ってから、もう一度開いてください。', 500);
+  }
+}
+
+// 投稿の本文を読む許可をオンにする。オンになったら true
+async function allowReading(env, app) {
+  const flags = app.flags ?? 0;
+  if (flags & (MESSAGE_CONTENT | MESSAGE_CONTENT_LIMITED)) return true;
+  try {
+    const after = await discord(env, 'PATCH', '/applications/@me',
+      { flags: (flags & EDITABLE_FLAGS) | MESSAGE_CONTENT_LIMITED });
+    return Boolean(after.flags & MESSAGE_CONTENT_LIMITED);
+  } catch (err) {
+    console.error(err); // 大会の操作には要らないので、準備は続ける
+    return false;
   }
 }
 

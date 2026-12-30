@@ -10,6 +10,11 @@
   "preview_urls": false,
   // 1分ごとの定期処理（締切・開始の案内・催促）
   "triggers": { "crons": ["* * * * *"] },
+  // ルールの質問に答えるAI。無料枠は1日10,000ニューロン（日本時間の朝9時に戻る）。
+  // Workersの無料プランでは、超えるとエラーになるだけで料金はかからない
+  "ai": { "binding": "AI" },
+  // 1人が質問できるのは1分に3回まで
+  "ratelimits": [{ "name": "QUESTION_LIMIT", "namespace_id": "1001", "simple": { "limit": 3, "period": 60 } }],
   "observability": { "enabled": true },
   // 公開してよい値だけ。鍵はCloudflareの画面で Secret として入れる:
   //   DISCORD_BOT_TOKEN    Discordのボットのトークン

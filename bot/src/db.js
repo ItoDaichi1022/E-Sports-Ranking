@@ -97,6 +97,12 @@ export async function findTournament(env, id) {
   return rows[0] ? toTournament(rows[0]) : null;
 }
 
+// そのチャンネルの大会。大会のチャンネルでなければ null
+export async function findTournamentByChannel(env, channelId) {
+  const rows = await request(env, `discord_tournaments?channel_id=eq.${encodeURIComponent(channelId)}&select=tournament_id`);
+  return rows[0] ? findTournament(env, rows[0].tournament_id) : null;
+}
+
 // 定期処理で見る大会: 募集中・進行中と、終わって1日以内（結果の発表がまだかもしれない）
 export async function activeTournaments(env, now) {
   const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();

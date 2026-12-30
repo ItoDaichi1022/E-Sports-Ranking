@@ -91,6 +91,7 @@ export const replyPublic = (payload) => ({ type: 4, data: message(payload) });
 export const update = (payload) => ({ type: 7, data: message({ components: [], embeds: [], ...message(payload) }) });
 // 3秒で終わらない処理の前に「考え中」を出す。続きは editReply で書く
 export const thinking = () => ({ type: 5, data: { flags: EPHEMERAL } });
+export const thinkingPublic = () => ({ type: 5 }); // 続きも全員に見える
 
 export function editReply(env, interaction, payload) {
   return discord(env, 'PATCH',
