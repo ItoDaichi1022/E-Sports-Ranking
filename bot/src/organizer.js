@@ -18,7 +18,9 @@ import {
 import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
-import { channelsOf, emptiedCategories, listChannels, renameChannels, setOrganizerAccess } from './channels.js';
+import {
+  channelsOf, emptiedCategories, findPlaces, listChannels, memberRoleOf, renameChannels, setMember, setOrganizerAccess,
+} from './channels.js';
 
 const bold = (text) => `**${escapeMarkdown(text)}**`;
 
@@ -104,10 +106,12 @@ export const buttons = {
     });
   },
   async kick2({ env, i, id, args: [playerId, block], later }) {
+    const target = (await load(env, i, id)).entrants.find((e) => e.id === playerId)?.discordId;
     const removed = await rpc(env, 'bot_remove_entry', {
       p_tournament_id: id, p_discord_id: user(i).id, p_player_id: playerId, p_block: block === 'block',
     });
     later(refreshEntryMessage(env, id));
+    if (removed && target) later(quietly(setMember(env, i.guild_id, id, target, false)));
     return update(removed ? '外しました。' : 'もうエントリーしていませんでした。');
   },
   async unblock({ env, i, id }) {
@@ -307,17 +311,20 @@ async function setAccess(env, i, t, discordId, isOrganizer, done) {
   } catch (err) {
     console.error(err);
     await editReply(env, i, {
-      content: `${done}\n⚠️ ただし、運営用と全体連絡のチャンネルの権限を変えられませんでした。`
+      content: `${done}\n⚠️ ただし、運営用などのチャンネルの権限を変えられませんでした。`
         + 'サーバーの管理者に、ボットの「ロールの管理」の権限を確かめてもらうか、チャンネルの権限を手で変えてもらってください。',
       components: [],
     });
   }
 }
 
-// この大会のチャンネルを消し、空になったカテゴリも消す
+// この大会のチャンネルとロールを消し、空になったカテゴリも消す
 async function deleteChannels(env, guildId, id, channelId) {
   const channels = await listChannels(env, guildId);
-  const ids = [...new Set([channelId, ...channelsOf(env, channels, id).map((c) => c.id)])];
+  const made = channelsOf(env, channels, id);
+  const roleId = memberRoleOf(made);
+  if (roleId) await quietly(discord(env, 'DELETE', `/guilds/${guildId}/roles/${roleId}`));
+  const ids = [...new Set([channelId, ...made.map((c) => c.id)])];
   const remove = (list) => Promise.all(list.map((c) => discord(env, 'DELETE', `/channels/${c}`)));
   await remove(ids);
   await remove(emptiedCategories(channels, ids).map((c) => c.id));
@@ -382,7 +389,9 @@ export const modals = {
 async function afterEdit(env, i, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
-  if (settings.date || settings.entry_deadline) await quietly(send(env, t, 'notice', rescheduledMessage(t)));
+  if (settings.date || settings.entry_deadline) {
+    await quietly(findPlaces(env, t).then((at) => send(env, t, 'notice', rescheduledMessage(t, at))));
+  }
   if (settings.stream_url !== undefined) await quietly(saveRules(env, i, t));
   if (settings.name) await quietly(renameChannels(env, i.guild_id, t));
 }

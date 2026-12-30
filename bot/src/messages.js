@@ -19,6 +19,10 @@ const mention = (t, id) => (entrant(t, id)?.discordId ? `<@${entrant(t, id).disc
 // 通知を飛ばす相手。書いてあるだけでは飛ばず、ここに入れたIDにだけ届く
 const notifyOnly = (discordIds) => ({ allowed_mentions: { users: [...new Set(discordIds.filter(Boolean))] } });
 const discordIdsOf = (t, playerIds) => playerIds.map((id) => entrant(t, id)?.discordId);
+// 参加者全員への呼びかけ。ロールの無い大会（以前の形）では1人ずつ
+const everyone = (t, at) => (at.memberRole
+  ? { text: `<@&${at.memberRole}>`, notify: { allowed_mentions: { roles: [at.memberRole] } } }
+  : { text: t.entrants.map((e) => mention(t, e.id)).join(' '), notify: notifyOnly(t.entrants.map((e) => e.discordId)) });
 const organizerIds = (t) => t.organizers.map((o) => o.discordId).filter(Boolean);
 const organizerMentions = (t) => organizerIds(t).map((id) => `<@${id}>`).join(' ');
 
@@ -66,16 +70,17 @@ export const tooFewMessage = (env, t) => ({
   components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
 
-export const bracketMessage = (env, t) => ({
-  content: `エントリーを締め切りました（${t.entrants.length}人）。**対戦表ができました！**\n`
+export const bracketMessage = (env, t, at) => ({
+  content: `${everyone(t, at).text}\nエントリーを締め切りました（${t.entrants.length}人）。**対戦表ができました！**\n`
     + `開始は ${discordTime(t.date)} です。`,
+  ...everyone(t, at).notify,
   components: [row(siteButton(env, t))],
 });
 
-export const rescheduledMessage = (t) => ({
-  content: `${t.entrants.map((e) => mention(t, e.id)).join(' ')}\n**日時が変わりました。**\n`
+export const rescheduledMessage = (t, at) => ({
+  content: `${everyone(t, at).text}\n**日時が変わりました。**\n`
     + `開催: ${discordTime(t.date)}\nエントリーの締切: ${discordTime(t.entry_deadline)}`,
-  ...notifyOnly(t.entrants.map((e) => e.discordId)),
+  ...everyone(t, at).notify,
 });
 
 // 組み合わせの入れ替え。相手が変わった人（入れ替えた2人と、その相手）に知らせる
@@ -109,10 +114,10 @@ export const introMessages = (env, t, at) => ({
   },
 });
 
-export const prestartMessage = (env, t) => ({
-  content: `${t.entrants.map((e) => mention(t, e.id)).join(' ')}\n`
+export const prestartMessage = (env, t, at) => ({
+  content: `${everyone(t, at).text}\n`
     + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。`,
-  ...notifyOnly(t.entrants.map((e) => e.discordId)),
+  ...everyone(t, at).notify,
   components: [row(siteButton(env, t))],
 });
 

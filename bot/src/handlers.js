@@ -16,7 +16,9 @@ import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { ask, QUESTION_MAX } from './questions.js';
 import { postRules } from './rules.js';
-import { createCategory, createChannel, listChannels, placesOf, ROLE_KEYS } from './channels.js';
+import {
+  createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
+} from './channels.js';
 import * as organizer from './organizer.js';
 
 export const COMMANDS = [{
@@ -57,7 +59,7 @@ function errorText(err) {
   if (err instanceof UserError) return err.message;
   console.error(err);
   if (err instanceof DiscordError && err.status === 403) {
-    return 'ボットの権限が足りません。サーバーの管理者に「チャンネルの管理」の権限を確認してもらってください。';
+    return 'ボットの権限が足りません。サーバーの管理者に「チャンネルの管理」と「ロールの管理」の権限を確認してもらってください。';
   }
   return 'うまくいきませんでした。少し待ってから、もう一度試してください。';
 }
@@ -115,6 +117,7 @@ const buttons = {
     const removed = await rpc(env, 'bot_cancel_entry', { p_tournament_id: id, p_discord_id: user(i).id });
     if (!removed) return reply('この大会にはエントリーしていません。');
     later(refreshEntryMessage(env, id));
+    later(quietly(setMember(env, i.guild_id, id, user(i).id, false)));
     return reply('エントリーを取り消しました。');
   },
 
@@ -232,9 +235,15 @@ function registerModal(i, next) {
 
 async function enter(env, i, id, later) {
   const added = await rpc(env, 'bot_enter_tournament', { p_tournament_id: id, p_discord_id: user(i).id });
-  if (!added) return reply('もうエントリー済みです。');
+  // エントリー済みでも付け直す（サーバーに入り直した、前に失敗した）
+  later(setMember(env, i.guild_id, id, user(i).id, true).catch((err) => {
+    console.error(err);
+    return editReply(env, i, 'エントリーはできていますが、参加者のロールを付けられませんでした。'
+      + '少し待ってから、もう一度「エントリーする」を押してください。だめなら運営に伝えてください。');
+  }));
+  if (!added) return reply('もうエントリー済みです。チャンネルが見えないときは、少し待ってください。');
   later(refreshEntryMessage(env, id));
-  return reply('エントリーしました！ 出られなくなったら、締切までに「取り消す」を押してください。');
+  return reply('エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n出られなくなったら、締切までに「取り消す」を押してください。');
 }
 
 // ---------------------------------------------------------------------------
@@ -244,21 +253,26 @@ async function enter(env, i, id, later) {
 async function createTournament(env, i, settings, rules) {
   const discordId = user(i).id;
   const id = await rpc(env, 'bot_create_tournament', { p_discord_id: discordId, p_settings: settings });
-  const made = []; // 作ったカテゴリとチャンネル
+  const made = []; // 作ったもの（カテゴリ・チャンネル・ロール）の場所
   const at = {}; // 役割 → チャンネルのID
   try {
     const t = await findTournament(env, id);
     const category = await createCategory(env, i.guild_id, t);
-    made.push(category);
+    made.push(`/channels/${category.id}`);
+    const { id: memberRole } = await createMemberRole(env, i.guild_id, t);
+    made.push(`/guilds/${i.guild_id}/roles/${memberRole}`);
     // 並び順がそろうように、1つずつ作る
     for (const role of ROLE_KEYS) {
-      const channel = await createChannel(env, i, t, role, category);
-      made.push(channel);
+      const channel = await createChannel(env, i, t, role, category, memberRole);
+      made.push(`/channels/${channel.id}`);
       at[role] = channel.id;
     }
     const intros = introMessages(env, t, at);
     const [post] = await Promise.all([
-      discord(env, 'POST', `/channels/${at.entry}/messages`, message(entryMessage(env, { ...t, status: 'recruiting' }))),
+      discord(env, 'POST', `/channels/${at.entry}/messages`, message({
+        content: 'エントリーすると、対戦や連絡のチャンネルが見えるようになります。',
+        ...entryMessage(env, { ...t, status: 'recruiting' }),
+      })),
       postRules(env, t, at.rules, rules),
       ...Object.keys(intros).map((role) => discord(env, 'POST', `/channels/${at[role]}/messages`, message(intros[role]))),
     ]);
@@ -268,7 +282,7 @@ async function createTournament(env, i, settings, rules) {
   } catch (err) {
     // 途中で失敗したら、作りかけを残さない
     const undo = [rpc(env, 'bot_delete_tournament', { p_tournament_id: id, p_discord_id: discordId })];
-    undo.push(...made.map((c) => discord(env, 'DELETE', `/channels/${c.id}`)));
+    undo.push(...made.map((path) => discord(env, 'DELETE', path)));
     for (const r of await Promise.allSettled(undo)) if (r.status === 'rejected') console.error(r.reason);
     throw err;
   }

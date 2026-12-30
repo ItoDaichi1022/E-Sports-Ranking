@@ -2,17 +2,21 @@
 
 import { rpc, existingTournaments } from './db.js';
 import { discord } from './discord.js';
-import { channelsOf, emptiedCategories, listChannels, tournamentIdOf } from './channels.js';
+import {
+  channelsOf, emptiedCategories, listChannels, memberRoleOf, tournamentIdOf,
+} from './channels.js';
 
-const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
-// 1回に片づける大会の数。残りは次の回。1つで8つ消すので、外とやりとりできる50回に収まる数にする
+const GONE = [10003, 10011]; // Discordのエラー番号（チャンネル・ロールがもう無い）
+// 1回に片づける大会の数。残りは次の回。1つで9つ消すので、外とやりとりできる50回に収まる数にする
 const MAX_TOURNAMENTS = 2;
 const HOUR = 60 * 60 * 1000;
 const DISCORD_EPOCH = 1420070400000;
 
 export async function cleanup(env, now) {
   const channels = [];
-  for (const guild of await discord(env, 'GET', '/users/@me/guilds')) channels.push(...await listChannels(env, guild.id));
+  for (const guild of await discord(env, 'GET', '/users/@me/guilds')) {
+    channels.push(...(await listChannels(env, guild.id)).map((c) => ({ ...c, guild_id: guild.id })));
+  }
 
   // 終わって7日たった大会。チャンネルが全部消えたら済み（残れば次の回にやり直す）
   const due = (await rpc(env, 'bot_due_channel_deletions', {})).slice(0, MAX_TOURNAMENTS);
@@ -37,21 +41,25 @@ async function removeOrphans(env, now, channels) {
   }
 }
 
-// チャンネルを消し、空になったカテゴリも消す。チャンネルが全部消えたら true
+// チャンネルと参加者のロールを消し、空になったカテゴリも消す。全部消えたら true
 async function removeAll(env, channels, ids) {
-  const removed = await Promise.all(ids.map((id) => remove(env, id)));
+  // ロールのIDはチャンネルのトピックにあるので、ロールを先に消す
+  const mine = channels.filter((c) => ids.includes(c.id));
+  const roleId = memberRoleOf(mine);
+  if (roleId && !await remove(env, `/guilds/${mine[0].guild_id}/roles/${roleId}`)) return false;
+  const removed = await Promise.all(ids.map((id) => remove(env, `/channels/${id}`)));
   if (!removed.every(Boolean)) return false;
-  for (const category of emptiedCategories(channels, ids)) await remove(env, category.id);
+  for (const category of emptiedCategories(channels, ids)) await remove(env, `/channels/${category.id}`);
   return true;
 }
 
 // 消せたか、もう無ければ true
-async function remove(env, channelId) {
+async function remove(env, path) {
   try {
-    await discord(env, 'DELETE', `/channels/${channelId}`);
+    await discord(env, 'DELETE', path);
     return true;
   } catch (err) {
-    if (err.code === UNKNOWN_CHANNEL) return true;
+    if (GONE.includes(err.code)) return true;
     console.error(err);
     return false;
   }

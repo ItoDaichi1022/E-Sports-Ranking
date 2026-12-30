@@ -3,6 +3,7 @@
 // 1つの大会につき、カテゴリ1つと、その中に役割ごとのチャンネルを作る。どれがどの役割かは
 // DBに持たず、トピック（大会のURL＋説明）で見分ける。トピックを付けられない運営用の通話は、
 // 「同じカテゴリの、みんなには見えない通話チャンネル」で見分ける。
+// 参加者に付けるロールも大会ごとに作り、IDは「全体連絡」のトピックに書いておく。
 // 役割のチャンネルが無い大会（以前の形、手で消された）では、大会のチャンネルに出す。
 
 import { discord } from './discord.js';
@@ -18,19 +19,30 @@ const EMBED_LINKS = 1 << 14;
 const READ_HISTORY = 1 << 16;
 const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY;
 
-// deny: みんなに禁じること。organizers: そのうち運営にだけ許すこと。
+// deny: みんなに禁じること。organizers: そのうち運営に許すこと。
+// members: 参加者のロールを持つ人だけが見られる。
 // topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う
 const ROLES = {
   entry: { name: 'エントリー', topic: 'エントリーの受付', deny: SEND_MESSAGES },
-  room: { name: 'ルームID', topic: '対戦相手とルームIDを伝え合う場所' },
-  result: { name: '結果報告', topic: '試合結果の報告', deny: SEND_MESSAGES },
+  room: {
+    name: 'ルームID', topic: '対戦相手とルームIDを伝え合う場所',
+    deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL, members: true,
+  },
+  result: {
+    name: '結果報告', topic: '試合結果の報告',
+    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL, members: true,
+  },
   rules: { name: '大会ルール', topic: 'ルールと配信のURL', deny: SEND_MESSAGES },
-  notice: { name: '全体連絡', topic: '締切・開始・催促のお知らせ', deny: SEND_MESSAGES, organizers: SEND_MESSAGES },
+  notice: {
+    name: '全体連絡', topic: '締切・開始・催促のお知らせ',
+    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: true,
+  },
   question: { name: '質問・意見', topic: '質問と意見' },
   staff: { name: '運営用', type: VOICE, deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL },
 };
 export const ROLE_KEYS = Object.keys(ROLES);
 
+const roleName = (t) => `${t.name.slice(0, 80)} 参加者`;
 const topicOf = (env, id, role) => `${siteUrl(env, id)} ${ROLES[role].topic}`;
 const oldRulesName = (t) => `ルール-${t.name}`.slice(0, 90);
 const categoryName = (t) => `${MARK}${t.name}`.slice(0, 90);
@@ -44,8 +56,12 @@ export const listChannels = (env, guildId) => discord(env, 'GET', `/guilds/${gui
 export const createCategory = (env, guildId, t) => discord(env, 'POST', `/guilds/${guildId}/channels`,
   { name: categoryName(t), type: CATEGORY });
 
-export function createChannel(env, i, t, role, category) {
-  const { name, topic, type = 0, deny, organizers } = ROLES[role];
+// 参加者のロール。運営も全員に呼びかけられるように、だれでもメンションできるようにする
+export const createMemberRole = (env, guildId, t) => discord(env, 'POST', `/guilds/${guildId}/roles`,
+  { name: roleName(t), permissions: '0', mentionable: true });
+
+export function createChannel(env, i, t, role, category, memberRoleId) {
+  const { name, topic, type = 0, deny, organizers, members } = ROLES[role];
   const allow = (id, bits) => ({ id, type: 1, allow: String(bits) });
   // 以前の共通のカテゴリに「見える人」の設定があるときは、消さずに引き継ぐ
   const inherit = !deny || (type !== VOICE && category?.permission_overwrites?.length);
@@ -55,11 +71,12 @@ export function createChannel(env, i, t, role, category) {
     type,
     parent_id: category?.id ?? null,
     position: ROLE_KEYS.indexOf(role),
-    ...(topic ? { topic: topicOf(env, t.id, role) } : {}),
+    ...(topic ? { topic: topicOf(env, t.id, role) + (role === 'notice' ? ` <@&${memberRoleId}>` : '') } : {}),
     ...(inherit ? {} : {
       permission_overwrites: [
         { id: i.guild_id, type: 0, deny: String(deny) }, // @everyone はサーバーと同じID
         allow(i.application_id, BOT_NEEDS),
+        ...(members ? [{ id: memberRoleId, type: 0, allow: String(VIEW_CHANNEL) }] : []),
         ...(organizers ? t.organizers.filter((o) => o.discordId).map((o) => allow(o.discordId, organizers)) : []),
       ],
     }),
@@ -94,7 +111,7 @@ export function rolesOf(env, channels, t) {
   const made = channelsOf(env, channels, t.id);
   const found = {};
   for (const role of ROLE_KEYS) {
-    const channel = role === 'staff' ? made.find(isStaff) : made.find((c) => c.topic === topicOf(env, t.id, role));
+    const channel = role === 'staff' ? made.find(isStaff) : made.find((c) => c.topic?.startsWith(topicOf(env, t.id, role)));
     if (channel) found[role] = channel;
   }
   // 以前の形のルール用チャンネル
@@ -102,10 +119,17 @@ export function rolesOf(env, channels, t) {
   return found;
 }
 
-// 役割 → 投稿先のID。無い役割は、大会のチャンネル
+// 渡したチャンネルの大会の、参加者のロールのID。ロールの無い大会（以前の形）では undefined。
+// 権限の設定から探すと、管理者が足した別のロールと取り違えるので、トピックだけを見る
+export const memberRoleOf = (channels) => channels.map((c) => c.topic?.match(/ <@&(\d+)>$/)?.[1]).find(Boolean);
+
+// 役割 → 投稿先のID。無い役割は、大会のチャンネル。memberRole は参加者のロールのID
 export function placesOf(env, channels, t) {
   const roles = rolesOf(env, channels, t);
-  return Object.fromEntries(ROLE_KEYS.map((role) => [role, roles[role]?.id ?? t.discord.channel_id]));
+  return {
+    ...Object.fromEntries(ROLE_KEYS.map((role) => [role, roles[role]?.id ?? t.discord.channel_id])),
+    memberRole: roles.notice && memberRoleOf([roles.notice]),
+  };
 }
 
 // サーバーが分からないとき（定期処理）は、大会のチャンネルからたどる。1つの大会で何度送っても読むのは1度
@@ -120,7 +144,13 @@ export function findPlaces(env, t) {
 // 変える・片づける
 // ---------------------------------------------------------------------------
 
-// 運営が増えた・減ったとき、運営用の通話と全体連絡の権限を合わせる（「ロールの管理」の権限が要る）
+// 参加者のロールを付ける・外す
+export async function setMember(env, guildId, tournamentId, discordId, isMember) {
+  const roleId = memberRoleOf(channelsOf(env, await listChannels(env, guildId), tournamentId));
+  if (roleId) await discord(env, isMember ? 'PUT' : 'DELETE', `/guilds/${guildId}/members/${discordId}/roles/${roleId}`);
+}
+
+// 運営が増えた・減ったとき、運営が見られるチャンネルの権限を合わせる（「ロールの管理」の権限が要る）
 export async function setOrganizerAccess(env, guildId, t, discordId, isOrganizer) {
   const roles = rolesOf(env, await listChannels(env, guildId), t);
   await Promise.all(ROLE_KEYS.filter((role) => ROLES[role].organizers && roles[role]).map((role) => {
@@ -131,15 +161,18 @@ export async function setOrganizerAccess(env, guildId, t, discordId, isOrganizer
   }));
 }
 
-// 大会名が変わったとき。いまの形では、大会名が付いているのはカテゴリだけ
+// 大会名が変わったとき。いまの形では、大会名が付いているのはカテゴリとロールだけ
 export async function renameChannels(env, guildId, t) {
   const mainId = t.discord.channel_id;
   const channels = await listChannels(env, guildId);
-  const old = channelsOf(env, channels, t.id).filter((c) => c.topic === siteUrl(env, t.id));
+  const made = channelsOf(env, channels, t.id);
+  const old = made.filter((c) => c.topic === siteUrl(env, t.id));
+  const roleId = memberRoleOf(made);
   await Promise.all([
-    ...categoriesOf(channels, [mainId]).map((c) => [c.id, categoryName(t)]),
-    ...old.map((c) => [c.id, c.id === mainId ? t.name.slice(0, 90) : oldRulesName(t)]),
-  ].map(([id, name]) => discord(env, 'PATCH', `/channels/${id}`, { name })));
+    ...categoriesOf(channels, [mainId]).map((c) => [`/channels/${c.id}`, categoryName(t)]),
+    ...old.map((c) => [`/channels/${c.id}`, c.id === mainId ? t.name.slice(0, 90) : oldRulesName(t)]),
+    ...(roleId ? [[`/guilds/${guildId}/roles/${roleId}`, roleName(t)]] : []),
+  ].map(([path, name]) => discord(env, 'PATCH', path, { name })));
 }
 
 // 渡したチャンネルが入っている、ボットが作ったカテゴリ
