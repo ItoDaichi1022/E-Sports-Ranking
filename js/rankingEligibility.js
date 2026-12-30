@@ -30,8 +30,6 @@ export const MATCH_TYPES = {
   other: { label: 'その他', ranked: false },
 };
 
-export const MATCH_TYPE_KEYS = Object.keys(MATCH_TYPES);
-
 // 配信元がYouTubeか。youtu.be（共有時の短縮URL）と、www / m / gaming などの
 // サブドメイン付きも同じものとして通す。
 //

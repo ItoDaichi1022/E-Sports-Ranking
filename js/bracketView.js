@@ -1,15 +1,12 @@
 import {
-  state, getEntrantName, getEntrantMemberNames, getEntrantMemberIds, openChatReports,
+  state, getEntrantName, getEntrantMemberNames, getEntrantMemberIds,
   entrantIdOfPlayer, roundState, isRoundStarted, isStreamedMatch,
 } from './state.js';
 import { thirdPlaceMatchOf } from './bracket.js';
 import { characterRowArtElement } from './characters.js';
-import { auth, canManageTournament } from './auth.js';
-import { canUseMatchChat, openMatchChat } from './matchChat.js';
-import { makeIconButton } from './icons.js';
+import { auth } from './auth.js';
 import { attachBracketZoom } from './bracketZoom.js';
 import { pathFor } from './router.js';
-import * as db from './db.js';
 
 // 1回戦（葉ノード）1枠あたりの高さ。深いラウンドほど 2^round 倍のスロット高さになり、
 // 実際のトーナメント表のように中央揃えで配置される。
@@ -67,10 +64,7 @@ let savedTreeView = { tournamentId: null, scale: 1, left: 0, top: 0 };
 
 function redraw() {
   if (!lastRenderArgs) return;
-  renderBracket(
-    lastRenderArgs.tournamentId, lastRenderArgs.containerEl,
-    lastRenderArgs.onChanged, lastRenderArgs.options,
-  );
+  renderBracket(lastRenderArgs.tournamentId, lastRenderArgs.containerEl);
 }
 
 // 詰める・詰めないの境目をまたいだときだけ描き直す（列の幅はcss、枠の高さはjsが
@@ -93,18 +87,11 @@ function playerScores(match) {
   return [parts[0].trim(), parts[1].trim()];
 }
 
-// 運営が組み合わせを直しているときの状態。renderBracket が毎回入れ直す。
-// 対戦表は同時に1つしか描かないので、引数で持ち回らずここに置いている。
-let swapCtx = { active: false, selected: null, onPick: null };
-
 // 選手名からその人のプロフィールへ。対戦相手がどんな選手なのかは、対戦表を見て
 // いちばん気になるところなので、名前をそのまま入口にする。
 // 誰が入るか決まっていない枠（TBD）は押せない文字のままにする。
-// canLink は対戦表の中でだけ落ちる。対戦表の外（参加メンバー一覧）から呼ぶときは
-// 入れ替えモードとは無関係なので、呼び出し側が true を渡す。
-function playerNameLink(playerId, name, canLink = !swapCtx.active) {
-  // 入れ替え中は名前を押しても選手ページへ飛ばさない（押す意味が「選ぶ」に変わるため）
-  if (!playerId || !canLink) {
+function playerNameLink(playerId, name) {
+  if (!playerId) {
     const span = document.createElement('span');
     span.textContent = name;
     return span;
@@ -122,11 +109,10 @@ function playerNameLink(playerId, name, canLink = !swapCtx.active) {
 // チーム戦では name にチーム名が入り、members にメンバー名が並ぶ。
 // memberIds は members と同じ並び（個人戦はその選手1人）。
 //
-// showScore=false / canLink=true は対戦表の外（大会詳細の参加メンバー一覧）から
-// 使うときの形。スコアを入れる場所が無く、入れ替えモードとも関係が無い。
+// showScore=false は対戦表の外（大会詳細の参加メンバー一覧）から使うときの形。
+// スコアを入れる場所が無い。
 function buildPlayerRow({
-  seed, name, members = [], memberIds = [], isWinner,
-  showScore = true, canLink = !swapCtx.active,
+  seed, name, members = [], memberIds = [], isWinner, showScore = true,
 }) {
   const row = document.createElement('div');
   row.className = 'match-player' + (isWinner ? ' winner' : '');
@@ -149,12 +135,12 @@ function buildPlayerRow({
     memberLine.className = 'entrant-members';
     members.forEach((memberName, i) => {
       if (i > 0) memberLine.append(document.createTextNode(' / '));
-      memberLine.appendChild(playerNameLink(memberIds[i], memberName, canLink));
+      memberLine.appendChild(playerNameLink(memberIds[i], memberName));
     });
 
     nameEl.append(teamName, memberLine);
   } else {
-    nameEl.appendChild(playerNameLink(memberIds[0], name, canLink));
+    nameEl.appendChild(playerNameLink(memberIds[0], name));
   }
 
   const scoreSpan = document.createElement('span');
@@ -190,7 +176,6 @@ export function buildEntrantRow(tournamentId, entrantId, seed = null) {
     members: getEntrantMemberNames(tournamentId, entrantId),
     memberIds: getEntrantMemberIds(tournamentId, entrantId),
     showScore: false,
-    canLink: true,
   });
 
   const box = document.createElement('div');
@@ -233,90 +218,16 @@ function drawConnectorLines(bracket, wrapper, matchElements) {
   wrapper.appendChild(svg);
 }
 
-// 入れ替え中は、選手の行そのものを「選ぶ」ボタンにする。
-// 1人目を選ぶと印が付き、2人目を選んだ時点で入れ替わる（呼び出し側が実行する）。
-function makeRowSwapTarget(row, entrantId) {
-  if (!entrantId) return; // 空き枠（TBD・BYEの相手）は選べない
-
-  row.row.classList.add('swap-target');
-  if (swapCtx.selected === entrantId) row.row.classList.add('swap-selected');
-  row.row.title = swapCtx.selected === entrantId
-    ? '選択中（もう一度押すと取り消し）'
-    : '入れ替える相手として選ぶ';
-  row.row.addEventListener('click', () => swapCtx.onPick(entrantId));
-}
-
-// 対戦カードの右端に1つだけ置く鉛筆。ルームコード・チャット・ゲームカウントの入口。
-//
-// 出場者にとっての主な入口は画面下端の固定バー（ownMatchBar）で、こちらは
-// 「どの試合にも入れる運営」と「自分の試合以外も見たい人」のための入口。
-// 名前はプロフィールへ行く入口なので、対戦を開く操作はこのアイコンに集約する。
-function cardEditButton(onOpen, label) {
-  const btn = makeIconButton('pencil', label, { className: 'edit-match-btn' });
-  btn.addEventListener('click', onOpen);
-  return btn;
-}
-
-// 確定した試合の入口。もう記入するものが無いので鉛筆は置かず、下端の帯だけにする
-// （運営が結果を直すときも、この帯から入ってチャットの中の「結果を編集」を押す）。
-function chatButton(label, onOpen) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'match-chat-btn';
-  btn.textContent = label;
-  btn.addEventListener('click', onOpen);
-  return btn;
-}
-
-// 当事者に出す1行。入力そのものはチャットの中で行うので、ここは今どうなっているかを
-// 伝えて、チャットへ送り出すだけにする（対戦表の枠は狭く、入力欄には向かない）。
-//
-// 状態は2つだけ ── 開始を待っているか、始まっているか。ゲームカウントは入れた瞬間に
-// 確定するので、「入力済み・相手待ち」のような途中の状態がそもそも無い。
-// 始まったことは対戦表の上でも分かるようにする（回戦の見出しまで目を上げなくてよい）。
+// 自分の対戦に添える1行。始まったことが対戦表の上でも分かるようにする
+// （回戦の見出しまで目を上げなくてよい）。
 function resultStatusLine(tournamentId, roundIndex) {
   const started = isRoundStarted(tournamentId, roundIndex);
 
   const line = document.createElement('div');
   line.className = 'match-status result-status' + (started ? ' is-live' : '');
-  line.textContent = started ? '試合開始 — 開いて対戦' : '運営の開始待ち';
+  line.textContent = started ? '試合開始' : '運営の開始待ち';
   return line;
 }
-
-// 配信台に乗せる試合を選ぶトグル（運営・開始前だけ）。
-// 一覧から選ばせるのではなく、対戦表そのものを押させる。どのカードを配信するかは
-// 表を見ながら決めるものなので、そのほうが迷わない。
-function streamToggle(tournamentId, roundIndex, match, onRefresh) {
-  const on = isStreamedMatch(tournamentId, roundIndex, match.id);
-
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'stream-toggle-btn' + (on ? ' on' : '');
-  btn.textContent = on ? '配信台にする（解除）' : '配信台にする';
-
-  btn.addEventListener('click', async () => {
-    const current = roundState(tournamentId, roundIndex).streamedMatchIds;
-    const next = on ? current.filter((id) => id !== match.id) : [...current, match.id];
-
-    btn.disabled = true;
-    try {
-      await db.saveRoundStream(tournamentId, roundIndex, next);
-      await onRefresh();
-    } catch (err) {
-      alert(err.message);
-      btn.disabled = false;
-    }
-  });
-
-  return btn;
-}
-
-// 【配信スコアボードへの入口はここに無い】
-// 以前はこの下に scoreboardLink() を置き、対戦カードの下端に1行足していた。
-// カードは狭く、そこには既に配信台のトグル・チャット・鉛筆が並んでいるので、
-// 4つ目を足すと表全体が窮屈になる ── 入口は対戦を開いた先、ゲームカウントを
-// 入れる欄の中へ移した（js/matchChat.js の scoreboardRow）。
-// 配信卓の人はどのみちその欄を開くので、動線としても近い。
 
 // 「いま行われている回戦」かどうか。開始済みで、まだ確定していない対戦が残っている
 // 回戦を指す。配信台の色分けに使う（終わった回戦とこれからの回戦は落ち着いた色にする）。
@@ -345,13 +256,11 @@ function findOwnMatch(tournament, bracket) {
 // 画面の下端に貼り付ける「あなたの対戦」。
 //
 // 対戦表は縦にも横にも長く、回戦が進むほど自分の枠は端に寄っていく。表の中から
-// 自分を探して、狭いカードの中の正しい場所を押す——という手順を踏ませる代わりに、
-// 出場者にはここから直接ひらいてもらう。ページのどこを見ていても同じ位置に
-// 出ているので、探す必要も、押し間違えて選手ページへ飛ぶこともない。
+// 自分を探させる代わりに、相手と、始まっているかどうかをここに出しておく。
 //
 // CSS で position: fixed にしているが、対戦表のページ（#view-bracket）の中に
 // 置いてあるので、他のページへ移れば hidden と一緒に消える。
-function ownMatchBar(tournament, tournamentId, bracket, onRefresh, onChanged) {
+function ownMatchBar(tournament, tournamentId, bracket) {
   const own = findOwnMatch(tournament, bracket);
   if (!own) return null;
 
@@ -385,31 +294,18 @@ function ownMatchBar(tournament, tournamentId, bracket, onRefresh, onChanged) {
 
   // 開始したかどうかを添える。この帯はページのどこを見ていても出ているので、
   // 対戦表を開いていない人にも合図がここで届く。
+  // 相手が決まっていないうちは出さない（「試合開始」と並ぶと食い違って見える）。
+  if (!opponentId) return bar;
   const started = isRoundStarted(tournamentId, roundIndex);
   const status = document.createElement('span');
   status.className = 'own-match-status' + (started ? ' is-live' : '');
   status.textContent = started ? '試合開始' : '運営の開始待ち';
   panel.appendChild(status);
 
-  // 相手が決まるまではチャットの部屋も作れない（canUseMatchChat も同じ判定）
-  if (canUseMatchChat(tournament, match)) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'own-match-open';
-    btn.textContent = '対戦を開く';
-    btn.addEventListener('click', () => {
-      openMatchChat(tournament, match, roundIndex, onRefresh, onChanged);
-    });
-    panel.appendChild(btn);
-  }
-
   return bar;
 }
 
-function renderMatchBox(
-  tournament, tournamentId, roundIndex, match, onChanged, readOnly, seedOf, onRefresh,
-  roundInProgress = true,
-) {
+function renderMatchBox(tournament, tournamentId, roundIndex, match, seedOf, roundInProgress) {
   const box = document.createElement('div');
   box.className = 'match-box';
   if (match.confirmed) box.classList.add('confirmed');
@@ -437,8 +333,6 @@ function renderMatchBox(
       memberIds: getEntrantMemberIds(tournamentId, match.winnerId),
       isWinner: true,
     });
-    // 不戦勝の枠も入れ替えの対象。「この人にBYEを回したい」を直せるようにする。
-    if (swapCtx.active) makeRowSwapTarget(byeRow, match.winnerId);
     box.appendChild(byeRow.row);
     return box;
   }
@@ -465,44 +359,11 @@ function renderMatchBox(
     isWinner: match.winnerId && match.winnerId === p2,
   });
 
-  // 対戦カードごとのチャット。入れるのは当事者と運営だけ（判定はDBのポリシーが持ち、
-  // ここでの出し分けは押せないものを見せないための便宜）。
-  // 勝敗の入力・確定もここ（対戦チャットのダイアログ）で行う。運営・選手とも、
-  // 入れた時点でその場で確定する（js/matchChat.js）。
-  const chatAvailable = canUseMatchChat(tournament, match);
-  const openChat = () => openMatchChat(tournament, match, roundIndex, onRefresh, onChanged);
-
-  // 未対応の報告がある試合は、運営の画面で枠ごと目立たせる。
-  // 報告した本人にも見えるが、印は運営を探させるためのものなので運営にだけ出す。
-  const reportCount = canManageTournament(tournamentId) ? openChatReports(tournamentId, match.id).length : 0;
-  if (reportCount > 0) {
-    box.classList.add('reported');
-    const flag = document.createElement('div');
-    flag.className = 'match-report-flag';
-    flag.textContent = reportCount > 1 ? `⚠ 報告 ${reportCount}件` : '⚠ 報告あり';
-    box.appendChild(flag);
-  }
-
   // 自分がいる側の行に薄い地色を敷いて、対戦表の中の自分を見つけやすくする。
-  // 押す操作は名前（プロフィール）と鉛筆（対戦を開く）に分かれているので、
-  // ここでは目印を付けるだけ。
-  if (chatAvailable) {
-    box.classList.add('has-chat');
-    [[p1, r1], [p2, r2]].forEach(([entrantId, row]) => {
-      if (getEntrantMemberIds(tournamentId, entrantId).includes(auth.player?.id)) {
-        row.nameEl.classList.add('own-chat-row');
-      }
-    });
-  }
-
-  // 入れ替え中は、この対戦カードで開けるのは「選ぶ」だけにする。
-  // チャットや結果の入力を混ぜると、押し間違いで別の操作に入ってしまう。
-  if (swapCtx.active) {
-    makeRowSwapTarget(r1, p1);
-    makeRowSwapTarget(r2, p2);
-    box.appendChild(r1.row);
-    box.appendChild(r2.row);
-    return box;
+  const myEntrant = entrantIdOfPlayer(tournament, auth.player?.id);
+  if (myEntrant) {
+    if (myEntrant === p1) r1.nameEl.classList.add('own-match-row');
+    if (myEntrant === p2) r2.nameEl.classList.add('own-match-row');
   }
 
   box.appendChild(r1.row);
@@ -520,13 +381,6 @@ function renderMatchBox(
       r1.scoreSpan.textContent = s1 ?? '';
       r2.scoreSpan.textContent = s2 ?? '';
     }
-
-    // 確定した結果を直す操作は、対戦チャットの「ゲームカウント」の中に移した
-    // （js/matchChat.js の renderResultPanel）。名前の隣に鉛筆を置くと、
-    // 狙いを外して選手ページへ飛ぶ人がいるので、カードには入口だけを残す。
-    if (chatAvailable) {
-      box.appendChild(chatButton(canManageTournament(tournamentId) ? 'この対戦を開く' : 'チャットを見る', openChat));
-    }
     return box;
   }
 
@@ -538,90 +392,32 @@ function renderMatchBox(
     return box;
   }
 
-  if (!readOnly) {
-    // 運営は開始前に配信台を決める。開始後は組み替えさせない
-    // （選手には「配信台」と伝わっているので、始まってから動かすと混乱する）。
-    if (!isRoundStarted(tournamentId, roundIndex)) {
-      box.appendChild(streamToggle(tournamentId, roundIndex, match, onRefresh));
-    }
-    if (chatAvailable) box.appendChild(cardEditButton(openChat, 'この対戦を開く'));
-    return box;
-  }
-
-  // 選手・観戦者向け。自分が戦っている対戦なら、いま何を待っているのかを1行で出す
-  // （入力はチャットの中）。
-  const myEntrant = entrantIdOfPlayer(tournament, auth.player?.id);
+  // 自分が戦っている対戦なら、いま何を待っているのかを1行で出す
   if (myEntrant && (myEntrant === p1 || myEntrant === p2)) {
-    const statusLine = resultStatusLine(tournamentId, roundIndex);
-    if (statusLine) box.appendChild(statusLine);
+    box.appendChild(resultStatusLine(tournamentId, roundIndex));
   }
-
-  if (chatAvailable) box.appendChild(cardEditButton(openChat, '開いて記入する'));
   return box;
 }
 
-// 回戦ごとの開始と配信台。ラウンドの見出しの下に置く。
-//
-// 運営には「配信台がいくつ選ばれているか」と開始／取り消しのボタン、
-// 選手と観戦者には開始したかどうかだけを出す。
-// 配信台は開始の条件ではない ── 配信を伴わない大会でも回戦は進むので、
-// 未選択のままでも開始できる。
-function roundControls(tournamentId, roundIndex, round, readOnly, onRefresh) {
+// 回戦が始まったかどうかと、配信台の数。ラウンドの見出しの下に置く。
+function roundStatus(tournamentId, roundIndex, round) {
   const wrap = document.createElement('div');
   wrap.className = 'round-controls';
 
   const started = isRoundStarted(tournamentId, roundIndex);
-  const streamCount = roundState(tournamentId, roundIndex).streamedMatchIds.length;
-
   const status = document.createElement('span');
-  status.className = 'round-status' + (started ? ' started' : '');
-  status.textContent = started ? '進行中' : '開始待ち';
+  const { finished } = roundProgress(round);
+  status.className = 'round-status' + (started && !finished ? ' started' : '');
+  status.textContent = finished ? '終了' : started ? '進行中' : '開始待ち';
   wrap.appendChild(status);
 
-  if (readOnly) {
-    // 選手・観戦者にも配信台の数だけは見せる（どこが配信に乗るか分かるように）
-    if (streamCount > 0) {
-      const note = document.createElement('span');
-      note.className = 'round-stream-note';
-      note.textContent = `${streamCount}試合`;
-      wrap.appendChild(note);
-    }
-    return wrap;
+  const streamCount = roundState(tournamentId, roundIndex).streamedMatchIds.length;
+  if (streamCount > 0) {
+    const note = document.createElement('span');
+    note.className = 'round-stream-note';
+    note.textContent = `配信台 ${streamCount}試合`;
+    wrap.appendChild(note);
   }
-
-  const note = document.createElement('span');
-  note.className = 'round-stream-note';
-  note.textContent = streamCount > 0 ? `配信台 ${streamCount}試合` : '配信台なし';
-  wrap.appendChild(note);
-
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = started ? 'btn-secondary' : '';
-  btn.textContent = started ? '開始を取り消す' : `${round.name} を開始`;
-
-  btn.addEventListener('click', async () => {
-    // 配信台は任意（配信しない大会・その回戦だけ配信しない大会もある）。
-    // ただ、決めるつもりで忘れたまま押した場合に気づけるよう、確認で一言添える。
-    const startMessage = streamCount > 0
-      ? `${round.name} を開始します。選手がゲームカウントを入力できるようになります。よろしいですか？`
-      : `${round.name} を配信台なしで開始します。選手がゲームカウントを入力できるようになります。よろしいですか？`;
-    const message = started
-      ? `${round.name} の開始を取り消します。まだ確定していない対戦の入力欄が閉じます。よろしいですか？`
-      : startMessage;
-    if (!confirm(message)) return;
-
-    btn.disabled = true;
-    try {
-      if (started) await db.stopRound(tournamentId, roundIndex);
-      else await db.startRound(tournamentId, roundIndex, auth.player.id);
-      await onRefresh();
-    } catch (err) {
-      alert(err.message);
-      btn.disabled = false;
-    }
-  });
-
-  wrap.appendChild(btn);
   return wrap;
 }
 
@@ -733,9 +529,7 @@ function roundStepper(tournamentId, bracket, activeIndex) {
 }
 
 function renderRoundList(ctx, containerEl) {
-  const {
-    tournament, tournamentId, bracket, onChanged, readOnly, seedOf, onRefresh,
-  } = ctx;
+  const { tournament, tournamentId, bracket, seedOf } = ctx;
 
   const wrap = document.createElement('div');
   wrap.className = 'bracket-rounds';
@@ -762,11 +556,9 @@ function renderRoundList(ctx, containerEl) {
   head.append(title, note);
   wrap.appendChild(head);
 
-  // 回戦の開始・配信台は表と同じもの。列の高さをそろえる必要が無いので、
+  // 開始と配信台の表示は表と同じもの。列の高さをそろえる必要が無いので、
   // ここでは横に並べる（.bracket-rounds の中だけ形が変わる。css/style.css）。
-  if (!swapCtx.active) {
-    wrap.appendChild(roundControls(tournamentId, activeIndex, round, readOnly, onRefresh));
-  }
+  wrap.appendChild(roundStatus(tournamentId, activeIndex, round));
 
   const roundInProgress = isRoundInProgress(tournamentId, activeIndex, round);
 
@@ -787,8 +579,7 @@ function renderRoundList(ctx, containerEl) {
     }
 
     item.appendChild(renderMatchBox(
-      tournament, tournamentId, activeIndex, match, onChanged, readOnly, seedOf, onRefresh,
-      roundInProgress,
+      tournament, tournamentId, activeIndex, match, seedOf, roundInProgress,
     ));
     list.appendChild(item);
   });
@@ -876,21 +667,7 @@ function zoomHint() {
   return hint;
 }
 
-// options.onRefresh: 選手の操作（ゲームカウントの入力）のあとに呼ぶ再読み込み。
-// onChanged（運営の勝敗入力）とは別にしてある。onChanged は対戦表そのものをDBへ
-// 書き戻すので、選手が呼ぶとRLSで弾かれる。
-export function renderBracket(tournamentId, containerEl, onChanged, options = {}) {
-  const readOnly = !!options.readOnly;
-  const onRefresh = options.onRefresh ?? (async () => {});
-
-  // options.swap: 運営が組み合わせを直している間だけ渡される
-  //   { selected, onPick } — selected は1人目に選んだ出場枠のID（まだ無ければ null）
-  swapCtx = {
-    active: Boolean(options.swap) && !readOnly,
-    selected: options.swap?.selected ?? null,
-    onPick: options.swap?.onPick ?? (() => {}),
-  };
-
+export function renderBracket(tournamentId, containerEl) {
   // 同じ大会の描き直しでは、いま見ている倍率と位置を引き継ぐ。
   // 対戦表は Realtime の更新（他の画面の変更でも飛んでくる）のたびに丸ごと
   // 作り直されるので、これが無いと見ている最中に先頭へ戻ってしまう。
@@ -901,7 +678,7 @@ export function renderBracket(tournamentId, containerEl, onChanged, options = {}
   activeZoom = null;
   const savedView = savedTreeView.tournamentId === tournamentId ? savedTreeView : null;
 
-  lastRenderArgs = { tournamentId, containerEl, onChanged, options };
+  lastRenderArgs = { tournamentId, containerEl };
 
   const bracket = state.brackets[tournamentId];
   containerEl.innerHTML = '';
@@ -917,16 +694,13 @@ export function renderBracket(tournamentId, containerEl, onChanged, options = {}
   if (tournament) tournament.entrantIds.forEach((id, i) => seedByEntrant.set(id, i + 1));
   const seedOf = (id) => (id != null && seedByEntrant.has(id) ? seedByEntrant.get(id) : null);
 
-  // 出場者への入口は画面下端に貼り付ける（位置決めはCSS）。表の中を探させない。
-  // 入れ替え中は出さない（そのモードで押せるのは「選ぶ」だけにしてある）。
-  if (tournament && !swapCtx.active) {
-    const bar = ownMatchBar(tournament, tournamentId, bracket, onRefresh, onChanged);
+  // 自分の対戦は画面下端に貼り付ける（位置決めはCSS）。表の中を探させない。
+  if (tournament) {
+    const bar = ownMatchBar(tournament, tournamentId, bracket);
     if (bar) containerEl.appendChild(bar);
   }
 
-  const ctx = {
-    tournament, tournamentId, bracket, onChanged, readOnly, seedOf, onRefresh,
-  };
+  const ctx = { tournament, tournamentId, bracket, seedOf };
 
   const mode = effectiveViewMode();
   containerEl.appendChild(viewModeToggle(mode));
@@ -941,9 +715,7 @@ export function renderBracket(tournamentId, containerEl, onChanged, options = {}
 // 拡大縮小は外側の箱が受け持つ（js/bracketZoom.js）。板の中の作りは倍率と無関係
 // なので、列の幅も枠の高さもどの画面でも同じ値でよい。
 function renderTree(ctx, containerEl, savedView) {
-  const {
-    tournament, tournamentId, bracket, onChanged, readOnly, seedOf, onRefresh,
-  } = ctx;
+  const { tournament, tournamentId, bracket, seedOf } = ctx;
 
   const frame = document.createElement('div');
   frame.className = 'bracket-frame';
@@ -972,10 +744,7 @@ function renderTree(ctx, containerEl, savedView) {
     header.textContent = round.name;
     col.appendChild(header);
 
-    // 入れ替え中は回戦の開始・配信台の操作を出さない（入れ替えが終わってから決める）
-    if (!swapCtx.active) {
-      col.appendChild(roundControls(tournamentId, roundIndex, round, readOnly, onRefresh));
-    }
+    col.appendChild(roundStatus(tournamentId, roundIndex, round));
 
     const body = document.createElement('div');
     body.className = 'round-body';
@@ -993,8 +762,7 @@ function renderTree(ctx, containerEl, savedView) {
       slot.style.gridRow = `${rowStart} / span ${rowSpan}`;
 
       const box = renderMatchBox(
-        tournament, tournamentId, roundIndex, match, onChanged, readOnly, seedOf, onRefresh,
-        roundInProgress,
+        tournament, tournamentId, roundIndex, match, seedOf, roundInProgress,
       );
       matchElements.set(match.id, box);
       slot.appendChild(box);
@@ -1018,13 +786,11 @@ function renderTree(ctx, containerEl, savedView) {
     header.textContent = '3位決定戦';
     col.appendChild(header);
 
-    // 決勝の列と高さをそろえるための空欄。開始と配信台は決勝の回戦の操作が兼ねる
+    // 決勝の列と高さをそろえるための空欄。開始と配信台は決勝の回戦の表示が兼ねる
     // （同じ回戦に属する試合なので、開始も一緒）。
-    if (!swapCtx.active) {
-      const spacer = document.createElement('div');
-      spacer.className = 'round-controls';
-      col.appendChild(spacer);
-    }
+    const spacer = document.createElement('div');
+    spacer.className = 'round-controls';
+    col.appendChild(spacer);
 
     const body = document.createElement('div');
     body.className = 'round-body';
@@ -1035,7 +801,7 @@ function renderTree(ctx, containerEl, savedView) {
     slot.className = 'match-slot';
     slot.style.gridRow = `1 / span ${bracket.bracketSize}`;
     slot.appendChild(renderMatchBox(
-      tournament, tournamentId, roundIndex, thirdPlace, onChanged, readOnly, seedOf, onRefresh,
+      tournament, tournamentId, roundIndex, thirdPlace, seedOf,
       isRoundInProgress(tournamentId, roundIndex, bracket.rounds[roundIndex]),
     ));
     body.appendChild(slot);

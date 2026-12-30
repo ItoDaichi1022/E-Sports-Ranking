@@ -8,7 +8,7 @@
 // Postgresは行単位で書き込むため、別々の大会・別々の選手を同時に編集しても競合しない。
 
 import { supabase } from './supabaseClient.js';
-import { state, findTournament, isTeamTournament, getEntrantMemberIds } from './state.js';
+import { state } from './state.js';
 import { downscaleImage } from './util.js';
 
 // ---------------------------------------------------------------------------
@@ -22,9 +22,7 @@ import { downscaleImage } from './util.js';
 // ホームを開いた全員が毎回それを受け取ることになる。名前引き・行に敷く絵・
 // BAN判定に要る列だけを常に取り、残りは ensurePlayerDetail で足す。
 //
-// 【game_account_id はこちら側】プロフィールだけの値に見えるが、エントリーの
-// 表示名（js/entries.js の「名前（アカウントID）」）と選手検索でも使う。
-// 向こうへ移すと、エントリー一覧を出すたびに全員分の詳細が要ることになる。
+// 【game_account_id はこちら側】プロフィールだけの値に見えるが、選手検索でも使う。
 const PLAYER_LIST_COLUMNS =
   'id, user_id, display_name, past_names, game_account_id, avatar_url, main_characters, role, banned_at, banned_by';
 const PLAYER_DETAIL_COLUMNS = 'id, bio, sns_x, sns_twitch, sns_youtube';
@@ -180,19 +178,6 @@ function toMatch(row) {
   };
 }
 
-function fromMatch(match) {
-  return {
-    id: match.id,
-    tournament_id: match.tournamentId,
-    winner_id: match.winnerId ?? null,
-    loser_id: match.loserId ?? null,
-    winner_team_id: match.winnerTeamId ?? null,
-    loser_team_id: match.loserTeamId ?? null,
-    score: match.score,
-    round: match.round,
-  };
-}
-
 function toRound(row) {
   return {
     tournamentId: row.tournament_id,
@@ -200,29 +185,6 @@ function toRound(row) {
     streamedMatchIds: row.streamed_match_ids ?? [],
     startedAt: row.started_at,
     startedBy: row.started_by,
-  };
-}
-
-function toRoomCode(row) {
-  return {
-    tournamentId: row.tournament_id,
-    matchId: row.match_id,
-    code: row.code,
-    setBy: row.set_by,
-    updatedAt: row.updated_at,
-  };
-}
-
-function toChatReport(row) {
-  return {
-    id: row.id,
-    tournamentId: row.tournament_id,
-    matchId: row.match_id,
-    reporterId: row.reporter_id,
-    body: row.body,
-    createdAt: row.created_at,
-    resolvedAt: row.resolved_at,
-    resolvedBy: row.resolved_by,
   };
 }
 
@@ -287,14 +249,6 @@ function check(error, what) {
   throw new Error(`${what}に失敗しました: ${error.message}${suffix}`);
 }
 
-// RPCのエラーはSQL側で日本語の文言を付けて raise してあるので、包み直さずそのまま見せる。
-// 「チームでのエントリーに失敗しました: すでに…（P0001）」より「すでに…」のほうが伝わる。
-function checkRpc(error, what) {
-  if (!error) return;
-  console.error(`[db] ${what}に失敗`, error);
-  throw new Error(error.message || `${what}に失敗しました。`);
-}
-
 // ---------------------------------------------------------------------------
 // 読み込み
 // ---------------------------------------------------------------------------
@@ -333,12 +287,10 @@ export const ALL_PARTS = [
   'matches',        // state.matches
   'ranking',        // state.publishedRanking
   'announcements',  // state.announcements
-  'chatReports',    // state.chatReports
   'playerReports',  // state.playerReports
   'tournamentReports', // state.tournamentReports
   'organizers',     // state.tournamentOrganizers
   'rounds',         // state.rounds
-  'roomCodes',      // state.roomCodes
 ];
 
 // 問い合わせが失敗したときに画面へ出す名前。
@@ -356,12 +308,10 @@ const QUERY_LABELS = {
   matches: '試合結果の読み込み',
   ranking: 'ランキングの読み込み',
   announcements: 'お知らせの読み込み',
-  reports: '報告の読み込み',
   playerReports: '通報の読み込み',
   tournamentReports: '大会への通報の読み込み',
   organizers: '大会運営の読み込み',
   rounds: '回戦の読み込み',
-  roomCodes: 'ルームコードの読み込み',
 };
 
 // 基本データを取得して state を差し替える。認証は不要（RLSがSELECTを全員に許可）。
@@ -418,7 +368,6 @@ export async function loadAll(parts = null) {
     // 全試合・全エントリーを読むが、選手の行までは要らない。集計に使うのは選手IDと
     // スコアだけで、名前が要るのは最後に画面へ出す人だけ ── 発表は10〜50人なので、
     // そのぶんを順位発表の画面が自分で取りに行く（js/reveal.js の fillPickerNames）。
-    // シード順の並び替え（js/app.js・js/entries.js）にいたっては名前を1つも使わない。
 
     // 【利用停止中の選手だけは常に全員取ること】運営のBAN一覧（js/app.js の
     // renderBanReview）は state.players から停止中の人を拾って並べる。手元に
@@ -456,7 +405,7 @@ export async function loadAll(parts = null) {
   if (want.has('brackets')) {
     queries.bracketIds = supabase.from('brackets').select('tournament_id');
     queries.openBrackets = openBracketIds.length > 0
-      ? supabase.from('brackets').select('tournament_id, data, updated_at').in('tournament_id', openBracketIds)
+      ? supabase.from('brackets').select('tournament_id, data').in('tournament_id', openBracketIds)
       : noRows();
   }
 
@@ -480,11 +429,6 @@ export async function loadAll(parts = null) {
       : supabase.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(ANNOUNCEMENTS_PRELOAD);
   }
 
-  if (want.has('chatReports')) {
-    // RLSにより、運営には全件・一般の選手には自分の分だけ・ゲストには0件が返る
-    queries.reports = supabase.from('match_chat_reports').select('*').order('created_at', { ascending: false });
-  }
-
   if (want.has('playerReports')) {
     // 選手ページからの通報。RLSにより、運営には全件・一般の選手には自分が出した
     // 分だけ・ゲストには0件が返る（通報された本人にも自分宛ての分は返らない）
@@ -505,11 +449,6 @@ export async function loadAll(parts = null) {
   if (want.has('rounds')) {
     // 回戦ごとの開始と配信台。誰でも見られる
     queries.rounds = supabase.from('tournament_rounds').select('*');
-  }
-
-  if (want.has('roomCodes')) {
-    // 対戦ごとのルームコード。当事者と運営にしか返らない
-    queries.roomCodes = supabase.from('match_room_codes').select('*');
   }
 
   const names = Object.keys(queries);
@@ -586,11 +525,9 @@ export async function loadAll(parts = null) {
 
   if (want.has('brackets')) {
     // 取り直した分だけをキャッシュに残す。消された大会のブラケットもここで落ちる。
-    // 版数も一緒に更新しておかないと、次の保存が「DB側が進んでいる」と誤検知する。
     const bracketsById = {};
     r.openBrackets.data.forEach((b) => {
       bracketsById[b.tournament_id] = b.data;
-      bracketVersions[b.tournament_id] = b.updated_at;
     });
     state.brackets = bracketsById;
     state.bracketIds = new Set(r.bracketIds.data.map((b) => b.tournament_id));
@@ -618,7 +555,6 @@ export async function loadAll(parts = null) {
       : null;
   }
   if (want.has('announcements')) state.announcements = r.announcements.data.map(toAnnouncement);
-  if (want.has('chatReports')) state.chatReports = r.reports.data.map(toChatReport);
   if (want.has('playerReports')) state.playerReports = r.playerReports.data.map(toPlayerReport);
   if (want.has('tournamentReports')) {
     state.tournamentReports = r.tournamentReports.data.map(toTournamentReport);
@@ -630,7 +566,6 @@ export async function loadAll(parts = null) {
     }));
   }
   if (want.has('rounds')) state.rounds = r.rounds.data.map(toRound);
-  if (want.has('roomCodes')) state.roomCodes = r.roomCodes.data.map(toRoomCode);
 
   // 【名前が要る選手を、読んだものから拾ってここで取ること】
   //
@@ -646,10 +581,6 @@ export async function loadAll(parts = null) {
   if (want.has('organizers')) {
     // 大会ページの「運営: ○○」
     state.tournamentOrganizers.forEach((o) => referenced.add(o.playerId));
-  }
-  if (want.has('chatReports')) {
-    // 対戦チャットからの報告。運営の画面に通報者名が出る
-    state.chatReports.forEach((x) => referenced.add(x.reporterId));
   }
   if (want.has('playerReports')) {
     // 選手ページからの通報。運営の画面に「誰が誰を」が出る
@@ -758,8 +689,8 @@ export async function ensureTournamentDetail(tournamentId) {
     if (t.placement === 1) state.teamChampions[tournamentId] = t.name;
   });
 
-  // 出場者の名前を揃える。この大会を出す画面（大会詳細・対戦表・出場選手一覧・
-  // 対戦チャット）は全部ここを通るので、名前が要る選手はここで出そろう。
+  // 出場者の名前を揃える。この大会を出す画面（大会詳細・対戦表・出場選手一覧）
+  // は全部ここを通るので、名前が要る選手はここで出そろう。
   await ensurePlayers(tournament.participantIds);
 }
 
@@ -1342,94 +1273,6 @@ export async function removeImageByUrl(url) {
 // 大会
 // ---------------------------------------------------------------------------
 
-export async function createTournament(tournament) {
-  const { data, error } = await supabase
-    .from('tournaments')
-    .insert({
-      id: tournament.id,
-      name: tournament.name,
-      date: tournament.date || null,
-      format: tournament.format ?? 'single_elim',
-      match_type: tournament.matchType || null,
-      match_type_note: tournament.matchTypeNote || null,
-      ranking_opt_in: tournament.rankingOptIn !== false,
-      rules: tournament.rules || null,
-      image_url: tournament.imageUrl || null,
-      stream_url: tournament.streamUrl || null,
-      third_place_match: Boolean(tournament.thirdPlaceMatch),
-      status: tournament.status ?? 'draft',
-      capacity: tournament.capacity ?? null,
-      entry_deadline: tournament.entryDeadline || null,
-      weight: tournament.weight ?? null,
-      created_by: tournament.createdBy ?? null,
-    })
-    .select()
-    .single();
-  check(error, '大会の作成');
-  return data;
-}
-
-export async function saveTournament(tournament) {
-  const { error } = await supabase
-    .from('tournaments')
-    .update({
-      name: tournament.name,
-      date: tournament.date || null,
-      match_type: tournament.matchType || null,
-      match_type_note: tournament.matchTypeNote || null,
-      ranking_opt_in: tournament.rankingOptIn !== false,
-      rules: tournament.rules || null,
-      image_url: tournament.imageUrl || null,
-      stream_url: tournament.streamUrl || null,
-      third_place_match: Boolean(tournament.thirdPlaceMatch),
-      status: tournament.status,
-      capacity: tournament.capacity ?? null,
-      entry_deadline: tournament.entryDeadline || null,
-    })
-    .eq('id', tournament.id);
-  check(error, '大会の保存');
-}
-
-// この大会の運営を、渡された顔ぶれちょうどに揃える。
-//
-// 消してから入れ直すのではなく差分で当てる。全消しにすると、消した直後の一瞬だけ
-// 運営が0人になり、そのときに走った書き込み（Realtimeで届いた別の操作など）が
-// RLSに弾かれる。作った本人は必ず残す ── 自分を外すと自分の大会を編集できなくなり、
-// サイト全体の運営に頼むしかなくなるため（呼び出し側でも外せないようにしてある）。
-export async function setTournamentOrganizers(tournamentId, playerIds) {
-  const wanted = [...new Set(playerIds.filter(Boolean))];
-
-  const { data, error } = await supabase
-    .from('tournament_organizers')
-    .select('player_id')
-    .eq('tournament_id', tournamentId);
-  check(error, '大会運営の読み込み');
-
-  const current = data.map((r) => r.player_id);
-  const toAdd = wanted.filter((id) => !current.includes(id));
-  const toRemove = current.filter((id) => !wanted.includes(id));
-
-  if (toAdd.length) {
-    const { error: insertError } = await supabase
-      .from('tournament_organizers')
-      .insert(toAdd.map((playerId) => ({ tournament_id: tournamentId, player_id: playerId })));
-    check(insertError, '大会運営の追加');
-  }
-  if (toRemove.length) {
-    const { error: deleteError } = await supabase
-      .from('tournament_organizers')
-      .delete()
-      .eq('tournament_id', tournamentId)
-      .in('player_id', toRemove);
-    check(deleteError, '大会運営の削除');
-  }
-}
-
-export async function setTournamentStatus(tournamentId, status) {
-  const { error } = await supabase.from('tournaments').update({ status }).eq('id', tournamentId);
-  check(error, '大会状態の変更');
-}
-
 // ブラケット・試合・エントリーは外部キーのON DELETE CASCADEで一緒に消える。
 export async function deleteTournament(tournamentId) {
   const { error } = await supabase.from('tournaments').delete().eq('id', tournamentId);
@@ -1437,112 +1280,8 @@ export async function deleteTournament(tournamentId) {
 }
 
 // ---------------------------------------------------------------------------
-// エントリー
+// ブラケット
 // ---------------------------------------------------------------------------
-
-// 募集中の大会に自分でエントリーする。定員超過はDBのトリガーが弾く
-// （クライアント側で残枠を確認してからINSERTする方式は、同時に押されると両方通ってしまう）。
-export async function enterTournament(tournamentId, playerId) {
-  const { error } = await supabase
-    .from('tournament_entries')
-    .insert({ tournament_id: tournamentId, player_id: playerId });
-
-  if (error?.code === '23505') throw new Error('すでにエントリー済みです。');
-  if (error?.message?.includes('定員')) throw new Error('この大会は定員に達しています。');
-  check(error, 'エントリー');
-}
-
-export async function cancelEntry(tournamentId, playerId) {
-  const { error } = await supabase
-    .from('tournament_entries')
-    .delete()
-    .eq('tournament_id', tournamentId)
-    .eq('player_id', playerId);
-  check(error, 'エントリーの取り消し');
-}
-
-// チーム戦（2v2）のエントリー。チーム行とメンバー2人のエントリー行を1回で作る。
-//
-// RLSの entries_insert は「自分の選手行だけ」しか挿入させないので、相方の行を
-// 入れるにはRPCを通すしかない。定員（チーム数）の検査も関数の中で行われる。
-export async function enterTournamentAsTeam(tournamentId, teamName, memberIds) {
-  const { data, error } = await supabase.rpc('enter_tournament_as_team', {
-    p_tournament_id: tournamentId,
-    p_team_name: teamName,
-    p_member_ids: memberIds,
-  });
-  checkRpc(error, 'チームでのエントリー');
-  return data;
-}
-
-// チームのエントリー取り消し。メンバーなら誰でも取り消せる（募集中のみ）。
-// メンバーのエントリー行は team_id の ON DELETE CASCADE で一緒に消える。
-export async function cancelTeamEntry(teamId) {
-  const { error } = await supabase.rpc('cancel_team_entry', { p_team_id: teamId });
-  checkRpc(error, 'チームのエントリー取り消し');
-}
-
-// 募集締切時に、確定したチームのシード順を書き込む（seededTeamIds[0] が第1シード）。
-// チームのシードは tournament_entries ではなく tournament_teams に持つ。
-//
-// upsert に name も載せるのは、not null 列を欠いた行を作れないため。既存行との衝突は
-// 主キー(id)で先に解決されるので、(tournament_id, name) の一意制約には触れない。
-export async function saveTeamSeeds(tournamentId, seededTeamIds) {
-  const tournament = findTournament(tournamentId);
-  const rows = seededTeamIds.map((teamId, index) => {
-    const team = tournament?.teams.find((tm) => tm.id === teamId);
-    if (!team) throw new Error('シードを付けるチームが見つかりません。画面を再読み込みしてください。');
-    return { id: teamId, tournament_id: tournamentId, name: team.name, seed: index + 1 };
-  });
-  const { error } = await supabase
-    .from('tournament_teams')
-    .upsert(rows, { onConflict: 'id' });
-  check(error, 'シードの保存');
-}
-
-// 募集締切時に、確定したシード順をまとめて書き込む（seededPlayerIds[0] が第1シード）。
-export async function saveSeeds(tournamentId, seededPlayerIds) {
-  const rows = seededPlayerIds.map((playerId, index) => ({
-    tournament_id: tournamentId,
-    player_id: playerId,
-    seed: index + 1,
-  }));
-  const { error } = await supabase
-    .from('tournament_entries')
-    .upsert(rows, { onConflict: 'tournament_id,player_id' });
-  check(error, 'シードの保存');
-}
-
-// 運営が参加者を直接指定する場合（募集を使わず大会を立てるとき）。個人戦専用。
-// チーム戦はチーム編成が必要なため、この経路は使わない（大会作成画面で弾いている）。
-//
-// 「全部消してから入れ直す」順序にしてはいけない。挿入側が失敗すると削除だけが残り、
-// 参加者0人の大会ができてしまう（実際にこの不具合が起きた）。
-// 先に入れてから不要な行を削る順序なら、途中で失敗しても元の参加者は残る。
-export async function replaceEntries(tournamentId, seededPlayerIds) {
-  if (seededPlayerIds.length > 0) {
-    await saveSeeds(tournamentId, seededPlayerIds);
-  }
-
-  let query = supabase.from('tournament_entries').delete().eq('tournament_id', tournamentId);
-  if (seededPlayerIds.length > 0) {
-    query = query.not('player_id', 'in', `(${seededPlayerIds.join(',')})`);
-  }
-  const { error } = await query;
-  check(error, '参加者の更新');
-}
-
-// ---------------------------------------------------------------------------
-// ブラケットと試合
-// ---------------------------------------------------------------------------
-
-// 読み込んだ時点の brackets.updated_at。
-//
-// 対戦表は運営が手元のコピーを丸ごと書き戻す作りなので、その間に選手が結果を
-// 確定させていると（report_match_result はDB側で直接反映する）、気づかずに
-// 上書きして消してしまう。書き戻す直前にこの版数を突き合わせて、DB側が進んで
-// いれば保存を中断する。
-const bracketVersions = {};   // tournamentId -> updated_at
 
 // 1大会分の対戦表を取りに行き、state のキャッシュに載せる。
 // loadAll は中身を持ってこないので、対戦表を開くときはここを通す。
@@ -1555,341 +1294,14 @@ export async function loadBracket(tournamentId) {
 
   const { data, error } = await supabase
     .from('brackets')
-    .select('data, updated_at')
+    .select('data')
     .eq('tournament_id', tournamentId)
     .maybeSingle();
   check(error, 'ブラケットの読み込み');
 
   if (!data) return null;
   state.brackets[tournamentId] = data.data;
-  bracketVersions[tournamentId] = data.updated_at;
   return data.data;
-}
-
-export async function saveBracket(tournamentId, bracket) {
-  const { data, error } = await supabase
-    .from('brackets')
-    .upsert({ tournament_id: tournamentId, data: bracket }, { onConflict: 'tournament_id' })
-    .select('updated_at')
-    .single();
-  check(error, 'ブラケットの保存');
-  // 自分の保存で版数が進むので、次の保存のために覚え直す
-  bracketVersions[tournamentId] = data.updated_at;
-}
-
-// 手元のコピーが最新かを確かめる。DB側が先に進んでいたら保存させない。
-//
-// 「確定済みの試合が増えているか」で判定してはいけない。運営が結果の確定を
-// 取り消す操作（editMatch）でも、手元だけ未確定に戻った状態になるため、
-// 正しい操作を誤検知してしまう。版数で見れば操作の向きに依らない。
-async function assertBracketUnchanged(tournamentId) {
-  const known = bracketVersions[tournamentId];
-  if (!known) return;   // まだ一度も読んでいない（生成直後など）
-
-  const { data, error } = await supabase
-    .from('brackets')
-    .select('updated_at')
-    .eq('tournament_id', tournamentId)
-    .maybeSingle();
-  check(error, '対戦表の照合');
-
-  if (data && data.updated_at !== known) {
-    throw new Error(
-      '対戦表が別の場所で更新されています（選手が結果を確定させた可能性があります）。'
-      + '画面を再読み込みして、最新の状態から操作してください。',
-    );
-  }
-}
-
-// ブラケットの操作（勝敗の確定・取り消し）を1回で保存する。
-//
-// js/bracket.js の confirmMatch / editMatch は in-memory の state を書き換えるだけで、
-// 「どの試合が増えたか・減ったか」を返さない。取り消しは次ラウンド以降へ連鎖することも
-// あるため、差分を追いかけるより、その大会の試合をDBと突き合わせて揃えるほうが確実。
-// 1大会の試合は多くても数十件なので、毎回の照合でも十分に軽い。
-export async function syncTournamentProgress(tournamentId) {
-  await assertBracketUnchanged(tournamentId);
-  await saveBracket(tournamentId, state.brackets[tournamentId]);
-
-  const { data, error } = await supabase
-    .from('matches')
-    .select('id')
-    .eq('tournament_id', tournamentId);
-  check(error, '試合結果の照合');
-
-  const remoteIds = new Set(data.map((r) => r.id));
-  const localMatches = state.matches.filter((m) => m.tournamentId === tournamentId);
-  const localIds = new Set(localMatches.map((m) => m.id));
-
-  const toInsert = localMatches.filter((m) => !remoteIds.has(m.id));
-  const toDelete = [...remoteIds].filter((id) => !localIds.has(id));
-
-  if (toInsert.length) {
-    const { error: insertError } = await supabase.from('matches').insert(toInsert.map(fromMatch));
-    check(insertError, '試合結果の保存');
-  }
-  if (toDelete.length) {
-    const { error: deleteError } = await supabase.from('matches').delete().in('id', toDelete);
-    check(deleteError, '試合結果の取り消し');
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 確定した成績
-//
-// 運営が「結果を確定する」を押した時点の順位を、エントリー行に書き込んでおく。
-// こうしておけば選手ページやランキングが対戦表を読まずに済む（loadAll のコメント参照）。
-// 書けるのは運営だけ（RLSの entries_update が is_admin() を要求する）。
-// ---------------------------------------------------------------------------
-
-// placements は [{ entrantId, depth }]。depth は優勝=1、準優勝=2、ベストN=N。
-// entrantId は個人戦なら選手ID、チーム戦ならチームID。
-//
-// チーム戦では、チーム行に書いたうえで同じ値をメンバー全員のエントリー行へ写す。
-// 二重に持つことになるが、こうしておくと選手ページ・ランキングカードが
-// チームの存在を一切知らずに「優勝」「ベスト4」を出せる。
-//
-// seed / team_id 列は送らないので、既に入っている値はそのまま残る。
-export async function saveEntryPlacements(tournamentId, placements) {
-  if (placements.length === 0) return;
-  const tournament = findTournament(tournamentId);
-
-  if (isTeamTournament(tournament)) {
-    const teamRows = placements.map(({ entrantId, depth }) => {
-      const team = tournament.teams.find((tm) => tm.id === entrantId);
-      if (!team) throw new Error('成績を記録するチームが見つかりません。画面を再読み込みしてください。');
-      return { id: entrantId, tournament_id: tournamentId, name: team.name, placement: depth };
-    });
-    const { error } = await supabase
-      .from('tournament_teams')
-      .upsert(teamRows, { onConflict: 'id' });
-    check(error, '最終順位の保存');
-  }
-
-  const rows = placements.flatMap(({ entrantId, depth }) =>
-    getEntrantMemberIds(tournamentId, entrantId).map((playerId) => ({
-      tournament_id: tournamentId,
-      player_id: playerId,
-      placement: depth,
-    })));
-  const { error } = await supabase
-    .from('tournament_entries')
-    .upsert(rows, { onConflict: 'tournament_id,player_id' });
-  check(error, '最終順位の保存');
-}
-
-// 確定を取り消したとき用。順位を消しておかないと、進行中に戻したはずの大会の
-// 成績が選手ページに残り続ける。
-export async function clearEntryPlacements(tournamentId) {
-  const { error } = await supabase
-    .from('tournament_entries')
-    .update({ placement: null })
-    .eq('tournament_id', tournamentId);
-  check(error, '最終順位の取り消し');
-
-  const { error: teamError } = await supabase
-    .from('tournament_teams')
-    .update({ placement: null })
-    .eq('tournament_id', tournamentId);
-  check(teamError, '最終順位の取り消し');
-}
-
-// ---------------------------------------------------------------------------
-// 回戦の開始と配信台
-//
-// 選手がゲームカウントを入力できるのは、運営がその回戦を開始してから。
-// 配信台（配信に乗せる試合）は任意で、決めなくても開始できる。
-// ここで作れるのは運営だけ（RLS）。
-// ---------------------------------------------------------------------------
-
-// 配信台に乗せる試合を決める。基本は1つだが、全試合を配信する大会もあるので配列。
-export async function saveRoundStream(tournamentId, roundIndex, matchIds) {
-  const { error } = await supabase
-    .from('tournament_rounds')
-    .upsert(
-      { tournament_id: tournamentId, round_index: roundIndex, streamed_match_ids: matchIds },
-      { onConflict: 'tournament_id,round_index' },
-    );
-  check(error, '配信台の保存');
-}
-
-// ルームコードの記入・書き直し。書けるのは当事者と運営（RLSが判定を持つ）。
-export async function saveMatchRoomCode(tournamentId, matchId, code, playerId) {
-  const { error } = await supabase
-    .from('match_room_codes')
-    .upsert(
-      {
-        tournament_id: tournamentId,
-        match_id: matchId,
-        code,
-        set_by: playerId ?? null,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'tournament_id,match_id' },
-    );
-  check(error, 'ルームコードの保存');
-}
-
-// ルームコードを消す（空欄で保存したとき）。
-export async function clearMatchRoomCode(tournamentId, matchId) {
-  const { error } = await supabase
-    .from('match_room_codes')
-    .delete()
-    .eq('tournament_id', tournamentId)
-    .eq('match_id', matchId);
-  check(error, 'ルームコードの削除');
-}
-
-// 回戦を開始する。配信台は未定のままでもよい（配信しない大会もある）。
-//
-// UPDATEではなくUPSERT。配信台を一度も決めていない回戦にはまだ行が無く、
-// UPDATEだと0行で「成功」して、選手の画面が開かないまま運営だけが
-// 開始したつもりになる。streamed_match_ids は送らないので、既に決めてある
-// 配信台はそのまま残る。
-export async function startRound(tournamentId, roundIndex, adminPlayerId) {
-  const { error } = await supabase
-    .from('tournament_rounds')
-    .upsert(
-      {
-        tournament_id: tournamentId,
-        round_index: roundIndex,
-        started_at: new Date().toISOString(),
-        started_by: adminPlayerId,
-      },
-      { onConflict: 'tournament_id,round_index' },
-    );
-  check(error, '回戦の開始');
-}
-
-// 開始を取り消す。押し間違い用。
-export async function stopRound(tournamentId, roundIndex) {
-  const { error } = await supabase
-    .from('tournament_rounds')
-    .update({ started_at: null, started_by: null })
-    .eq('tournament_id', tournamentId)
-    .eq('round_index', roundIndex);
-  check(error, '開始の取り消し');
-}
-
-// ---------------------------------------------------------------------------
-// 選手が入力するゲームカウント
-//
-// 選手は brackets に直接書けない（brackets_write は運営限定）。ここを緩めると
-// 対戦表を丸ごと書き換えられてしまうので、確定の処理はDB側の関数に閉じ込めてある。
-// 当事者のどちらが入力しても、その場で確定する（相手の承認は挟まない）。
-// 食い違いは対戦チャットの「運営に報告」から運営に伝えてもらい、運営が直す。
-// ---------------------------------------------------------------------------
-
-// score は "3-1" 形式で、左が player1Id 側（対戦表の上の行）。
-export async function reportMatchResult(tournamentId, matchId, score, winnerEntrantId) {
-  const { error } = await supabase.rpc('report_match_result', {
-    p_tournament_id: tournamentId,
-    p_match_id: matchId,
-    p_score: score,
-    p_winner_entrant_id: winnerEntrantId,
-  });
-  checkRpc(error, 'ゲームカウントの入力');
-}
-
-// ---------------------------------------------------------------------------
-// 対戦カードごとのチャット
-//
-// 読み書きできるのは その試合の当事者と運営だけ。判定はすべてDB側のポリシー
-// （can_use_match_chat）が行うので、ここでは普通に問い合わせるだけでよい。
-// 権限が無ければ 0件が返るか、書き込みが弾かれる。
-//
-// state には載せない。全データを持ち回る他のものと違い、チャットは開いている
-// 1部屋しか要らず、他人の部屋は取得できてもいけないため。
-// ---------------------------------------------------------------------------
-
-// 1部屋分のメッセージを古い順に取る。sinceId を渡すと、それ以降の分だけを取る
-// （開いている間の差分取得。毎回全件を取り直さないため）。
-export async function loadMatchChat(tournamentId, matchId, since = null) {
-  let query = supabase
-    .from('match_chat_messages')
-    .select('*')
-    .eq('tournament_id', tournamentId)
-    .eq('match_id', matchId)
-    .order('created_at', { ascending: true });
-
-  if (since) query = query.gt('created_at', since);
-
-  const { data, error } = await query;
-  check(error, 'チャットの読み込み');
-
-  return data.map((row) => ({
-    id: row.id,
-    playerId: row.player_id,
-    body: row.body,
-    createdAt: row.created_at,
-  }));
-}
-
-export async function sendMatchChatMessage(tournamentId, matchId, playerId, body) {
-  const { error } = await supabase.from('match_chat_messages').insert({
-    tournament_id: tournamentId,
-    match_id: matchId,
-    player_id: playerId,
-    body,
-  });
-
-  // ポリシーで弾かれた場合、RLSは「権限が無い」としか言わない。ここで届く経路は
-  // ほぼ「試合が確定して書けなくなった」なので、その旨を出す。
-  if (error?.code === '42501') {
-    throw new Error('この対戦はすでに結果が確定しているため、書き込めません。');
-  }
-  check(error, 'メッセージの送信');
-}
-
-// 不適切な発言の取り消し。運営だけが通る（RLSの chat_delete）。
-export async function deleteMatchChatMessage(messageId) {
-  const { error } = await supabase.from('match_chat_messages').delete().eq('id', messageId);
-  check(error, 'メッセージの削除');
-}
-
-// ---------------------------------------------------------------------------
-// チャットからの運営への報告
-// ---------------------------------------------------------------------------
-
-export async function reportMatchChat(tournamentId, matchId, reporterId, body) {
-  const { error } = await supabase.from('match_chat_reports').insert({
-    tournament_id: tournamentId,
-    match_id: matchId,
-    reporter_id: reporterId,
-    body,
-  });
-  check(error, '運営への報告');
-}
-
-export async function resolveChatReport(reportId, adminPlayerId) {
-  const { error } = await supabase
-    .from('match_chat_reports')
-    .update({ resolved_at: new Date().toISOString(), resolved_by: adminPlayerId })
-    .eq('id', reportId);
-  check(error, '報告の対応済み');
-}
-
-// 報告だけを取り直す。
-//
-// 全件取得（loadAll）の保険は15分間隔なので、それ待ちでは運営に報告が届くのが遅い。
-// かといってチャットと同じ理由でRealtimeには載せられないため、報告だけを短い間隔で
-// 見に行く。行数はごく少なく、RLSで運営と本人以外には0件しか返らない。
-//
-// 戻り値: 未対応の顔ぶれが前回から変わったか（変わったときだけ画面を描き直す）。
-export async function refreshChatReports() {
-  const { data, error } = await supabase
-    .from('match_chat_reports')
-    .select('*')
-    .order('created_at', { ascending: false });
-  check(error, '報告の読み込み');
-
-  const signature = (list) => list
-    .map((r) => `${r.id}:${r.resolvedAt ? 1 : 0}`)
-    .join(',');
-
-  const before = signature(state.chatReports);
-  state.chatReports = data.map(toChatReport);
-  return signature(state.chatReports) !== before;
 }
 
 // ---------------------------------------------------------------------------
@@ -1974,7 +1386,6 @@ const PART_BY_TABLE = {
   matches: 'matches',
   tournament_rounds: 'rounds',
   tournament_organizers: 'organizers',
-  match_room_codes: 'roomCodes',
   published_rankings: 'ranking',
   announcements: 'announcements',
 };

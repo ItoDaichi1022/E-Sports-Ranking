@@ -4,8 +4,8 @@
 // これが遅れても絵は止まらない。
 import './intro.js';
 import {
-  state, newId, getPlayerName, isTeamTournament, getEntrantName, getEntrantMemberIds,
-  openChatReports, organizerIdsOf,
+  state, getPlayerName, isTeamTournament, getEntrantName, getEntrantMemberIds,
+  organizerIdsOf,
   isBannedPlayer, playerReportSummaries, hasOpenReportFrom, BAN_THRESHOLD,
   tournamentReportSummaries, hasOpenTournamentReportFrom,
   UNKNOWN_PLAYER_NAME,
@@ -13,14 +13,10 @@ import {
 import { renderPlayerTable, updatePlayer } from './players.js';
 import {
   escapeHtml, avatarHtml, safeUrl, cardThumb, setupImagePicker, skeletonCards,
-  createSearchRunner, tournamentWhenText, toDateTimeLocalValue, fromDateTimeLocalValue,
+  createSearchRunner, tournamentWhenText,
 } from './util.js';
-import {
-  createBracket, updateTournament, allMatchesDecided, finalStandings, finalPlacements,
-  swapBracketEntrants,
-} from './bracket.js';
-import { reportChipHtml, syncOpenChat } from './matchChat.js';
-import { computeRankings, rankChangeInfo } from './ranking.js';
+import { allMatchesDecided, finalStandings } from './bracket.js';
+import { rankChangeInfo } from './ranking.js';
 import { getPlayerStats, championLabel, placementLabelOf } from './playerStats.js';
 import { tournamentTier } from './tournamentTier.js';
 import { matchTypeLabel, rankingEligibility, RANKED_MIN_PARTICIPANTS } from './rankingEligibility.js';
@@ -28,10 +24,8 @@ import { renderProfileForm, profileMetaHtml, profileBioHtml, isProfileFormMounte
 import { characterImageUrl } from './characters.js';
 import { heroImageUrl } from './imageUrl.js';
 import { keepFormDraft, clearFormDraft } from './formDraft.js';
-import { mountOrganizerPicker } from './organizerPicker.js';
 import {
-  renderRecruitPage, renderTournamentActions, renderEntryCta, entryDeadlineText,
-  draftNotice,
+  renderRecruitPage, renderEntryNote, entryDeadlineText, draftNotice,
 } from './entries.js';
 import { STATUS_LABELS, entrantUnit, entryState } from './tournamentState.js';
 import {
@@ -81,8 +75,6 @@ async function loadScoreboard() {
   return scoreboardMod;
 }
 
-// 大会作成画面でのシード順（index 0 = シード1位）。ブラケット生成前の一時的な状態。
-let selectedParticipantIds = [];
 let currentBracketTournamentId = null;
 
 // 検索欄の状態。
@@ -94,13 +86,6 @@ let currentBracketTournamentId = null;
 //
 // status: 'idle'（未入力） / 'loading' / 'done' / 'error'
 const playerSearch = { query: '', players: [], status: 'idle', error: '', hasMore: false };
-const participantSearch = { query: '', players: [], status: 'idle', error: '', hasMore: false };
-
-// 「この大会の運営」欄の操作卓（js/organizerPicker.js）。作成用と編集用で別に持つ。
-// 建て直すと選んだ顔ぶれが消えるので、画面を描き直すたびには作らない
-// （この画面は Realtime の更新でも描き直される）。
-let organizerPicker = null;
-let editOrganizerPicker = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -119,41 +104,7 @@ const reportSubmitBtn = $('report-submit-btn');
 const reportCancelBtn = $('report-cancel-btn');
 const reportReviewEl = $('report-review');
 
-const participantSearchInput = $('participant-search-input');
-const participantCheckboxesEl = $('participant-checkboxes');
-const selectedListEl = $('selected-participant-list');
-const selectedCountEl = $('selected-count');
-const shuffleBtn = $('shuffle-btn');
-const seedByRankingBtn = $('seed-by-ranking-btn');
-const manualParticipantsEl = $('manual-participants');
-
-const tournamentForm = $('tournament-form');
-const tournamentNameInput = $('tournament-name-input');
-const tournamentDateInput = $('tournament-date-input');
-const tournamentFormErrorEl = $('tournament-form-error');
-const tournamentCapacityInput = $('tournament-capacity-input');
-const tournamentDeadlineInput = $('tournament-deadline-input');
-const tournamentRulesInput = $('tournament-rules-input');
-const tournamentOrganizersEl = $('tournament-organizers');
-const tournamentStreamInput = $('tournament-stream-input');
-const tournamentSubmitBtn = $('tournament-submit-btn');
-const tournamentMatchTypeInput = $('tournament-match-type-input');
-const tournamentMatchTypeNoteField = $('tournament-match-type-note-field');
-const tournamentMatchTypeNoteInput = $('tournament-match-type-note-input');
-const tournamentRankingOptInInput = $('tournament-ranking-opt-in-input');
-const tournamentThirdPlaceInput = $('tournament-third-place-input');
-
-// 大会作成・大会編集・お知らせの画像アップロード。HTML側の入力を配線する。
-const tournamentImagePicker = setupImagePicker({
-  fileInput: $('tournament-image-input'),
-  preview: $('tournament-image-preview'),
-  removeBtn: $('tournament-image-remove-btn'),
-});
-const tournamentEditImagePicker = setupImagePicker({
-  fileInput: $('tournament-edit-image-input'),
-  preview: $('tournament-edit-image-preview'),
-  removeBtn: $('tournament-edit-image-remove-btn'),
-});
+// お知らせの画像アップロード。HTML側の入力を配線する。
 const announcementImagePicker = setupImagePicker({
   fileInput: $('announcement-image-input'),
   preview: $('announcement-image-preview'),
@@ -177,42 +128,18 @@ const entriesContentEl = $('entries-content');
 const bracketTitleEl = $('bracket-title');
 const bracketMetaEl = $('bracket-meta');
 const bracketOwnHintEl = $('bracket-own-hint');
-const bracketAdminToolsEl = $('bracket-admin-tools');
+const bracketScoreboardEl = $('bracket-scoreboard');
 const bracketContainer = $('bracket-container');
-const tournamentEditBtn = $('tournament-edit-btn');
 const tournamentDeleteBtn = $('tournament-delete-btn');
 const tournamentReportBtn = $('tournament-report-btn');
-// 編集・削除をしまってある歯車。3つで1組（外枠・押す場所・中身）
+// 削除と通報をしまってある歯車。3つで1組（外枠・押す場所・中身）
 const tournamentManageEl = $('tournament-manage');
 const tournamentManageBtn = $('tournament-manage-btn');
 const tournamentManageList = $('tournament-manage-list');
 const tournamentShareBtn = $('tournament-share-btn');
-const tournamentEditForm = $('tournament-edit-form');
-const tournamentDetailViewEl = $('view-tournament-detail');
-
-// 大会情報の編集を開く・閉じる。
-//
-// フォームの hidden と、面ごと伏せる印（.is-editing）は必ず一緒に動かすこと。
-// 片方だけ動かすと、編集フォームの下に保存前の古い表示が並ぶ ── どちらが本当の
-// 値なのか読めなくなる。伏せ方は css/style.css のその節を参照。
-function setTournamentEditing(on) {
-  tournamentEditForm.hidden = !on;
-  tournamentDetailViewEl.classList.toggle('is-editing', on);
-}
-const tournamentEditNameInput = $('tournament-edit-name-input');
-const tournamentEditDateInput = $('tournament-edit-date-input');
-const tournamentEditRulesInput = $('tournament-edit-rules-input');
-const tournamentEditOrganizersEl = $('tournament-edit-organizers');
-const tournamentEditStreamInput = $('tournament-edit-stream-input');
-const tournamentEditCancelBtn = $('tournament-edit-cancel-btn');
-const tournamentEditMatchTypeInput = $('tournament-edit-match-type-input');
-const tournamentEditMatchTypeNoteField = $('tournament-edit-match-type-note-field');
-const tournamentEditMatchTypeNoteInput = $('tournament-edit-match-type-note-input');
-const tournamentEditRankingOptInInput = $('tournament-edit-ranking-opt-in-input');
 const tournamentInfoEl = $('tournament-info');
-const tournamentActionsEl = $('tournament-actions');
 const tournamentDraftNoticeEl = $('tournament-draft-notice');
-const tournamentEntryCtaEl = $('tournament-entry-cta');
+const tournamentEntryNoteEl = $('tournament-entry-note');
 const tournamentHeroEl = $('tournament-hero');
 const tournamentTitleEl = $('tournament-title');
 const tournamentStatusChipEl = $('tournament-status-chip');
@@ -230,8 +157,6 @@ const entrantsContainerEl = $('entrants-container');
 const entrantsBackLink = $('entrants-back-link');
 const resultSectionEl = $('result-section');
 const bracketBackLink = $('bracket-back-link');
-const tournamentEditCapacityInput = $('tournament-edit-capacity-input');
-const tournamentEditDeadlineInput = $('tournament-edit-deadline-input');
 
 const playerDetailEl = $('player-detail');
 const playerBackBtn = $('player-back-btn');
@@ -253,12 +178,7 @@ const syncBarEl = $('sync-bar');
 const accountAvatarEl = $('account-avatar');
 const loginBtn = $('login-btn');
 const logoutBtn = $('logout-btn');
-const navTournamentLink = $('nav-tournament-link');
 const navReportsLink = $('nav-reports-link');
-const tournamentsCreateLinkEl = $('tournaments-create-link');
-// 丸い＋（大会一覧の右下）。文字が無いボタンなので、絵は起動時に一度入れておく
-// （aria-label と title は index.html 側で付けてある）。
-tournamentsCreateLinkEl.innerHTML = iconSvg('plus');
 const mainNav = $('main-nav');
 const navToggle = $('nav-toggle');
 const navCloseBtn = $('nav-close');
@@ -322,17 +242,6 @@ function applyAuthUI() {
   const admin = isAdmin();
   const owner = isOwner();
   const loggedIn = isLoggedIn();
-  // 大会は誰でも開ける。必要なのは選手登録だけ（作った人がその大会の運営になる）。
-  // 利用停止中の人だけは作れない（DB側の tournaments_insert も同じ判定を持つ）。
-  const canCreateTournament = Boolean(auth.player) && !isBannedPlayer(auth.player);
-  // いま開いている大会を管理できるか。詳細ページを開いたままログイン状態が
-  // 変わることがあるので、ここでも見ておく（描き直しは routeFromLocation 側）。
-  const canManageCurrent = canManageTournament(currentBracketTournamentId);
-
-  navTournamentLink.hidden = !canCreateTournament;
-  // 大会一覧の題の隣にも同じ入口を出す。条件はメニューと必ずそろえること ──
-  // 片方だけ出ると「メニューには無いのに一覧にはある」という食い違いになる。
-  tournamentsCreateLinkEl.hidden = !canCreateTournament;
   announcementNewBtn.hidden = !admin;
   // 届いている通報のページ。運営だけが開ける（DBのRLSも運営以外には0件しか返さない）。
   // メニューから消すのは、行き先そのものを見せないため ── 押しても追い返される
@@ -341,10 +250,9 @@ function applyAuthUI() {
   // ランキングの集計と順位発表は持ち主だけ。大会を開ける人が増えても、
   // 全大会を横断して順位を決める操作は1人に閉じておく。
   rankingRevealBtn.hidden = !owner;
-  // 歯車の中身はログインの状態で変わる（運営なら編集・削除、それ以外は通報）。
+  // 歯車の中身はログインの状態で変わる（サイトの運営なら削除、それ以外は通報）。
   // 大会詳細を開いたままログイン・ログアウトされることがあるので、ここでも見る。
-  syncTournamentManageMenu(currentBracketTournamentId, canManageCurrent);
-  if (!canManageCurrent) setTournamentEditing(false);
+  syncTournamentManageMenu(currentBracketTournamentId);
   // 運営でなくなったら投稿フォームも畳む
   if (!admin) closeAnnouncementForm();
 
@@ -370,6 +278,7 @@ const VIEW_IDS = VIEW_ID_OF;
 const NAV_PAGE_OF = {
   tournament: 'tournaments', bracket: 'tournaments', entrants: 'tournaments',
   player: 'players', players: 'players', reveal: 'players', news: 'newslist',
+  create: 'guide',
 };
 
 // いま開いているURLが指すページ。
@@ -547,15 +456,10 @@ function routeFromLocation() {
 
   let target = VIEW_IDS[page] ? page : 'home';
 
-  // 大会作成は選手登録さえ済んでいれば誰でも。順位発表はサイトの持ち主だけ。
-  // マイページはログアウト中でも開ける（そこからログインする）。
+  // 順位発表はサイトの持ち主だけ。マイページはログアウト中でも開ける（そこからログインする）。
   //
   // 追い返すのは replaceState で。push すると、戻るボタンで入れないページへ
   // 帰されて、また追い返されて、と往復から抜けられなくなる。
-  if (target === 'create' && !auth.player) {
-    history.replaceState(null, '', pathFor('home'));
-    target = 'home';
-  }
   if (target === 'reveal' && !isOwner()) {
     history.replaceState(null, '', pathFor('home'));
     target = 'home';
@@ -571,7 +475,7 @@ function routeFromLocation() {
   // この関数は Realtime の更新のたびにも呼ばれるので、この区別は要になる。
   //   * 先頭までスクロールを戻すのは、移ったときだけ
   //   * 画面の切り替えに一枚かぶせるのも、移ったときだけ
-  // ここを見ずに演出を走らせると、チャットや対戦表が更新されるたびに
+  // ここを見ずに演出を走らせると、対戦表が更新されるたびに
   // 画面全体がひらめいて、見ている人には不具合に見える。
   // 大会一覧のタブはクエリ（?tab=）に入っていて param には出てこない。ここに混ぜないと
   // タブを切り替えても「同じ画面のまま」と判断され、先頭へのスクロールが起きない。
@@ -637,11 +541,6 @@ function routeFromLocation() {
     else if (target === 'newslist') draw(renderNewsListPage());
     else if (target === 'tournaments') renderTournamentsPage(query.get('tab'));
     else if (target === 'entries') draw(renderEntriesPage());
-    else if (target === 'create') {
-      renderParticipantCheckboxes();
-      renderSelectedList();
-      ensureCreateOrganizerPicker();
-    }
     else if (target === 'tournament') draw(renderTournamentDetail(param));
     else if (target === 'bracket') draw(renderBracketPage(param));
     else if (target === 'entrants') draw(renderEntrantsPage(param));
@@ -890,7 +789,7 @@ function openReportDialog(target) {
     : `通報する相手: ${target.name}`;
   reportBodyInput.placeholder = isTournament
     ? '例: 開催日を過ぎても対戦表が作られず、運営に連絡しても返答がありません。'
-    : '例: 〇月〇日の第5回大会の対戦チャットで、繰り返し暴言を受けました。';
+    : '例: 〇月〇日の第5回大会のDiscordのやりとりで、繰り返し暴言を受けました。';
   reportReasonInput.value = 'harassment';
   reportBodyInput.value = '';
   reportFormErrorEl.textContent = '';
@@ -1029,7 +928,7 @@ function renderBanReview() {
     <p class="note">
       通報が<strong>${BAN_THRESHOLD}人</strong>ぶん集まると「BAN対象」の札が付きます。
       札が付いても自動では何も起きません ── 内容を読んで、止めるか却下するかを決めてください。
-      停止すると、その選手はエントリー・大会作成・チャット・プロフィールの編集ができなくなり、
+      停止すると、その選手はエントリー・大会作成・結果の報告・プロフィールの編集ができなくなり、
       選手の検索からも消えます（過去の対戦表と戦績はそのまま残ります）。
     </p>
     ${cards}`;
@@ -1074,7 +973,7 @@ async function setBan(btn, playerId, banned) {
   const player = state.players.find((p) => p.id === playerId);
   const name = player?.currentName ?? 'この選手';
   const message = banned
-    ? `「${name}」を利用停止にします。\n\nエントリー・大会作成・チャット・プロフィールの編集ができなくなり、`
+    ? `「${name}」を利用停止にします。\n\nエントリー・大会作成・結果の報告・プロフィールの編集ができなくなり、`
       + '選手の検索からも消えます（過去の対戦表と戦績は残ります）。\n未対応の通報はまとめて対応済みになります。'
       + '\n\nよろしいですか？'
     : `「${name}」の利用停止を解除します。よろしいですか？`;
@@ -1100,7 +999,6 @@ function refreshPlayerUI() {
     hasMore: playerSearch.hasMore,
     onDelete: async (player) => {
       await db.deletePlayer(player.id);
-      selectedParticipantIds = selectedParticipantIds.filter((id) => id !== player.id);
       await refreshFromDb();
       // 消した人が結果に残ったままにしない（結果は手元の控えなので、
       // 取り直さない限り消えない）。
@@ -1113,15 +1011,12 @@ function refreshPlayerUI() {
       runPlayerSearch(playerSearch.query);
     },
   });
-  renderParticipantCheckboxes();
 }
 
-// 検索欄2つの動かし方。どちらも js/util.js の createSearchRunner に任せる
+// 検索欄の動かし方。js/util.js の createSearchRunner に任せる
 // （打鍵ごとに投げない・古い応答に上書きさせない、の2点を1か所で持つため）。
 //
-// 【利用停止中の扱いが2つで違う】選手検索は運営にだけ停止中の人を出す ──
-// 解除する相手を探せる場所がここしかないため。参加者選びには出さない
-// （停止中の人を大会に入れられてしまう）。
+// 利用停止中の人は運営にだけ出す ── 解除する相手を探せる場所がここしかないため。
 function bindSearch(box, render, optionsOf = () => ({})) {
   return createSearchRunner({
     // 問い合わせる直前に組み立てる。運営かどうかはログインの状態で変わるので、
@@ -1149,180 +1044,6 @@ function bindSearch(box, render, optionsOf = () => ({})) {
 const runPlayerSearch = bindSearch(
   playerSearch, () => refreshPlayerUI(), () => ({ includeBanned: isAdmin() }),
 );
-const runParticipantSearch = bindSearch(
-  participantSearch, () => renderParticipantCheckboxes(),
-);
-
-// 大会作成の「この大会の運営」欄。
-//
-// 建てるのは1回だけ。この画面は Realtime の更新でも描き直されるので、
-// そのたびに建て直すと、指名しかけた顔ぶれが消えてしまう。
-// 作成が終わったあとだけ reset で建て直す（前の大会の顔ぶれを持ち越さないため）。
-function ensureCreateOrganizerPicker({ reset = false } = {}) {
-  if (!auth.player) return;
-  if (organizerPicker && !reset) {
-    // 建て直さずに、札の名前だけ描き直す。この画面は読み込みが終わるたびに
-    // ここを通るので、建てた時点で選手が届いていなくても、届いた時点で名前になる。
-    organizerPicker.refresh();
-    return;
-  }
-  organizerPicker = mountOrganizerPicker(tournamentOrganizersEl, {
-    selectedIds: [auth.player.id],
-    lockedId: auth.player.id,
-  });
-}
-
-// 運営が参加者を直接選ぶ欄。
-//
-// 【空欄のときに全員を並べないこと】以前はそうしていたが、それには全選手を
-// 手元に持つ必要があった。いまは打った文字でDBに問い合わせる（db.searchPlayers）。
-// 選手が増えるほど、全員を並べても目当ての人は結局探せない ── 他の3つの検索欄
-// （選手検索・相方選び・運営の指名）と同じ「打つと出る」形にそろえた。
-//
-// 利用停止中の選手は候補に出さない（db.searchPlayers の既定。停止中の人を
-// 大会に入れられてしまうため）。
-function renderParticipantCheckboxes() {
-  participantCheckboxesEl.innerHTML = '';
-
-  if (participantSearch.status === 'idle') {
-    participantCheckboxesEl.innerHTML = '<p class="empty-hint">名前かゲームIDを入力すると候補が出ます。</p>';
-    return;
-  }
-
-  if (participantSearch.status === 'error') {
-    participantCheckboxesEl.innerHTML = `<p class="empty-hint">${escapeHtml(participantSearch.error)}</p>`;
-    return;
-  }
-
-  // 通信の途中に「一致する選手がいません」を挟まない（打つたびに一瞬出る）
-  if (participantSearch.status === 'loading') {
-    participantCheckboxesEl.innerHTML = '<p class="status-line loading">選手を検索しています...</p>';
-    return;
-  }
-
-  const visiblePlayers = participantSearch.players;
-
-  if (visiblePlayers.length === 0) {
-    participantCheckboxesEl.innerHTML = '<p class="empty-hint">検索条件に一致する選手がいません。</p>';
-    return;
-  }
-
-  visiblePlayers.forEach((p) => {
-    const label = document.createElement('label');
-    label.className = 'checkbox-item';
-
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.value = p.id;
-    checkbox.checked = selectedParticipantIds.includes(p.id);
-
-    checkbox.addEventListener('change', () => {
-      if (checkbox.checked) {
-        if (!selectedParticipantIds.includes(p.id)) selectedParticipantIds.push(p.id);
-      } else {
-        selectedParticipantIds = selectedParticipantIds.filter((id) => id !== p.id);
-      }
-      renderSelectedList();
-    });
-
-    // 名前は <span> に入れる。裸の文字のままだと flex の中で折り返しの扱いが
-    // 効かず、長い名前が島からはみ出して隣の行と境目が混ざる。
-    const name = document.createElement('span');
-    name.textContent = p.gameAccountId
-      ? `${p.currentName}（${p.gameAccountId}）`
-      : p.currentName;
-
-    label.append(checkbox, name);
-    participantCheckboxesEl.appendChild(label);
-  });
-}
-
-function renderSelectedList() {
-  selectedListEl.innerHTML = '';
-  selectedCountEl.textContent = selectedParticipantIds.length
-    ? `（選択中: ${selectedParticipantIds.length}人）`
-    : '';
-
-  if (selectedParticipantIds.length === 0) {
-    selectedListEl.innerHTML = '<p class="empty-hint">参加者が選択されていません。</p>';
-    return;
-  }
-
-  selectedParticipantIds.forEach((id, index) => {
-    const player = state.players.find((p) => p.id === id);
-    const li = document.createElement('li');
-    li.className = 'selected-item';
-
-    const seedLabel = document.createElement('span');
-    seedLabel.className = 'seed-label';
-    seedLabel.textContent = `シード${index + 1}`;
-
-    const nameLabel = document.createElement('span');
-    nameLabel.className = 'seed-name';
-    // 引けないときにIDを出さない（js/state.js の UNKNOWN_PLAYER_NAME を参照）
-    nameLabel.textContent = player ? player.currentName : UNKNOWN_PLAYER_NAME;
-
-    const upBtn = makeIconButton('arrowUp', 'シードを1つ上げる', { className: 'btn-secondary' });
-    upBtn.disabled = index === 0;
-    upBtn.addEventListener('click', () => {
-      [selectedParticipantIds[index - 1], selectedParticipantIds[index]] =
-        [selectedParticipantIds[index], selectedParticipantIds[index - 1]];
-      renderSelectedList();
-    });
-
-    const downBtn = makeIconButton('arrowDown', 'シードを1つ下げる', { className: 'btn-secondary' });
-    downBtn.disabled = index === selectedParticipantIds.length - 1;
-    downBtn.addEventListener('click', () => {
-      [selectedParticipantIds[index + 1], selectedParticipantIds[index]] =
-        [selectedParticipantIds[index], selectedParticipantIds[index + 1]];
-      renderSelectedList();
-    });
-
-    const removeBtn = makeIconButton('x', '参加者から外す', { className: 'btn-secondary' });
-    removeBtn.addEventListener('click', () => {
-      selectedParticipantIds = selectedParticipantIds.filter((pid) => pid !== id);
-      renderParticipantCheckboxes();
-      renderSelectedList();
-    });
-
-    li.append(seedLabel, nameLabel, upBtn, downBtn, removeBtn);
-    selectedListEl.appendChild(li);
-  });
-}
-
-function shuffleSelected() {
-  for (let i = selectedParticipantIds.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [selectedParticipantIds[i], selectedParticipantIds[j]] = [selectedParticipantIds[j], selectedParticipantIds[i]];
-  }
-  renderSelectedList();
-}
-
-// 現在のランキング順（上位ほどシード上位）に並び替える。ランキング未算出の選手は末尾にまとめる。
-async function seedBySelectedRanking() {
-  // 並び替えの根拠になるランキングには全期間の試合結果が要る（普段は持っていない）
-  try {
-    await db.ensureFullData();
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
-
-  const rankings = computeRankings(state);
-  if (rankings.length === 0) {
-    alert('ランキング反映対象の大会に確定した試合がまだないため、ランキング順には並び替えられません。');
-    return;
-  }
-  const rankIndex = new Map(rankings.map((r) => [r.id, r.rank]));
-  selectedParticipantIds = [...selectedParticipantIds].sort((a, b) => {
-    const ra = rankIndex.has(a) ? rankIndex.get(a) : Infinity;
-    const rb = rankIndex.has(b) ? rankIndex.get(b) : Infinity;
-    return ra - rb;
-  });
-  renderSelectedList();
-}
-
-// ---- 募集ページ ----
 
 // ---- マイページ ----
 
@@ -1432,7 +1153,7 @@ function renderProfilePage() {
     setProfileEditing(false);
     profileFormContainer.innerHTML = '';
     profileNoteEl.textContent = 'このアカウントは現在、利用を停止されています。'
-      + 'エントリー・大会作成・対戦チャットへの書き込み・プロフィールの編集はできません。'
+      + 'エントリー・大会作成・結果の報告・プロフィールの編集はできません。'
       + '心当たりがない場合や、解除を求める場合は、フッターのお問い合わせから運営にご連絡ください。';
     renderOwnProfileView();
     return;
@@ -1578,11 +1299,11 @@ async function renderEntriesPage() {
   }
   entriesLoginPanel.hidden = true;
 
-  // ログイン済みでも選手登録がまだならエントリーできないので、登録へ案内する
+  // ログイン済みでも選手登録がまだなら自分の大会を引けないので、登録へ案内する
   if (!auth.player) {
     entriesNoteEl.textContent = '';
     entriesContentEl.innerHTML = '<p class="empty-hint">選手登録がまだです。'
-      + `<a href="${pathFor('profile')}">マイページ</a>で登録すると、大会にエントリーできます。</p>`;
+      + `<a href="${pathFor('profile')}">マイページ</a>で登録すると、出場した大会がここにまとまります。</p>`;
     return;
   }
 
@@ -1606,7 +1327,7 @@ async function renderEntriesPage() {
 
   if (mine.length === 0) {
     entriesContentEl.innerHTML = '<p class="empty-hint">まだエントリーした大会がありません。'
-      + `<a href="${pathFor('tournaments')}">募集中の大会</a>からエントリーできます。</p>`;
+      + `<a href="${pathFor('tournaments')}">募集中の大会</a>を見られます（エントリーはDiscordから）。</p>`;
     return;
   }
 
@@ -1676,16 +1397,18 @@ function championOf(t) {
 
 // 大会詳細の歯車の中身を、見ている人に合わせて出し分ける。
 //
-// 【歯車ごと隠さないこと】以前は運営でなければ歯車そのものを出さなかった。
-// いまは通報の入口を兼ねるので、ログインしていれば誰にでも出す。
-// 出さないのは、押しても何もできない人だけ ── ログインしていない人と、
-// 選手登録がまだの人（通報には名乗りが要る。DB側のポリシーでも弾かれる）。
-function syncTournamentManageMenu(tournamentId, canManage) {
-  const canReport = Boolean(auth.player) && !canManage && !isBannedPlayer(auth.player);
+//   サイトの運営         … 大会を削除（通報された大会の後始末）
+//   この大会の運営       … 何も無い（大会の操作はDiscordで行う）ので、歯車ごと隠す
+//   それ以外の登録選手   … この大会を通報する
+//
+// 通報には名乗りが要るので、ログインしていない人と選手登録がまだの人にも出さない。
+function syncTournamentManageMenu(tournamentId) {
+  const canDelete = isAdmin();
+  const canReport = Boolean(auth.player) && !canManageTournament(tournamentId)
+    && !isBannedPlayer(auth.player);
 
-  tournamentManageEl.hidden = !canManage && !canReport;
-  tournamentEditBtn.hidden = !canManage;
-  tournamentDeleteBtn.hidden = !canManage;
+  tournamentManageEl.hidden = !canDelete && !canReport;
+  tournamentDeleteBtn.hidden = !canDelete;
   tournamentReportBtn.hidden = !canReport;
 
   if (canReport) {
@@ -1708,8 +1431,8 @@ function tournamentStatusLabel(t) {
 // 大会名の隣に出すバッジ。「この大会はいま何を受け付けているか」を一言で示す。
 //
 // 募集中のあいだは、受付の状況（募集中・定員に達しました・締切時刻を過ぎています）が
-// そのまま大会の状態になるので js/tournamentState.js の判定を使う。エントリー
-// ボタンの出方も検索結果の eventStatus も同じ関数から出るので、three者がずれない。
+// そのまま大会の状態になるので js/tournamentState.js の判定を使う。検索結果の
+// eventStatus も同じ関数から出るので、両者がずれない。
 //
 // 始まったあとは、対戦表まで見ないと分からない「結果待ち」があるので
 // tournamentStatusInfo のほうが詳しい。どちらも見ているのは同じ t.status で、
@@ -1727,7 +1450,7 @@ function tournamentBadge(t) {
 
 // タブごとの説明。そのタブで何ができるかを1行で示す。
 const TOURNAMENT_TAB_NOTES = {
-  recruiting: '大会を選ぶと、ルールや参加者を確認してエントリーできます。募集中はいつでも取り消せます。',
+  recruiting: '大会を選ぶと、ルールや参加者を確認できます。エントリーはDiscordで受け付けています。',
   running: '大会を選ぶとブラケット（進行状況）を確認できます。',
   finished: '大会を選ぶとブラケット（最終結果）を確認できます。',
 };
@@ -1742,7 +1465,7 @@ function renderTournamentsPage(param) {
   });
   tournamentsNoteEl.textContent = TOURNAMENT_TAB_NOTES[tab];
 
-  // 募集中タブは、エントリー導線ごと entries.js に任せる（運営には準備中も見える）
+  // 募集中タブは、締切の表示ごと entries.js に任せる（運営には準備中も見える）
   if (tab === 'recruiting') {
     renderRecruitPage(tournamentsListEl);
     return;
@@ -1790,7 +1513,6 @@ function renderTournamentCards(containerEl, tournaments, emptyText, { myPlacemen
       <${titleTag} class="card-title">${escapeHtml(t.name)}</${titleTag}>
       <p class="card-date">${escapeHtml(tournamentWhenText(t.date) || '日付未設定')} ・ ${escapeHtml(entrantCountLabel(t))}参加</p>
       <span class="status-chip status-${tone}">${escapeHtml(label)}</span>
-      ${reportChipHtml(t.id)}
       ${placement ? `<span class="card-my-result">自分の成績: ${escapeHtml(placement)}</span>` : ''}
     `;
 
@@ -1808,114 +1530,6 @@ const FORMAT_LABELS = {
   double_elim: 'ダブルエリミネーション',
   round_robin: '総当たり',
 };
-
-// ---- 入力の足りないところを、まとめて見せる ----
-//
-// 【1件ずつ止めないこと】以前は上から順に調べて、最初に見つけた1件を alert で
-// 出していた。直して押すと次の1件が出る、を繰り返すことになり、あと何件あるのかが
-// 最後まで分からない。しかも alert には行き先が無いので、長いフォームのどこの話
-// なのかを自分で探す羽目になる。ここでは全部数えてから、まとめて出す。
-
-// その欄に印を付ける。
-//
-// 【囲っている label や枠には付けないこと】見出しごと色を変えたくなるが、
-// 参加者を選ぶ欄のように中に入力欄を何十個も抱えている枠があり、そこに付けると
-// 選手のチェックボックス全部が赤くなる。印は必ず、指している欄そのものに。
-function setFieldInvalid(el, on) {
-  el?.classList.toggle('is-invalid', on);
-}
-
-// 足りない欄の一覧を、ボタンの真上に出す。
-// problems は [{ el, message }]。el は行き先（押すとそこへ運ぶ）。
-function showFormErrors(boxEl, formEl, problems) {
-  // 前回の印を全部落としてから付け直す（直した欄に印が残らないように）
-  formEl.querySelectorAll('.is-invalid').forEach((n) => n.classList.remove('is-invalid'));
-
-  if (problems.length === 0) {
-    boxEl.hidden = true;
-    boxEl.innerHTML = '';
-    return;
-  }
-
-  problems.forEach((p) => setFieldInvalid(p.el, true));
-
-  boxEl.hidden = false;
-  boxEl.innerHTML = `${problems.length}件、入力を確かめてください。`;
-
-  const list = document.createElement('ul');
-  list.className = 'form-error-list';
-  problems.forEach((p) => {
-    const li = document.createElement('li');
-    if (p.el) {
-      // 押して飛べるようにする。長いフォームでは、文字で場所を言われても
-      // 探すこと自体が手間になる。
-      const jump = document.createElement('button');
-      jump.type = 'button';
-      jump.textContent = p.message;
-      jump.addEventListener('click', () => {
-        p.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        p.el.focus({ preventScroll: true });
-      });
-      li.appendChild(jump);
-    } else {
-      li.textContent = p.message;
-    }
-    list.appendChild(li);
-  });
-  boxEl.appendChild(list);
-
-  // 最初の1件へ運ぶ。一覧を読む前に直し始められるように。
-  problems[0].el?.focus({ preventScroll: true });
-  boxEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-}
-
-// 配信元の入力欄を読む。空欄はそのまま空、書式が違えば知らせて止める。
-//
-// javascript: のようなURLを弾くのは表示側（safeUrl）でもやっているが、
-// 保存する前に気づけないと、運営は「書いたのにリンクが出ない」としか分からない。
-const INVALID_URL = Symbol('invalid-url');
-
-function readStreamUrl(input) {
-  const raw = input.value.trim();
-  if (!raw) return '';
-  const url = safeUrl(raw);
-  if (!url) {
-    alert('配信元は http:// または https:// から始まるURLで入力してください。');
-    input.focus();
-    return INVALID_URL;
-  }
-  return url;
-}
-
-// エントリー締切の入力欄（input[type=datetime-local]）とDBの値の橋渡し。
-//
-// 入力欄が返すのは「2026-08-15T21:00」という、地域の情報を持たない壁時計の文字列。
-// 打った人の時計での時刻なので、そのまま Date に渡すとローカル時刻として読まれ、
-// 保存はISO（UTC）になる。逆に戻すときは同じ経路を通す必要があり、
-// toISOString() をそのまま入れると9時間ずれた時刻が欄に出る。
-const INVALID_DEADLINE = Symbol('invalid-deadline');
-
-function readDeadline(input) {
-  const raw = input.value.trim();
-  if (!raw) return null;
-  const at = new Date(raw);
-  if (Number.isNaN(at.getTime())) {
-    alert('エントリー締切の日時が正しくありません。');
-    input.focus();
-    return INVALID_DEADLINE;
-  }
-  return at.toISOString();
-}
-
-// ISO → 入力欄の値。分までしか扱わないので秒以下は落とす。
-function deadlineInputValue(iso) {
-  if (!iso) return '';
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
-    + `T${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
 
 // 詳細ページ（大会・お知らせ）の画像ヘッダー。
 // 画像が無いときは枠ごと隠し、余白だけが残らないようにする。
@@ -2010,17 +1624,13 @@ function renderTournamentInfo(tournament) {
     ? 'エントリー'
     : `参加${unit === 'チーム' ? 'チーム数' : '人数'}`;
 
-  // 未対応の報告は大会情報のいちばん上に出す。運営が対戦表まで下りなくても
-  // 「この大会で何か起きている」と気づけるようにするため。
-  const openReports = canManageTournament(tournament.id) ? openChatReports(tournament.id) : [];
-
   // この大会の運営。誰に連絡すればよいかが分からないと、もめたときに詰まる。
   const organizerNames = organizerIdsOf(tournament.id)
     .map((id) => getPlayerName(id))
     .filter(Boolean);
 
   // エントリー締切。募集を終えれば役目の済む値なので、進行中・終了した大会では出さない
-  // （残り時間つきの掲示は、エントリーボタンの隣にある。js/entries.js）。
+  // （残り時間つきの掲示は js/entries.js の renderEntryNote が出す）。
   const deadlineText = tournament.status === 'draft' || tournament.status === 'recruiting'
     ? entryDeadlineText(tournament)
     : '';
@@ -2051,15 +1661,6 @@ function renderTournamentInfo(tournament) {
 
     <div id="tournament-info-panel-info" class="info-panel" role="tabpanel"
          aria-labelledby="tournament-info-tab-info"${rulesOpen ? ' hidden' : ''}>
-    ${openReports.length > 0 ? `
-      <div class="report-notice">
-        <span class="report-notice-title">⚠ 未対応の報告が${openReports.length}件あります</span>
-        <span class="report-notice-note">
-          対戦表を開き、印の付いた対戦のチャットから内容を確認して「対応済みにする」を押してください。
-        </span>
-      </div>
-    ` : ''}
-
     <!-- 対戦表と出場選手一覧への入口を置く場所。中身（#bracket-link・#entrants-link）は
          index.html にあるものを、下で要素ごとここへ移してくる ── この節は innerHTML で
          丸ごと作り直すので、入口をここに直接書くと毎回作り直すことになる。 -->
@@ -2114,7 +1715,7 @@ function renderTournamentInfo(tournament) {
          aria-labelledby="tournament-info-tab-rules"${rulesOpen ? '' : ' hidden'}>
       ${tournament.rules
     ? `<p class="tournament-rules">${escapeHtml(tournament.rules)}</p>`
-    : '<p class="empty-hint">この大会のルールはまだ書かれていません。</p>'}
+    : '<p class="empty-hint">この大会のルールは、開催しているDiscordサーバーで確認してください。</p>'}
     </div>
   `;
 
@@ -2279,7 +1880,6 @@ function renderTournamentDetailLoading() {
   }
   tournamentStatusChipEl.hidden = true;
   tournamentMetaEl.innerHTML = '<span class="skeleton-line skeleton-text is-short"></span>';
-  tournamentActionsEl.innerHTML = '';
   // 別の大会を開いたときに、前の大会の「まだ公開されていません」を残さない
   tournamentDraftNoticeEl.innerHTML = '';
   // 行き先が決まっていないリンクは出さない（押せてしまう空のリンクを作らない）
@@ -2298,17 +1898,14 @@ function renderTournamentDetailLoading() {
   // 下の空きに足されるだけになる。動くものが無いので、ずれようがない。
   // 逆に、下の枠は読み込み中は空のままにしておくこと。
   //
-  // 【エントリーの島は数えない】島は画面の下端に貼り付くので本文の高さには
-  // 関わらない（renderEntryCta が is-docked を付ける）。仮置きが要るのは、
-  // 届いたあとにこの位置から始まる3つ ── 大会情報／ルールのタブと、
-  // その中に入る対戦表・出場選手一覧への入口の2枚。
-  renderEntryCta(tournamentEntryCtaEl, null);
-  tournamentEntryCtaEl.innerHTML = [
+  // 仮置きが要るのは、届いたあとにこの位置から始まる3つ ── 大会情報／ルールの
+  // タブと、その中に入る対戦表・出場選手一覧への入口の2枚。
+  tournamentEntryNoteEl.innerHTML = [
     '<div class="skeleton-line skeleton-panel skeleton-panel-tabs"></div>',
     '<div class="skeleton-line skeleton-panel skeleton-panel-link"></div>',
     '<div class="skeleton-line skeleton-panel skeleton-panel-link"></div>',
   ].join('');
-  tournamentEntryCtaEl.hidden = false;
+  tournamentEntryNoteEl.hidden = false;
   tournamentInfoEl.innerHTML = '';
 }
 
@@ -2319,15 +1916,8 @@ function renderTournamentDetailLoading() {
 // （一覧では人数しか持っていない。js/state.js の説明を参照）。
 async function renderTournamentDetail(tournamentId) {
   currentBracketTournamentId = tournamentId;
-  setTournamentEditing(false);
 
-  // 歯車の中身を、この大会の運営かどうかで入れ替える。大会は誰でも開けるので、
-  // 出し分けは「サイトの運営か」ではなく「この大会の運営か」で決まる。
-  //
-  //   運営     … 大会情報を編集／大会を削除
-  //   それ以外 … この大会を通報する（宛先はサイト全体の運営）
-  const canManage = canManageTournament(tournamentId);
-  syncTournamentManageMenu(tournamentId, canManage);
+  syncTournamentManageMenu(tournamentId);
   // 別の大会を開いたときに開きっぱなしにしない
   setManageMenuOpen(false);
   // 共有は運営でなくても押せる。無い大会のときだけ、下で隠す。
@@ -2353,9 +1943,8 @@ async function renderTournamentDetail(tournamentId) {
     tournamentMetaEl.textContent = '';
     tournamentStatusChipEl.hidden = true;
     tournamentInfoEl.innerHTML = '<p class="empty-hint">この大会は存在しないか、削除されています。</p>';
-    tournamentActionsEl.innerHTML = '';
     tournamentDraftNoticeEl.innerHTML = '';
-    renderEntryCta(tournamentEntryCtaEl, null);
+    renderEntryNote(tournamentEntryNoteEl, null);
     bracketLinkEl.hidden = true;
     entrantsLinkEl.hidden = true;
     return;
@@ -2366,7 +1955,7 @@ async function renderTournamentDetail(tournamentId) {
   } catch (err) {
     // 待たせるのをやめるので、仮置きも一緒に片付ける。残すと、灰色の帯が
     // 流れ続けたまま下に失敗の知らせが出て、まだ読み込み中に見える。
-    renderEntryCta(tournamentEntryCtaEl, null);
+    renderEntryNote(tournamentEntryNoteEl, null);
     tournamentInfoEl.innerHTML = `<p class="empty-hint">${escapeHtml(err.message)}</p>`;
     return;
   }
@@ -2419,121 +2008,51 @@ async function renderTournamentDetail(tournamentId) {
       : `出場${unit}を五十音順で（${entrantCountLabel(tournament)}）`;
   }
 
-  const onChanged = async () => { await refreshFromDb(); };
-
   // 公開前の帯はページのいちばん上。ここに立てるのは運営だけ（DBが draft の行を
   // 運営以外に返さない。supabase/migration-022.sql）だが、念のため画面でも見る。
   tournamentDraftNoticeEl.innerHTML = '';
   if (tournament.status === 'draft' && canManageTournament(tournament.id)) {
-    tournamentDraftNoticeEl.appendChild(draftNotice(tournament));
+    tournamentDraftNoticeEl.appendChild(draftNotice());
   }
 
-  // エントリーの導線は画面の下端に貼り付く島（js/entries.js）。運営の募集操作は本文の下。
-  renderEntryCta(tournamentEntryCtaEl, tournament, onChanged);
-  renderTournamentActions(tournamentActionsEl, tournament, onChanged);
-
+  // 募集中の大会にだけ、エントリーのしかたと締切を出す（js/entries.js）
+  renderEntryNote(tournamentEntryNoteEl, tournament);
   renderTournamentInfo(tournament);
 }
 
-// ---- 組み合わせの手直し（運営） ----
-//
-// 自動生成されたブラケットは、シード順のとおりに機械的に並ぶ。同じ地域の選手が
-// 1回戦で当たる、といった「表としては正しいが運営として避けたい」組み合わせを、
-// 開始前に手で直せるようにする。
-//
-// { tournamentId, selected } | null。selected は1人目に選んだ出場枠のID。
-let bracketSwap = null;
+// ---- 対戦表 ----
 
-// 直せるのは回戦が始まる前だけ。選手に対戦相手が見えたあとで動かすと、
-// 待ち合わせ済みの相手が変わってしまう。
-function canAdjustBracket(tournamentId) {
-  if (!state.brackets[tournamentId]) return false;
-  const started = state.rounds.some((r) => r.tournamentId === tournamentId && r.startedAt);
-  const hasResults = state.matches.some((m) => m.tournamentId === tournamentId);
-  return !started && !hasResults;
-}
+// 配信用スコアボードへの入口。大会の運営にだけ、対戦表の上に出す。
+// 組み合わせや結果の操作はDiscordで行うが、配信の画はサイトが作っている。
+function renderScoreboardLinks(tournamentId) {
+  bracketScoreboardEl.innerHTML = '';
+  const show = canManageTournament(tournamentId) && Boolean(state.brackets[tournamentId]);
+  bracketScoreboardEl.hidden = !show;
+  if (!show) return;
 
-function renderBracketAdminTools(tournamentId) {
-  bracketAdminToolsEl.innerHTML = '';
-
-  if (!canManageTournament(tournamentId) || !canAdjustBracket(tournamentId)) {
-    bracketAdminToolsEl.hidden = true;
-    if (bracketSwap?.tournamentId === tournamentId) bracketSwap = null;
-    return;
-  }
-
-  bracketAdminToolsEl.hidden = false;
-  const swapping = bracketSwap?.tournamentId === tournamentId;
-
-  if (!swapping) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-secondary';
-    btn.textContent = '組み合わせを調整する';
-    btn.addEventListener('click', () => {
-      bracketSwap = { tournamentId, selected: null };
-      renderBracketPage(tournamentId);
-    });
-    bracketAdminToolsEl.appendChild(btn);
-
-    const note = document.createElement('p');
-    note.className = 'note';
-    note.textContent = '回戦を開始する前なら、対戦カードの組み合わせを手で入れ替えられます。';
-    bracketAdminToolsEl.appendChild(note);
-    return;
-  }
-
-  bracketAdminToolsEl.classList.add('is-swapping');
   const note = document.createElement('p');
-  note.className = 'bracket-swap-note';
-  note.textContent = bracketSwap.selected
-    ? '入れ替える相手を選んでください（選んだ2人の位置が入れ替わります）。'
-    : '位置を入れ替えたい選手を2人、順に押してください。';
-  bracketAdminToolsEl.appendChild(note);
+  note.className = 'scoreboard-links-note';
+  note.textContent = 'この大会の配信スコアボード。操作画面で出す対戦を選んでゲームカウントを動かし、'
+    + 'OBSのブラウザソースには表示専用のURLを貼ります（大会ごとに1本で、対戦が変わっても貼り替え不要）。';
 
-  const doneBtn = document.createElement('button');
-  doneBtn.type = 'button';
-  doneBtn.textContent = '調整を終える';
-  doneBtn.addEventListener('click', () => {
-    bracketSwap = null;
-    bracketAdminToolsEl.classList.remove('is-swapping');
-    renderBracketPage(tournamentId);
-  });
-  bracketAdminToolsEl.appendChild(doneBtn);
-}
+  const link = (page, className, text, title) => {
+    const a = document.createElement('a');
+    a.className = className;
+    a.href = pathFor(page, tournamentId);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = text;
+    a.title = title;
+    return a;
+  };
 
-// 対戦表で選手が押されたとき。1人目は覚えるだけ、2人目でその場で入れ替える。
-async function onBracketSwapPick(tournamentId, entrantId) {
-  if (bracketSwap?.tournamentId !== tournamentId) return;
-
-  // 同じ人をもう一度押したら選択を解除する（押し間違いをその場で戻せる）
-  if (bracketSwap.selected === entrantId) {
-    bracketSwap.selected = null;
-    await renderBracketPage(tournamentId);
-    return;
-  }
-  if (!bracketSwap.selected) {
-    bracketSwap.selected = entrantId;
-    await renderBracketPage(tournamentId);
-    return;
-  }
-
-  const result = swapBracketEntrants(tournamentId, bracketSwap.selected, entrantId);
-  if (!result.ok) {
-    alert(result.error);
-    return;
-  }
-  bracketSwap.selected = null;
-  await renderBracketPage(tournamentId);
-
-  // 保存に失敗したら、DBから取り直して手元の入れ替えを捨てる（画面とDBを食い違わせない）
-  const ok = await persist(
-    () => db.saveBracket(tournamentId, state.brackets[tournamentId]), '対戦表の保存',
+  bracketScoreboardEl.append(
+    note,
+    link('scoreboardControl', 'scoreboard-link', '操作画面を開く',
+      '配信卓用。出す対戦を選び、ゲームカウントを動かす画面（OBSに貼るURLもここに出ます）'),
+    link('scoreboard', 'scoreboard-link is-sub', 'OBS用のURL（表示専用）',
+      'OBSのブラウザソースに貼るURL（右クリックでURLを写せます）'),
   );
-  if (!ok) {
-    await refreshFromDb();
-    await renderBracketPage(tournamentId);
-  }
 }
 
 // 対戦表のページ。大会詳細から分けて、対戦表だけに集中できるようにする。
@@ -2551,7 +2070,7 @@ async function renderBracketPage(tournamentId) {
       }
       bracketMetaEl.textContent = '';
       bracketOwnHintEl.hidden = true;
-      bracketAdminToolsEl.hidden = true;
+      bracketScoreboardEl.hidden = true;
       bracketContainer.innerHTML = '';
       resultSectionEl.innerHTML = '';
       return;
@@ -2559,7 +2078,7 @@ async function renderBracketPage(tournamentId) {
     bracketTitleEl.textContent = '大会が見つかりません';
     bracketMetaEl.textContent = '';
     bracketOwnHintEl.hidden = true;
-    bracketAdminToolsEl.hidden = true;
+    bracketScoreboardEl.hidden = true;
     bracketContainer.innerHTML = '<p class="empty-hint">この大会は存在しないか、削除されています。</p>';
     resultSectionEl.innerHTML = '';
     bracketBackLink.href = pathFor('tournaments');
@@ -2574,28 +2093,21 @@ async function renderBracketPage(tournamentId) {
     tournamentStatusLabel(tournament),
   ].filter(Boolean).join(' ・ ');
 
-  // 出場者の行とこの大会の試合結果を揃えてから描く。表の名前を引くのに出場者が、
-  // 勝敗の保存（syncTournamentProgress の差分照合）に試合結果が要る。
+  // 出場者の行を揃えてから描く（表の名前を引くのに要る）。勝敗は対戦表そのものが持っている。
   try {
-    await Promise.all([
-      db.ensureTournamentDetail(tournamentId),
-      db.ensureTournamentMatches(tournamentId),
-    ]);
+    await db.ensureTournamentDetail(tournamentId);
   } catch (err) {
     bracketContainer.innerHTML = `<p class="empty-hint">${escapeHtml(err.message)}</p>`;
     return;
   }
   if (!isCurrentRoute('bracket', tournamentId)) return;
 
-  // 出場している選手にだけ、対戦表の使い方を1行で示す。
-  // 自分の対戦を開く入口は画面下端の「あなたの対戦」（js/bracketView.js）に集約した。
-  // ここでは、対戦表の中の選手名がプロフィールへ行くことだけを伝えておく。
-  const isParticipant = Boolean(auth.player)
+  // 出場している選手にだけ、対戦表の見方を1行で示す。
+  bracketOwnHintEl.hidden = !(auth.player
     && tournament.participantIds.includes(auth.player.id)
-    && tournament.status !== 'finished';
-  bracketOwnHintEl.hidden = !isParticipant || canManageTournament(tournamentId);
+    && tournament.status !== 'finished');
   if (!bracketOwnHintEl.hidden) {
-    bracketOwnHintEl.textContent = '色の付いた行が自分の対戦です。画面下の「あなたの対戦」から、ルームコードの確認・対戦相手とのチャット・ゲームカウントの報告ができます。選手名を押すと、その選手のプロフィールが見られます。';
+    bracketOwnHintEl.textContent = '色の付いた行が自分の対戦です。対戦の案内と結果の報告はDiscordで行います。選手名を押すと、その選手のプロフィールが見られます。';
   }
 
   // 戻り先は大会詳細。ここへは詳細から来るため。
@@ -2620,109 +2132,25 @@ async function renderBracketPage(tournamentId) {
   const { renderBracket } = await loadBracketView();
   if (!isCurrentRoute('bracket', tournamentId)) return;
 
-  renderBracketAdminTools(tournamentId);
-  const swapping = bracketSwap?.tournamentId === tournamentId;
-
-  // bracketView は state を書き換えてから onChanged を呼ぶ。ここでDBへ反映する。
-  renderBracket(tournamentId, bracketContainer, async () => {
-    renderBracketPage(tournamentId);
-    await persist(async () => {
-      await db.syncTournamentProgress(tournamentId);
-
-      // 確定済みの大会で結果を編集し直したら、確定を解いて進行中に戻す。
-      // 逆方向（進行中→終了）は運営が明示的に確定させる（自動では上げない）。
-      if (tournament.status === 'finished' && !allMatchesDecided(state.brackets[tournamentId])) {
-        await db.clearEntryPlacements(tournamentId);
-        await db.setTournamentStatus(tournamentId, 'running');
-        delete state.placements[tournamentId];
-        delete state.teamChampions[tournamentId];
-        tournament.status = 'running';
-        await renderBracketPage(tournamentId);
-      }
-    }, '試合結果の保存');
-  }, {
-    readOnly: !canManageTournament(tournamentId),
-    // 選手がゲームカウントを入力したあと。DBの関数側で書き込みが済んでいるので、
-    // ここは取り直して描き直すだけでよい（onChanged と違い、書き戻しはしない）。
-    onRefresh: async () => { await refreshFromDb(); },
-    // 組み合わせの調整中だけ、選手の行を「選ぶ」対象にする
-    swap: swapping
-      ? {
-        selected: bracketSwap.selected,
-        onPick: (entrantId) => onBracketSwapPick(tournamentId, entrantId),
-      }
-      : null,
-  });
-
+  renderScoreboardLinks(tournamentId);
+  renderBracket(tournamentId, bracketContainer);
   renderResultSection(tournament);
 }
 
-// 表が全部埋まったあとの「結果を確定する」操作と、確定後の最終順位。
-// 全欄が埋まった瞬間に自動で優勝を掲げると、入力ミスを直す前に結果として広まってしまうため、
-// 運営が内容を見てから確定させる一手間を挟む。
+// 表が全部埋まったあとの欄。確定済みなら最終順位を、確定前なら待っていることを出す。
+// 確定するのは大会の運営で、操作はDiscordで行う。
 function renderResultSection(tournament) {
   resultSectionEl.innerHTML = '';
 
   const bracket = state.brackets[tournament.id];
-  if (!bracket) return;
+  if (!bracket || !allMatchesDecided(bracket)) return;
 
-  const decided = allMatchesDecided(bracket);
-  const confirmed = tournament.status === 'finished';
-
-  if (!decided) {
-    if (canManageTournament(tournament.id)) {
-      const note = document.createElement('p');
-      note.className = 'note';
-      note.textContent = 'すべての対戦が終わると、ここで結果を確定できます。';
-      resultSectionEl.appendChild(note);
-    }
-    return;
-  }
-
-  if (!confirmed) {
+  if (tournament.status !== 'finished') {
     const box = document.createElement('div');
     box.className = 'result-pending';
-
     const note = document.createElement('p');
-    note.textContent = canManageTournament(tournament.id)
-      ? 'すべての対戦が終わりました。内容を確認して「結果を確定する」を押すと、優勝者と最終順位が公開されます。'
-      : 'すべての対戦が終わりました。運営が結果を確定するまでお待ちください。';
+    note.textContent = 'すべての対戦が終わりました。運営が結果を確定するまでお待ちください。';
     box.appendChild(note);
-
-    if (canManageTournament(tournament.id)) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = '結果を確定する';
-      btn.addEventListener('click', async () => {
-        if (!confirm(`「${tournament.name}」の結果を確定します。優勝者と最終順位が公開されます。よろしいですか？`)) return;
-        btn.disabled = true;
-        const ok = await persist(async () => {
-          // 順位を先に書いてから確定する。順に失敗しても「終了と表示されているのに
-          // 順位が無い」状態にはならない（逆順だとそうなる）。
-          const placements = finalPlacements(state.brackets[tournament.id]);
-          await db.saveEntryPlacements(tournament.id, placements);
-          await db.setTournamentStatus(tournament.id, 'finished');
-
-          // state.placements は選手ID単位。チーム戦ではチームの成績を
-          // メンバー全員に配る（DBへ書き込む saveEntryPlacements と同じ扱い）。
-          state.placements[tournament.id] = Object.fromEntries(
-            placements.flatMap((p) => getEntrantMemberIds(tournament.id, p.entrantId)
-              .map((playerId) => [playerId, p.depth])),
-          );
-          // 優勝チーム名の表示（championLabel）はチーム行の placement を見るので、
-          // 再読み込みを待たずにここでも反映しておく。
-          if (isTeamTournament(tournament)) {
-            const depthByTeam = new Map(placements.map((p) => [p.entrantId, p.depth]));
-            tournament.teams.forEach((tm) => { tm.placement = depthByTeam.get(tm.id) ?? null; });
-          }
-          tournament.status = 'finished';
-        }, '結果の確定');
-        if (ok) await renderBracketPage(tournament.id);
-        else btn.disabled = false;
-      });
-      box.appendChild(btn);
-    }
-
     resultSectionEl.appendChild(box);
     return;
   }
@@ -2780,30 +2208,6 @@ function renderResultSection(tournament) {
     </table>
   `;
   resultSectionEl.appendChild(wrap);
-
-  if (canManageTournament(tournament.id)) {
-    const undo = document.createElement('button');
-    undo.type = 'button';
-    undo.className = 'btn-secondary';
-    undo.textContent = '確定を取り消す';
-    undo.addEventListener('click', async () => {
-      if (!confirm('結果の確定を取り消します。優勝者と最終順位は非公開に戻ります。よろしいですか？')) return;
-      undo.disabled = true;
-      const ok = await persist(async () => {
-        // 先に進行中へ戻す。順位だけ残っても表示には出ない（確定済みの大会しか見ない）ので、
-        // 途中で失敗したときに結果が公開されたままになることはない。
-        await db.setTournamentStatus(tournament.id, 'running');
-        await db.clearEntryPlacements(tournament.id);
-        delete state.placements[tournament.id];
-        delete state.teamChampions[tournament.id];
-        tournament.teams.forEach((tm) => { tm.placement = null; });
-        tournament.status = 'running';
-      }, '確定の取り消し');
-      if (ok) await renderBracketPage(tournament.id);
-      else undo.disabled = false;
-    });
-    resultSectionEl.appendChild(undo);
-  }
 }
 
 function formatDateTime(iso) {
@@ -3119,7 +2523,6 @@ function mergeParts(held, parts) {
 const POLL_TICK_MS = 60 * 1000;              // 判定そのものは1分ごと
 const POLL_CONNECTED_MS = 15 * 60 * 1000;    // 届いている間は15分に1回だけ照合
 const POLL_DISCONNECTED_MS = 60 * 1000;      // 届いていないときは1分ごとに取りに行く
-const REPORT_POLL_MS = 60 * 1000;            // 運営への報告だけは常に1分ごとに見る
 
 let lastLoadedAt = 0;
 
@@ -3141,9 +2544,6 @@ async function refreshFromDb({ silent = false, parts = null } = {}) {
     // 持ち越しが積み重なって結果的に全部位になった場合も、全件取得と同じに数える。
     if (!parts || db.ALL_PARTS.every((p) => parts.includes(p))) lastLoadedAt = Date.now();
     routeFromLocation();
-    // 開きっぱなしのチャットは画面の外にあるので、routeFromLocation では更新されない。
-    // 相手の報告や回戦の開始に追従させる。
-    syncOpenChat();
     if (!silent) setStatus('');
   } catch (err) {
     setStatus(err.message, 'error');
@@ -3160,23 +2560,11 @@ async function refreshFromDb({ silent = false, parts = null } = {}) {
 // フォーム入力中は再描画で入力内容が消えるため、更新の反映を見送る。
 function isUserTyping() {
   const el = document.activeElement;
-  if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) {
-    // 対戦チャットのメッセージ入力・報告文・ルームコードは例外。ダイアログは
-    // routeFromLocation の再描画対象外で、syncOpenChat もこれらには触らない
-    // （ルームコードは書きかけの間だけ描き直しを見送る）ので、入力が消えることはない。
-    // ここで真を返すと、チャットで会話している間じゅう更新が届かなくなってしまう
-    // （送信のたびにフォーカスが入力欄へ戻るため、開いている間はほぼ常に入力中になる）。
-    const exempt = el.id === 'match-chat-input'
-      || el.id === 'match-chat-report-input'
-      || el.id === 'match-chat-room-input';
-    if (!exempt) return true;
-  }
-  return [...document.querySelectorAll('.score-num-input')].some((i) => i.value !== '');
+  return Boolean(el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 }
 
 // 入力中に届いた更新通知の持ち越し。捨ててしまうと、次の保険の全件取得
-// （Realtime接続中は15分に1回）まで画面が古いまま残る。相手のゲームカウント報告が
-// 「リロードしないと出ない」ように見えていたのはこれが原因。
+// （Realtime接続中は15分に1回）まで画面が古いまま残る。
 //
 // 取り直す部位のSet（null = 持ち越し無し）。入力しているあいだに複数の通知が
 // 届いたら部位を足していき、手が空いたところで1回にまとめて取りに行く。
@@ -3197,18 +2585,13 @@ function flushHeldRefresh() {
 // まだ定まっていない（activeElement が body になっている）ので、一拍置いてから判定する。
 document.addEventListener('focusout', () => setTimeout(flushHeldRefresh, 100));
 
-// スコア入力欄は、空にするか送信するまで isUserTyping が真のままなので、
-// focusout だけでは拾えない。保険として数秒ごとにも見る（フラグ確認だけなので軽い）。
+// タブが裏に回っているあいだに届いた分は focusout では拾えない。保険として数秒ごとにも見る（フラグ確認だけなので軽い）。
 setInterval(flushHeldRefresh, 5000);
 
 // ---- イベント配線 ----
 
 // 検索欄は打鍵ごとにDBへ投げるわけにいかない。予約だけして、入力が止まってから
 // 1回投げる（js/util.js の createSearchRunner）。描き直しは応答が返ってから。
-participantSearchInput.addEventListener('input', () => {
-  runParticipantSearch(participantSearchInput.value);
-});
-
 playerSearchInput.addEventListener('input', () => {
   runPlayerSearch(playerSearchInput.value);
 });
@@ -3219,7 +2602,7 @@ playerSearchInput.addEventListener('input', () => {
 // （DBの列は任意にしてあるが、画面では書いてもらう）。押し間違いで通報が
 // 飛ばないようにする役目も兼ねている。
 reportCancelBtn.addEventListener('click', closeReportDialog);
-reportDialog.addEventListener('close', () => { reportTargetId = null; });
+reportDialog.addEventListener('close', () => { reportTarget = null; });
 
 reportForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -3254,233 +2637,7 @@ reportForm.addEventListener('submit', async (e) => {
   await refreshFromDb();
 });
 
-shuffleBtn.addEventListener('click', shuffleSelected);
-seedByRankingBtn.addEventListener('click', seedBySelectedRanking);
-
-// 参加者の集め方の切り替え（エントリー募集 / 運営が直接選ぶ）。
-// ボタンの文言は変えない（index.html のその行の注記を参照）。
-//
-// 【状態を持たず、そのつどラジオを見ること】以前は変更のたびに直接 hidden を
-// 書き換えていた。そのため、ラジオが別の道から変わったとき（書きかけの復元、
-// 作成後のフォーム初期化）に選手を選ぶ欄だけが取り残され、「エントリーを募集する」
-// なのに選手検索とシード順が出たままになっていた。
-function syncEntryMode() {
-  const mode = tournamentForm.elements['entry-mode']?.value;
-  manualParticipantsEl.hidden = mode !== 'manual';
-}
-
-tournamentForm.addEventListener('change', (e) => {
-  if (e.target.name !== 'entry-mode') return;
-  syncEntryMode();
-});
-
-// 直し始めたら、その欄の印はすぐ外す。押すまで赤いままだと、直したのか
-// どうかが分からず、もう一度押して確かめることになる。
-// 一覧のほうは残す ── 消すと「あと何件あるのか」が消えてしまう。
-tournamentForm.addEventListener('input', (e) => {
-  setFieldInvalid(e.target, false);
-  // 参加者は選ぶもので、指している欄（検索欄）とは別のところが動く。
-  // 選手を選び足したら、検索欄に付けた印も一緒に外す。
-  if (manualParticipantsEl.contains(e.target)) setFieldInvalid(participantSearchInput, false);
-});
-
 rankingRevealBtn.addEventListener('click', () => { navigate('reveal'); });
-
-// 「その他」を選んだときだけ説明欄を出す。他の選択肢では書いても表示に使われない。
-function bindMatchTypeNoteToggle(select, field) {
-  const sync = () => { field.hidden = select.value !== 'other'; };
-  select.addEventListener('change', sync);
-  return sync;
-}
-const syncMatchTypeNote = bindMatchTypeNoteToggle(
-  tournamentMatchTypeInput, tournamentMatchTypeNoteField,
-);
-const syncEditMatchTypeNote = bindMatchTypeNoteToggle(
-  tournamentEditMatchTypeInput, tournamentEditMatchTypeNoteField,
-);
-
-// 2v2は「運営が参加者を直接選ぶ」経路を使えない。この画面には選手を並べる欄しかなく、
-// チーム名と組み合わせを決められないため。選べたまま送信させてエラーを出すより、
-// 選択肢そのものを閉じておく。
-function syncEntryModeForMatchType() {
-  const isTeam = tournamentMatchTypeInput.value === '2v2';
-  const modes = [...tournamentForm.elements['entry-mode']];
-  const manualRadio = modes.find((r) => r.value === 'manual');
-
-  manualRadio.disabled = isTeam;
-  if (isTeam && manualRadio.checked) {
-    modes.find((r) => r.value === 'recruit').checked = true;
-  }
-  // 閉じた結果ラジオが変わることがあるので、欄の出し入れは必ず通す
-  syncEntryMode();
-}
-tournamentMatchTypeInput.addEventListener('change', syncEntryModeForMatchType);
-
-// 大会作成は項目が多く、途中で他のアプリへ移ることもある。書きかけを控えておく。
-// 選んだ参加者（selectedParticipantIds）は入力欄ではないので控えの対象外。
-const TOURNAMENT_DRAFT_KEY = 'tournament-create';
-keepFormDraft(tournamentForm, TOURNAMENT_DRAFT_KEY);
-// 控えを戻すとラジオも戻る。欄の出し入れはラジオを見て決めているので、
-// 戻し終えたこの時点で一度そろえておく（でないと、前回「運営が直接選ぶ」で
-// 離れた人の画面が、募集の設定なのに選手検索を出したままになる）。
-syncEntryMode();
-
-// 大会作成の入力を上から順に全部見て、直してほしいところを集める。
-// 【途中で返さないこと】1件目で止めると、直して押すたびに次の1件が出る。
-function collectTournamentFormProblems() {
-  const problems = [];
-  const add = (el, message) => problems.push({ el, message });
-
-  if (!tournamentNameInput.value.trim()) add(tournamentNameInput, '大会名が空です。');
-
-  const matchType = tournamentMatchTypeInput.value;
-  if (!matchType) add(tournamentMatchTypeInput, '対戦方法が選ばれていません。');
-
-  const manual = tournamentForm.elements['entry-mode'].value === 'manual';
-  if (manual && matchType === '2v2') {
-    add(tournamentMatchTypeInput,
-      '2v2はチーム編成が必要なため、「エントリーを募集する」を選んでください。');
-  }
-  if (manual && selectedParticipantIds.length < 2) {
-    // 行き先は検索欄。参加者の一覧そのものには焦点を当てられない
-    add(participantSearchInput,
-      `参加者があと${2 - selectedParticipantIds.length}人以上必要です（いまは${selectedParticipantIds.length}人）。`);
-  }
-
-  const capacityRaw = tournamentCapacityInput.value.trim();
-  const capacity = capacityRaw === '' ? null : Number(capacityRaw);
-  if (capacity != null && (!Number.isInteger(capacity) || capacity < 2)) {
-    add(tournamentCapacityInput, '定員は2以上の整数で入力してください。');
-  }
-
-  // URLと締切は、書式が違うときだけ。空欄は問題にしない（どちらも任意）
-  if (tournamentStreamInput.value.trim() && !safeUrl(tournamentStreamInput.value.trim())) {
-    add(tournamentStreamInput, '配信元は http:// または https:// から始まるURLで入力してください。');
-  }
-  const deadlineRaw = tournamentDeadlineInput.value.trim();
-  if (deadlineRaw && Number.isNaN(new Date(deadlineRaw).getTime())) {
-    add(tournamentDeadlineInput, 'エントリー締切の日時が正しくありません。');
-  }
-
-  return problems;
-}
-
-tournamentForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  const problems = collectTournamentFormProblems();
-  showFormErrors(tournamentFormErrorEl, tournamentForm, problems);
-  if (problems.length > 0) return;
-
-  const name = tournamentNameInput.value.trim();
-  const matchType = tournamentMatchTypeInput.value;
-  const manual = tournamentForm.elements['entry-mode'].value === 'manual';
-  const capacityRaw = tournamentCapacityInput.value.trim();
-  const capacity = capacityRaw === '' ? null : Number(capacityRaw);
-  const streamUrl = safeUrl(tournamentStreamInput.value.trim()) || '';
-  const entryDeadline = tournamentDeadlineInput.value.trim()
-    ? new Date(tournamentDeadlineInput.value.trim()).toISOString()
-    : null;
-
-  const tournament = {
-    id: newId(),
-    name,
-    // datetime-local が返すのは地域時刻の文字列。DBは timestamptz なので、
-    // 時差を持ったISOに直してから渡す（そのまま渡すと、サーバー側の時間帯で
-    // 読まれて9時間ずれる）。
-    date: fromDateTimeLocalValue(tournamentDateInput.value),
-    format: 'single_elim',
-    matchType,
-    matchTypeNote: matchType === 'other' ? tournamentMatchTypeNoteInput.value.trim() : '',
-    // ランキングに反映させるか。外した場合は条件を満たしていてもスコアに入らない
-    // （js/rankingEligibility.js）。あとから大会情報の編集で変えられる。
-    rankingOptIn: tournamentRankingOptInInput.checked,
-    rules: tournamentRulesInput.value.trim() || null,
-    streamUrl,
-    imageUrl: '',
-    // 三位決定戦。実際に置くかどうかはブラケット生成時に出場枠の数で決まる
-    // （4枠未満だと準決勝の敗者がそろわない。js/bracket.js の canHoldThirdPlaceMatch）。
-    thirdPlaceMatch: tournamentThirdPlaceInput.checked,
-    weight: null,
-    // 定員はエントリー募集を制御するためのもの。運営が参加者を直接選ぶ場合は
-    // 意味を持たないうえ、選んだ人数が定員を超えると自分で自分を弾いてしまう。
-    capacity: manual ? null : capacity,
-    // 締切も募集のための値。運営が参加者を直接選ぶ大会には募集そのものが無い
-    entryDeadline: manual ? null : entryDeadline,
-    // 作った大会は必ず準備中（＝非公開）から始まる。募集の開始も、参加者を直に
-    // 選んだ大会の開始も、運営が大会ページで「公開」を押したときに起きる
-    // （js/entries.js の adminControls）。作った瞬間に世に出ると、打ち間違いも
-    // 決めかねている日付もそのまま広まってしまい、取り消しがきかない。
-    // DB側も draft の行を運営以外に返さない（supabase/migration-022.sql）。
-    status: 'draft',
-    createdBy: auth.player?.id ?? null,
-    // この経路は個人戦専用（2v2は上で弾いている）なので、出場枠＝選手で同じ配列になる
-    entrantIds: manual ? [...selectedParticipantIds] : [],
-    // 選んだ並びがそのままシード順（replaceEntries が index+1 で書き込む）
-    entrantSeeds: manual ? selectedParticipantIds.map((_, i) => i + 1) : [],
-    participantIds: manual ? [...selectedParticipantIds] : [],
-    teams: [],
-    entrantCount: manual ? selectedParticipantIds.length : 0,
-    participantCount: manual ? selectedParticipantIds.length : 0,
-  };
-
-  tournamentSubmitBtn.disabled = true;
-  const ok = await persist(async () => {
-    // 先に画像を上げてURLを確定させてから大会を作る
-    tournament.imageUrl = await resolveImageUrl(tournamentImagePicker, 'tournaments');
-    await db.createTournament(tournament);
-    // 作った本人はDB側のトリガで必ず運営に入る。ここで足すのは、その上で
-    // 指名した人だけ（自分を含めて渡しても on conflict で二重にはならない）。
-    if (organizerPicker) {
-      await db.setTournamentOrganizers(tournament.id, organizerPicker.selectedIds());
-    }
-    if (!manual) return;
-
-    // 参加者やブラケットの登録に失敗したら、作りかけの大会を残さない。
-    // 大会を先に作らないと参加者を紐づけられない（外部キー）ので、
-    // 失敗時に取り消す形で埋め合わせる。
-    try {
-      await db.replaceEntries(tournament.id, tournament.entrantIds);
-      const bracket = createBracket(tournament.id, tournament.entrantIds, {
-        thirdPlace: tournament.thirdPlaceMatch,
-      });
-      await db.saveBracket(tournament.id, bracket);
-    } catch (err) {
-      await db.deleteTournament(tournament.id).catch(() => {});
-      throw err;
-    }
-  }, '大会の作成');
-  tournamentSubmitBtn.disabled = false;
-  if (!ok) return;
-
-  tournamentNameInput.value = '';
-  tournamentDateInput.value = '';
-  tournamentMatchTypeInput.value = '';
-  tournamentMatchTypeNoteInput.value = '';
-  tournamentRankingOptInInput.checked = true;
-  // 集め方も既定（エントリーを募集する）に戻す。戻さないと、次に大会を作る人の
-  // 画面が「運営が直接選ぶ」のまま開き、選手検索とシード順が出たままになる。
-  tournamentForm.elements['entry-mode'].value = 'recruit';
-  syncMatchTypeNote();
-  syncEntryModeForMatchType();
-  tournamentCapacityInput.value = '';
-  tournamentDeadlineInput.value = '';
-  tournamentRulesInput.value = '';
-  tournamentStreamInput.value = '';
-  tournamentThirdPlaceInput.checked = false;
-  tournamentImagePicker.setCurrent('');
-  ensureCreateOrganizerPicker({ reset: true });
-  selectedParticipantIds = [];
-  // 足りない欄の一覧と印を片付ける（次に作る人の画面に前回の指摘が残らないように）
-  showFormErrors(tournamentFormErrorEl, tournamentForm, []);
-  // 作れたので下書きは用済み（残すと次に大会を作るとき前回の内容が入ってくる）
-  clearFormDraft(TOURNAMENT_DRAFT_KEY);
-
-  await refreshFromDb();
-  // 作り終えたら、作り方に関わらずその大会のページへ。公開の操作はそこにあり、
-  // 一覧へ戻しても（まだ非公開なので）運営以外には何も無いページに見える。
-  navigate('tournament', tournament.id);
-});
 
 // 大会の共有リンク。大会ページのURLそのものを配る。
 //
@@ -3497,7 +2654,7 @@ function tournamentShareUrl(tournamentId) {
 
 let shareBtnResetTimer = null;
 
-// 共有ボタンは矢印のアイコンだけで出す。編集・削除と違って押しても何も壊れず、
+// 共有ボタンは矢印のアイコンだけで出す。削除と違って押しても何も壊れず、
 // 箱から出ていく矢印は共有シートと同じ絵なので、文字が無くても伝わる。
 function resetShareBtn() {
   setButtonIcon(tournamentShareBtn, 'share', '共有');
@@ -3540,16 +2697,15 @@ tournamentShareBtn.addEventListener('click', async () => {
   }
 });
 
-// ---- 大会の管理（歯車） ----
+// ---- 大会の削除と通報（歯車） ----
 //
-// 編集と削除は、大会に一度あるかどうかの操作で、しかも削除は取り返しがつかない。
-// 出しっぱなしにすると「共有」や「エントリー」と同じ大きさで常に並ぶことになるので、
-// 歯車の中にしまい、開けた人にだけ見せる。
+// どちらも滅多に使わず、削除は取り返しがつかない。出しっぱなしにすると「共有」と
+// 同じ大きさで常に並ぶことになるので、歯車の中にしまい、開けた人にだけ見せる。
 //
 // ダイアログ（<dialog>）にしないのは、押す場所のすぐ下に出したいため。画面の中央に
 // 出てくると、どのボタンから開いたものかが一度視線を切らないと分からない。
 
-setButtonIcon(tournamentManageBtn, 'gear', '大会の管理');
+setButtonIcon(tournamentManageBtn, 'gear', 'この大会について');
 
 function setManageMenuOpen(open) {
   tournamentManageList.hidden = !open;
@@ -3577,112 +2733,6 @@ document.addEventListener('keydown', (e) => {
 
 // 大会を離れたら閉じておく（削除したときは行き先が大会一覧になる）
 window.addEventListener(ROUTE_CHANGE_EVENT, () => setManageMenuOpen(false));
-
-// 編集フォームを開く（歯車の「大会情報を編集」と、公開前プレビューの「修正する」）。
-//
-// toggle は歯車のためのもの。同じ場所を続けて押したら閉じる、という開け閉めが
-// 歯車には要る。プレビューの「修正する」はページの下端にあって、フォームは
-// ページの上にある ── 押した先が閉じる動きだと、画面上は何も起きていないように
-// 見えるので、あちらからは必ず開く（scrollIntoView で開いた先まで連れて行く）。
-function openTournamentEditForm({ toggle = false } = {}) {
-  const tournament = state.tournaments.find((t) => t.id === currentBracketTournamentId);
-  if (!tournament) return;
-  setManageMenuOpen(false);
-  tournamentEditNameInput.value = tournament.name;
-  // datetime-local は地域時刻の 'YYYY-MM-DDTHH:MM' しか受け付けない。
-  // DBが持っているISO文字列をそのまま入れると、欄が空のままになる。
-  tournamentEditDateInput.value = toDateTimeLocalValue(tournament.date);
-  tournamentEditMatchTypeInput.value = tournament.matchType || '';
-  tournamentEditMatchTypeNoteInput.value = tournament.matchTypeNote || '';
-  tournamentEditRankingOptInInput.checked = tournament.rankingOptIn !== false;
-  syncEditMatchTypeNote();
-  tournamentEditCapacityInput.value = tournament.capacity ?? '';
-  tournamentEditDeadlineInput.value = deadlineInputValue(tournament.entryDeadline);
-  tournamentEditRulesInput.value = tournament.rules || '';
-  tournamentEditStreamInput.value = tournament.streamUrl || '';
-  tournamentEditImagePicker.setCurrent(tournament.imageUrl || '');
-  // 運営の欄は開くたびに建て直す。いま入っている顔ぶれを見せる必要があり、
-  // 別の大会を開いたときに前の大会の顔ぶれが残っていては困るため。
-  //
-  // 外せないのは「自分がいま運営に入っているとき」だけ。サイト全体の運営が
-  // 他人の大会を直しているときは自分が名簿に居ないので、その場合は何も固定しない。
-  const currentOrganizers = organizerIdsOf(tournament.id);
-  editOrganizerPicker = mountOrganizerPicker(tournamentEditOrganizersEl, {
-    selectedIds: currentOrganizers,
-    lockedId: currentOrganizers.includes(auth.player?.id) ? auth.player.id : null,
-  });
-  // 保存済みの内容を入れ終えてから下書きを重ねる（書きかけがあればそちらが勝つ）
-  keepFormDraft(tournamentEditForm, `tournament-edit-${tournament.id}`);
-  setTournamentEditing(toggle ? tournamentEditForm.hidden : true);
-  // 歯車はフォームのすぐ上にあるので動かさない。遠くから開いたときだけ連れて行く。
-  if (!toggle) tournamentEditForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-tournamentEditBtn.addEventListener('click', () => openTournamentEditForm({ toggle: true }));
-
-// 公開前のプレビューに出る「修正する」（js/entries.js の adminControls）。
-// 大会はもう作られているので、行き先は作成フォームではなくこの編集フォーム
-// ── 同じ条件をそのまま入れ直せる欄がここに揃っている。
-document.addEventListener('request-tournament-edit', () => openTournamentEditForm());
-
-tournamentEditCancelBtn.addEventListener('click', () => {
-  // 「キャンセル」は書きかけを捨てる操作なので、控えも一緒に捨てる
-  clearFormDraft(`tournament-edit-${currentBracketTournamentId}`);
-  setTournamentEditing(false);
-});
-
-tournamentEditForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  if (!tournamentEditMatchTypeInput.value) {
-    alert('対戦方法を選んでください。');
-    return;
-  }
-
-  const streamUrl = readStreamUrl(tournamentEditStreamInput);
-  if (streamUrl === INVALID_URL) return;
-
-  const entryDeadline = readDeadline(tournamentEditDeadlineInput);
-  if (entryDeadline === INVALID_DEADLINE) return;
-
-  const capacityRaw = tournamentEditCapacityInput.value.trim();
-  const result = updateTournament(currentBracketTournamentId, {
-    name: tournamentEditNameInput.value,
-    date: fromDateTimeLocalValue(tournamentEditDateInput.value),
-    matchType: tournamentEditMatchTypeInput.value,
-    matchTypeNote: tournamentEditMatchTypeNoteInput.value,
-    rankingOptIn: tournamentEditRankingOptInInput.checked,
-    rules: tournamentEditRulesInput.value,
-    streamUrl,
-    capacity: capacityRaw === '' ? null : Number(capacityRaw),
-    entryDeadline,
-  });
-  if (!result.ok) {
-    alert(result.error);
-    return;
-  }
-  const tournament = state.tournaments.find((t) => t.id === currentBracketTournamentId);
-  const previousImage = tournament.imageUrl || '';
-  const ok = await persist(async () => {
-    tournament.imageUrl = await resolveImageUrl(tournamentEditImagePicker, 'tournaments');
-    await db.saveTournament(tournament);
-    if (editOrganizerPicker) {
-      await db.setTournamentOrganizers(tournament.id, editOrganizerPicker.selectedIds());
-    }
-    // 差し替え・削除で使われなくなった画像は消しておく。失敗しても保存は済んでいる。
-    if (previousImage && previousImage !== tournament.imageUrl) {
-      await db.removeImageByUrl(previousImage).catch(() => {});
-    }
-  }, '大会情報の保存');
-  if (ok) {
-    clearFormDraft(`tournament-edit-${currentBracketTournamentId}`);
-    setTournamentEditing(false);
-    // 運営を入れ替えたことを、自分の画面にも反映させる（自分を外した場合は
-    // 編集ボタンごと消える）。
-    await refreshFromDb();
-  }
-  renderTournamentDetail(currentBracketTournamentId);
-});
 
 // この大会を通報する（その大会の運営でない人にだけ、歯車の中に出る）。
 // 宛先はサイト全体の運営で、その大会の運営には届いたことも見えない。
@@ -3990,9 +3040,6 @@ document.addEventListener('visibilitychange', () => {
   refreshFromDb({ silent: true });
 });
 
-// チャットから報告が出された／対応済みになった。大会カードと対戦表の印を出し直す。
-document.addEventListener('chat-reports-changed', () => routeFromLocation());
-
 // ---- 起動 ----
 
 async function start() {
@@ -4051,9 +3098,8 @@ async function start() {
     const needsDetail = ['tournament', 'entrants', 'bracket', 'scoreboard', 'scoreboardControl'];
     if (param && needsDetail.includes(page)) {
       db.prefetchTournamentDetail(param);
-      // 試合結果を使うのは対戦表とスコアボードだけ。大会詳細でも取りに行くと、
-      // 開かない人にも配ることになる（開いた分だけ読む、という方針がここで崩れる）。
-      if (page !== 'tournament' && page !== 'entrants') db.prefetchTournamentMatches(param);
+      // 試合結果を使うのはスコアボードだけ（対戦表の勝敗は対戦表そのものが持っている）。
+      if (page === 'scoreboard' || page === 'scoreboardControl') db.prefetchTournamentMatches(param);
     }
   }
 
@@ -4111,29 +3157,6 @@ async function start() {
 
     refreshFromDb({ silent: true });
   }, POLL_TICK_MS);
-
-  // 報告だけは別に、短い間隔で見に行く。
-  //
-  // 上の保険は届いている間は15分に1回で、トラブルの報告が運営に伝わるには遅すぎる。
-  // かといってチャットと同じ理由でRealtimeには載せられない。行数はごく少なく、
-  // RLSで運営と本人以外には0件しか返らないので、この頻度でも軽い。
-  let reportsRenderPending = false;
-  setInterval(async () => {
-    if (document.hidden || !auth.player) return;
-    try {
-      // 未対応の顔ぶれが変わったときだけ描き直す（毎分の再描画は入力を邪魔する）
-      if (await db.refreshChatReports()) reportsRenderPending = true;
-    } catch (err) {
-      // 一時的な失敗は次の周期で取り直す。画面には出さない
-      console.error('[app] 報告の取得に失敗', err);
-    }
-
-    // 入力中は描き直しを持ち越す。routeFromLocation は編集中のフォームを閉じてしまうため。
-    if (reportsRenderPending && !isUserTyping()) {
-      reportsRenderPending = false;
-      routeFromLocation();
-    }
-  }, REPORT_POLL_MS);
 }
 
 start();

@@ -1,13 +1,12 @@
 <!-- 「はじめに」ページの中身。index.html の <section id="view-guide"> に読み込まれる。
 
      初めての人向けの、1ページで読み切れる使い方。細かい仕様は書き足さないこと ──
-     長くすると、いちばん伝えたい「入って、エントリーして、対戦する」が埋もれる。
+     長くすると、いちばん伝えたい「Discordで出て、サイトで見る」が埋もれる。
 
      【画面と食い違わせないこと】ボタンの文言やメニューの並びを変えたら、
      このファイルも一緒に直す。読んだ人が、画面に無いボタンを探すことになる。
 
-     【エントリーと結果の入力は、いずれDiscordのボットに移る】そのときは
-     3と4を書き直す（doc/removal-list.md）。
+     3・4・6はDiscordのボット（bot/）の話。ボタンの文言は bot/src/messages.js にある。
 
      このファイルを直したら index.html の data-src の ?v= を上げること。 -->
 
@@ -17,8 +16,8 @@
 </div>
 
 <p class="guide-chapter-lead">
-  大会を見るだけなら、ログインは要りません。
-  <strong>参加したい人は、2から順に進めてください。</strong>
+  <strong>大会はDiscordで進み、対戦表と成績はこのサイトに残ります。</strong>
+  見るだけなら、ログインは要りません。
 </p>
 
 <ol class="guide-steps">
@@ -34,11 +33,32 @@
 
   <li class="guide-step reveal">
     <div class="guide-step-body">
-      <h2><span class="guide-step-num">2</span>ログインして選手登録する</h2>
+      <h2><span class="guide-step-num">2</span>大会にエントリーする</h2>
       <p>
-        右上の<strong>「ログイン」</strong>から、<strong>Discordのアカウント</strong>で入ります。
-        初回だけ選手登録の画面が出るので、<strong>プレイヤー名</strong>を決めて登録してください。
-        ほかの欄は空のままで構いません。あとからマイページで変えられます。
+        大会を開いているDiscordサーバーで、大会のチャンネルにある<strong>「エントリーする」</strong>を押します。
+        はじめての人は、そこで<strong>選手名</strong>を決めます（サイトに公開されます）。
+        締切までは<strong>「取り消す」</strong>で取り消せます。締切になると、対戦表が自動で作られます。
+      </p>
+    </div>
+  </li>
+
+  <li class="guide-step reveal">
+    <div class="guide-step-body">
+      <h2><span class="guide-step-num">3</span>対戦する</h2>
+      <ul class="guide-list">
+        <li>自分の番になると、Discordのチャンネルで<strong>名前を呼ばれて案内が届きます</strong>。</li>
+        <li>終わったら、<strong>勝った人</strong>が<strong>「勝った（結果を報告）」</strong>を押してスコアを選びます。</li>
+        <li>結果はサイトの対戦表と成績に、そのまま反映されます。</li>
+      </ul>
+    </div>
+  </li>
+
+  <li class="guide-step reveal">
+    <div class="guide-step-body">
+      <h2><span class="guide-step-num">4</span>プロフィールを整える</h2>
+      <p>
+        サイトの右上の<strong>「ログイン」</strong>から、<strong>同じDiscordのアカウント</strong>で入ると、
+        マイページでアイコンや使用キャラクターを変えられます。しなくても大会には出られます。
       </p>
       <p>
         XやDiscordのアプリの中で開いていると、ログインできないことがあります。
@@ -49,33 +69,11 @@
 
   <li class="guide-step reveal">
     <div class="guide-step-body">
-      <h2><span class="guide-step-num">3</span>大会にエントリーする</h2>
-      <p>
-        <a href="/tournaments/?tab=recruiting">募集中の大会</a>を開き、ルールを確かめて
-        <strong>「エントリーする」</strong>を押します。募集中の間は取り消せます。
-        締め切られると、対戦表が作られます。
-      </p>
-    </div>
-  </li>
-
-  <li class="guide-step reveal">
-    <div class="guide-step-body">
-      <h2><span class="guide-step-num">4</span>対戦する</h2>
-      <ul class="guide-list">
-        <li>対戦表の下に出る<strong>「あなたの対戦」</strong>から<strong>「対戦を開く」</strong>を押します。</li>
-        <li><strong>「試合開始」</strong>に変わったら、ルームコードを伝え合って対戦します。</li>
-        <li>終わったら<strong>「ゲームカウント」</strong>のタブで結果を入れます。
-          入れるのはどちらでもよく、<strong>その場で確定します</strong>。</li>
-      </ul>
-    </div>
-  </li>
-
-  <li class="guide-step reveal">
-    <div class="guide-step-body">
       <h2><span class="guide-step-num">5</span>困ったとき</h2>
       <ul class="guide-list">
-        <li><strong>結果を間違えた・相手が来ない</strong> … 対戦画面の<strong>「運営に報告」</strong></li>
-        <li><strong>迷惑な選手や大会がある</strong> … 選手ページの<strong>「この選手を通報する」</strong>、
+        <li><strong>結果が違う・相手が来ない</strong> … Discordの<strong>「結果が違う」「相手が来ない」</strong>ボタン。
+          大会の運営に届きます</li>
+        <li><strong>迷惑な選手や大会がある</strong> … サイトにログインして、選手ページの<strong>「この選手を通報する」</strong>、
           大会ページの⚙から<strong>「この大会を通報する」</strong></li>
         <li><strong>それ以外</strong> …
           <a href="https://x.com/tomokkugyu" target="_blank" rel="noopener noreferrer">お問い合わせ（X）</a></li>
@@ -87,12 +85,12 @@
     <div class="guide-step-body">
       <h2><span class="guide-step-num">6</span>大会を開く</h2>
       <p>
-        選手登録をすると、メニューに<strong>「大会作成」</strong>が出ます。流れは次のとおりです。
-        大会を作って<strong>「公開する」</strong>、集まったら<strong>「締め切ってブラケット生成」</strong>、
-        回戦ごとに<strong>開始</strong>を押し、最後に<strong>「結果を確定する」</strong>。
+        IgniteArenaのボットがいるDiscordサーバーで、<strong>「大会を作る」</strong>を押して
+        大会名と日時を入れると、専用のチャンネルとエントリーのボタンができます。<strong>だれでも開けます</strong>。
+        そのあとの操作は、チャンネルの<strong>「運営メニュー」</strong>から行います。
       </p>
       <p>
-        ランキングに入るのは、<strong>参加16人以上・1v1かリレー・YouTubeで配信</strong>の大会だけです。
+        ランキングに入るのは、<strong>参加16人以上・YouTubeで配信</strong>する大会だけです。
       </p>
     </div>
   </li>
@@ -100,5 +98,5 @@
 
 <div class="hero-actions guide-cta">
   <a class="as-link" href="/tournaments/">募集中の大会を見る</a>
-  <a class="as-link btn-secondary" href="/profile/">ログイン・選手登録へ</a>
+  <a class="as-link btn-secondary" href="/profile/">ログインする</a>
 </div>

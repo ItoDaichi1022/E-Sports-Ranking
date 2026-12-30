@@ -325,21 +325,3 @@ export function tournamentDayKey(iso) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 }
-
-// <input type="datetime-local"> に入れられる形（'YYYY-MM-DDTHH:MM'）。
-// あの部品は地域時刻の文字列しか受け付けないので、ISOをそのまま入れても空になる。
-export function toDateTimeLocalValue(iso) {
-  const day = tournamentDayKey(iso);
-  if (!day) return '';
-  const at = new Date(iso);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${day}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
-
-// datetime-local の値（地域時刻）を、DBへ渡すISO文字列にする。
-// 空欄は null（開催日時未設定）。
-export function fromDateTimeLocalValue(value) {
-  if (!value) return null;
-  const at = new Date(value);
-  return Number.isNaN(at.getTime()) ? null : at.toISOString();
-}

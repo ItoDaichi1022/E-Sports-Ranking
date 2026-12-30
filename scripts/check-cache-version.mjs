@@ -337,10 +337,9 @@ function selectorsOf(css) {
 // そのファイルが「本体を持っている」クラス。
 //
 // 【先祖付きのセレクタを数えないこと】css/guide.css の
-// .guide-chat-mock .chat-tab は、本体（css/bracket.css の .chat-tab）に対する
-// 上書きであって、本体ではない。全部のクラス名を拾うと、これを guide.css の
-// 持ち物と数えてしまい、チャットのダイアログが「guide.css を読んでいない」という
-// 的外れな指摘に化ける。セレクタの先頭のかたまりだけを見る。
+// .guide-x .y は、別のファイルにある .y の本体に対する上書きであって、
+// 本体ではない。全部のクラス名を拾うと、これを guide.css の持ち物と数えてしまい、
+// 関係のない画面が「guide.css を読んでいない」という的外れな指摘に化ける。セレクタの先頭のかたまりだけを見る。
 function providedClasses(name) {
   const out = new Set();
   for (const sel of selectorsOf(cssText(name))) {
@@ -366,8 +365,8 @@ const splitClasses = new Map(
 const htmlNoComment = html.replace(/<!--[\s\S]*?-->/g, (m) => ' '.repeat(m.length));
 
 // ダイアログは <section> の外にあるので、どの画面から開くかを名指しで決める。
-// 対戦のチャットは対戦表からしか開かない（js/bracketView.js の openMatchChat）。
-const DIALOG_OWNER = { 'match-chat-dialog': 'bracket.css' };
+// 例: { 'xxx-dialog': 'bracket.css' }。いまは全部 style.css で足りている。
+const DIALOG_OWNER = {};
 
 // data-css は空白区切りで複数書ける（js/app.js の loadViewCss）。
 const cssListOf = (attrs) =>
@@ -392,8 +391,8 @@ const ownerAt = (i) => owners.find(([a, b]) => i >= a && i < b);
 
 // 見るのは index.html だけではない。
 //
-// 【読み物ページ（pages/*.html）を必ず含めること】使い方ガイドの本文には、
-// 対戦カードやチャットの「見本」が本物と同じクラスで埋め込んである。
+// 【読み物ページ（pages/*.html）を必ず含めること】使い方ガイドの本文に、
+// 対戦カードの「見本」を本物と同じクラスで埋め込んでいたことがある。
 // index.html しか見ていなかったため、対戦表のCSSを分けた v172 で、
 // ガイドの見本が素の見た目のまま配られた ── 見に行かなければ気付けなかった。
 const placesToCheck = [

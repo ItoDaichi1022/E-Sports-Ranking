@@ -29,7 +29,7 @@ export const TOURNAMENT_TABS = ['recruiting', 'running', 'finished'];
 //
 // 【並び順に意味がある】上から順に照合するので、値を受ける形（/tournaments/:id/）より
 // 先に決め打ちの形（/tournaments/new/）を置くこと。逆にすると "new" が大会IDとして
-// 読まれ、大会作成ページへ二度と辿り着けなくなる。
+// 読まれ、「大会が見つかりません」になる。
 //
 // 【末尾のスラッシュは必ず付ける】これが正規の形で、付いていないURLは
 // worker/index.js が301で付け直す。canonical との食い違いを作らないため、
@@ -100,9 +100,10 @@ export const VIEW_ID_OF = {
   tournaments: 'view-tournaments',
   // 自分がエントリー・出場した大会のまとめ
   entries: 'view-entries',
-  // create=大会作成（運営）、tournament=大会詳細、bracket=対戦表。
-  // 詳細と対戦表は別ページに分けてある。
-  create: 'view-tournament',
+  // create は、サイトに作成フォームがあった頃のURL（/tournaments/new/）。いまは
+  // Discordで開くので、開き方が書いてある「はじめに」を見せる。
+  // tournament=大会詳細、bracket=対戦表。詳細と対戦表は別ページに分けてある。
+  create: 'view-guide',
   tournament: 'view-tournament-detail',
   bracket: 'view-bracket',
   // 出場選手一覧。詳細・対戦表と同じく大会ごとのページ

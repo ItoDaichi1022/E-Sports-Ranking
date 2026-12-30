@@ -650,57 +650,6 @@ button.scroll-top-btn:hover:not(:disabled) {
   to   { opacity: 1; transform: none; }
 }
 
-/* 大会作成への入口。大会一覧（#view-tournaments）の右下に貼り付く丸い＋。
-   あちら（上へ戻る）が画面の操作なのに対し、こちらはこのページの主な操作なので、
-   色を持たせ、角 ── 指がいちばん届く場所 ── を渡す。
-
-   【「上へ戻る」と重ならないこと】あちらも右下に固定で、同じ場所に出る。
-   角はこちらが取り、あちらを1つぶん上へ逃がす（下の body:has の節）。
-   z-index はどちらも 25 ── 重ならない以上、前後を争う必要がない。 */
-.fab-create {
-  position: fixed;
-  right: 1.25rem;
-  /* iPhoneのホームバーやAndroidのジェスチャーバーに重ならないよう持ち上げる
-     （「上へ戻る」と同じ式。ずらすと2つの高さが揃わなくなる） */
-  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
-  z-index: 25;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 3.4rem;
-  height: 3.4rem;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--bg);
-  box-shadow: var(--shadow), 0 0 22px -4px var(--glow);
-  text-decoration: none;
-}
-
-.fab-create svg {
-  width: 1.6rem;
-  height: 1.6rem;
-}
-
-.fab-create:hover {
-  background: var(--accent-2);
-  border-color: var(--accent-2);
-  color: var(--bg);
-}
-
-/* 動きを減らす設定の人には出現のアニメーションを出さない（下のまとめて止める節と同じ扱い） */
-@media (prefers-reduced-motion: no-preference) {
-  .fab-create { animation: scroll-top-in 0.18s ease-out; }
-}
-
-/* ＋が出ている画面では、「上へ戻る」を1つぶん上へ逃がす（丸3.4rem ＋ 間隔0.75rem）。
-   条件に :not([hidden]) を入れているのは、＋を出さない人（選手登録がまだ・利用停止中）
-   の画面で「上へ戻る」だけが浮くのを避けるため。
-   対戦表の「あなたの対戦」でも同じ手を使っている（css/bracket.css）。 */
-body:has(#view-tournaments:not([hidden]) .fab-create:not([hidden])) button.scroll-top-btn {
-  bottom: calc(1.25rem + 3.4rem + 0.75rem + env(safe-area-inset-bottom, 0px));
-}
-
 .site-footer a { color: var(--text-faint); }
 .site-footer a:hover { color: var(--text); }
 
@@ -889,8 +838,7 @@ section {
 /* ---------------------------------------------------------------------------
    ページ内タブ（大会一覧の 募集中／進行中／終了）
 
-   見た目はチャットのタブ（.chat-tab）と揃えるが、こちらは押すとハッシュが変わる
-   リンク（#tournaments/{タブ名}）。現在のタブは is-active と aria-current で示す。
+   押すとURLが変わるリンク（/tournaments/?tab={タブ名}）。現在のタブは is-active と aria-current で示す。
    --------------------------------------------------------------------------- */
 
 /* 下線でつなぐ横並びのタブ。面を塗らず、下の線と文字色だけで現在地を示す。
@@ -1186,8 +1134,7 @@ a.btn-secondary:hover {
 }
 
 .inline-form label,
-.profile-form label,
-.team-entry-form label {
+.profile-form label {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -1257,7 +1204,6 @@ input[type="file"]::file-selector-button {
 input[type="file"]::file-selector-button:hover { border-color: var(--border-strong); }
 
 .inline-form .rules-field,
-.inline-form .stream-field,
 .inline-form .image-field {
   flex: 1 1 100%;
 }
@@ -1275,27 +1221,6 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   font-weight: 500 !important;
   color: var(--text) !important;
   cursor: pointer;
-}
-
-.entry-mode,
-.third-place-field,
-.ranking-opt-field {
-  flex: 1 1 100%;
-  margin: 0;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface-2);
-}
-
-.entry-mode legend,
-.third-place-field legend,
-.ranking-opt-field legend {
-  padding: 0 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-dim);
 }
 
 .field-note {
@@ -1319,47 +1244,6 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   background: var(--surface-3);
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
-}
-
-/* 必ず入れてもらう欄の印。「任意」の印（上）と対にして、押す前に
-   どこを埋めればよいかが分かるようにする。 */
-.required-tag {
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--loss);
-  background: rgba(255, 111, 133, 0.12);
-  padding: 0.05rem 0.45rem;
-  border-radius: 999px;
-}
-
-/* 送信をやり直してもらう欄の印（js/app.js の setFieldInvalid が付け外しする）。
-   【色だけで示さないこと】枠の色が変わっただけでは、色の見え方が違う人にも
-   離れた場所を見ている人にも届かない。何が足りないのかは、必ずボタンの真上の
-   一覧（.form-message.error）が文字で言う。ここはその行き先の目印。 */
-input.is-invalid,
-select.is-invalid,
-textarea.is-invalid {
-  border-color: var(--loss);
-  box-shadow: 0 0 0 2px rgba(255, 111, 133, 0.18);
-}
-
-/* 足りない欄への行き先。一覧の中の1件を押すと、その欄へ運んで印を当てる。 */
-.form-message .form-error-list {
-  margin: 0.4rem 0 0;
-  padding-left: 1.1rem;
-}
-
-.form-message .form-error-list button {
-  min-height: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 /* フォーム内のメッセージ。flexコンテナの中で幅を指定しないと、
@@ -1391,13 +1275,6 @@ textarea.is-invalid {
   background: rgba(67, 217, 163, 0.1);
 }
 
-#participant-search-input {
-  width: 100%;
-  margin-bottom: 0.75rem;
-}
-
-/* ランキングの上に置く選手検索。ここが「あの人は何位か」を探す入口なので、
-   ランキング本体と見分けが付くよう、面を1段落として帯にする。 */
 /* 検索欄は入力欄そのものだけを置く。囲いを付けると、面が広い画面では
    ただの帯になって、何のための箱なのか分からなくなる。 */
 .player-search {
@@ -1414,126 +1291,6 @@ textarea.is-invalid {
 
 /* 検索結果が出ているときだけ、ランキングとの間に余白を入れる（空なら詰める） */
 #player-list:not(:empty) { margin-bottom: 1.5rem; }
-
-/* 選手が増えても画面が縦に伸びないよう、固定高さでスクロールさせる */
-.scroll-box {
-  max-height: 320px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  padding: 0.6rem 0.8rem;
-  background: var(--surface-2);
-}
-
-.setup-columns {
-  display: flex;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-  margin-bottom: 1.25rem;
-}
-
-.setup-column { flex: 1; min-width: 260px; }
-
-.setup-column h2 {
-  margin: 0 0 0.6rem;
-  font-size: 0.92rem;
-  color: var(--text-dim);
-}
-
-.selected-count {
-  font-weight: 600;
-  font-size: 0.82rem;
-  color: var(--accent-bright);
-}
-
-.seed-actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.seed-actions button {
-  min-height: 2.1rem;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.82rem;
-}
-
-/* 名簿から人を選ぶ行（大会作成の参加者選び、チーム戦の相方選び）。
-
-   【1行を1つの島にすること】以前は枠も面も持たず、上下 0.3rem の余白だけで
-   並べていた。押せるのは行全体（<label>）なので、見た目には何も無い隙間まで
-   その行の領分になっている ── 候補が10人20人と並ぶと、押したつもりの行と
-   実際に入る行がずれる。枠と面を与えて、押せる範囲を目で分かるようにする。 */
-.checkbox-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.checkbox-item + .checkbox-item { margin-top: 0.35rem; }
-
-.checkbox-item:hover { border-color: var(--border-strong); }
-
-/* 選んだ行はその場で分かるようにする。選んだ結果は下の「選択中」にも出るが、
-   目を移さないと確かめられないのでは、押した手応えとして遅い。 */
-.checkbox-item:has(:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-/* 名前。長い名前を島の中で折り返す（はみ出させると、隣の行と境目が混ざる）。 */
-.checkbox-item > span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: break-word;
-  word-break: break-word;
-}
-
-#selected-participant-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.selected-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.selected-item:last-child { border-bottom: none; }
-
-.seed-label {
-  font-weight: 700;
-  font-size: 0.8rem;
-  min-width: 3rem;
-  color: var(--accent-bright);
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.seed-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.9rem;
-  overflow-wrap: break-word;
-  word-break: break-word;
-}
-
-.selected-item button {
-  min-height: 1.9rem;
-  padding: 0.2rem 0.6rem;
-  font-size: 0.8rem;
-}
 
 /* ---------------------------------------------------------------------------
    読み込み中の仮置き（スケルトン）
@@ -1602,11 +1359,9 @@ textarea.is-invalid {
   border-radius: var(--r);
 }
 
-/* 大会詳細の仮置き。3枚まとめてエントリーの枠（#tournament-entry-cta）の中に置く。
+/* 大会詳細の仮置き。3枚まとめてエントリーの案内の枠（#tournament-entry-note）の中に置く。
    立つ場所は、届いたあとにこの位置から始まるもの ── 大会情報／ルールのタブ
    （.info-tabs）と、その中に入る対戦表・出場選手一覧への入口（.link-card）の2枚。
-   （エントリーの島は画面の下端に貼り付くので、本文の高さには関わらない。
-     仮置きを出す必要も無い ── 下から出てくるだけで、本文は動かない。）
    【3枚とも同じ枠の中に入れること】下の枠（大会情報）に分けて置くと、届いた中身が
    その上に割り込んで仮置きを突き落とす。高さも余白も実物に揃えてある ──
    食い違うと、入れ替わった瞬間にその差ぶんだけずれる。 */
@@ -1687,15 +1442,6 @@ textarea.is-invalid {
 .status-chip.status-unpublished {
   color: var(--text-faint);
   border-style: dashed;
-}
-
-/* 未対応の報告がある印（運営にだけ出る。中身は js/matchChat.js の reportChipHtml）。
-   中身はチャットの話だが、出る場所は大会一覧（js/app.js）とエントリー状況
-   （js/entries.js）のカード ── どちらも対戦表を開く前の画面なので、
-   css/bracket.css へ移さずここに置いている。 */
-.status-chip.status-reported {
-  background: var(--danger);
-  color: #fff;
 }
 
 .pin-badge {
@@ -2082,7 +1828,6 @@ a.card:hover {
     linear-gradient(180deg, #7ab800, #c3f53c) border-box;
 }
 
-
 /* ---- 別ページへの入口（大会詳細からブラケットへ など） ----
    ボタンではなく「行」で見せる。ページ内の操作ではなく移動であることが
    分かるよう、右端に矢印を置く。 */
@@ -2159,120 +1904,34 @@ a.card:hover {
   border-top: 1px solid var(--border-soft);
 }
 
-/* ---- エントリーの導線（大会詳細・画面の下端に貼り付く島）----
+/* ---- エントリーの案内（大会詳細・募集中だけ。js/entries.js の renderEntryNote）----
 
-   【なぜ本文の中ではなく画面の下端か】以前は大会名のすぐ下、本文の流れの中に
-   置いていた。ページを開いた瞬間は目に入るが、ルールや出場者を読みに下へ行くと
-   そのまま画面の外へ出てしまう ── 読んで「出よう」と決めた、まさにその瞬間に
-   押す場所が無くなる。下端に貼り付けておけば、どこまで読んでも決め所が消えない。
-
-   囲いを付けて本文から浮かせているのは、この一角だけが「読む場所」ではなく
-   「決める場所」だから。左の縦線はアクセント色で、ページの中でここだけが持つ。
-   貼り付いてからもこの形のままにしてある ── 帯に伸ばして画面を横切らせると、
-   本文とのあいだの仕切りにしか見えなくなり、押せる島だと読み取れない。
-
-   【薄く保つこと】本文の上に重なるので、島が厚いぶんだけ大会のページが読めなくなる。
-   余白も文字も詰めてあり、添える言葉（締切・残り枠・済んだ知らせ）は
-   ボタンと同じ行に流れるようにしてある ── 1つずつ段を取ると、それだけで倍の厚みになる。 */
-.entry-cta {
+   申し込みはDiscordで行うので、ここに押す場所は無い。どこで申し込むのかと、
+   締切・残り枠だけを出す。左の縦線で、読み飛ばされない程度に本文から浮かせる。 */
+.entry-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.8rem;
-  margin: 0 0 1.5rem;
-  padding: 0.6rem 0.9rem;
+  gap: 0.5rem 0.9rem;
+  margin: 0.5rem 0 1.5rem;
+  padding: 0.8rem 1rem;
   border: 1px solid var(--border-soft);
   border-left: 3px solid var(--accent);
   border-radius: var(--r);
   background: var(--surface-2);
 }
 
-/* 貼り付けるのは中身が入ったときだけ（js/entries.js の renderEntryCta が付ける）。
-   読み込み中はこの枠が仮置きの器を兼ねていて、そちらは本文の流れに残す必要がある
-   ── 下端へ飛ばすと、届いた中身が入る場所に何も無くなって画面が飛ぶ。
-
-   外側（この枠）は下端いっぱいに広げるが、当たり判定は島だけに残す
-   （pointer-events）。広げたままにすると、島の左右の何も無いところが本文の上に
-   かぶさって、その下のリンクが押せなくなる。 */
-#tournament-entry-cta.is-docked {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  /* 本文より手前、開いたメニュー（z-index:30）より奥。
-     ダイアログは top layer なので、そちらは常にこの上に出る。
-     対戦表の「あなたの対戦」（.own-match-bar）と同じ層 ── 別のページなので重ならない。 */
-  z-index: 25;
-  /* iPhoneのホームバーやAndroidのジェスチャーバーに重ならないよう持ち上げる */
-  padding: 0 1.5rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  pointer-events: none;
-}
-
-#tournament-entry-cta.is-docked > .entry-cta {
-  pointer-events: auto;
-  /* 本文（main）と同じ幅に収めて、読んでいた列の上にそのまま重ねる */
-  max-width: 1080px;
-  margin: 0 auto;
-  /* 本文の上に重なるので、透けない面のまま影で持ち上げる
-     （下の文字が透けると、島も本文も両方読めなくなる） */
-  box-shadow: 0 -6px 24px -12px rgba(0, 0, 0, 0.9), 0 0 22px -12px var(--glow);
-  /* チーム戦はここにフォームが開いて背が倍ほどになる。画面を越えたぶんは
-     島の中で送る ── 越えたまま伸ばすと、肝心のボタンが画面の外へ出る。 */
-  max-height: 70svh;
-  overflow-y: auto;
-}
-
-/* 貼り付いた島の高さぶん、ページの末尾に余白を作る（最後の中身＝運営の操作が
-   島の下に隠れないように）。高さはチーム戦のフォームで大きく変わるので、
-   実寸を js/entries.js が --entry-cta-h に入れてくる。まだ測れていないうちの
-   6rem は、個人戦の島（ボタン＋締切＋残り枠）のおおよその高さ。
-
-   【view が出ているかまで見ること】:has は display:none の中身にも当たるので、
-   ページを移っても is-docked だけでは当たり続ける（枠はセクションごと隠れるだけで、
-   クラスは付いたまま）。大会詳細を見ているあいだ以外にも末尾の余白が残ってしまう。 */
-body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) {
-  padding-bottom: calc(var(--entry-cta-h, 6rem) + 2.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-/* 「上へ戻る」の丸ボタンも、島に重ならない高さへ逃がす */
-body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) button.scroll-top-btn {
-  bottom: calc(var(--entry-cta-h, 6rem) + 1.75rem + env(safe-area-inset-bottom, 0px));
-}
-
-/* 押せないとき（定員に達した）は、枠まで含めて主張を下げる。
-   ボタンだけ灰色にして枠が光っていると、押せそうに見えたまま残る。 */
-.entry-cta.is-blocked {
-  border-left-color: var(--border-strong);
-}
-
-/* 済んでいる人には、急かす色をやめて「もう終わっている」ことを示す。 */
-.entry-cta.is-entered { border-left-color: var(--win); }
-
-/* 押せない理由・残り枠・エントリー済みの知らせは、文字の幅ぶんだけ取って
-   ボタンと同じ行に流す。段を取らせない ── 島は本文の上に重なっているので、
-   1文につき1段を渡すと、その厚みぶん大会のページが隠れる。
-   長くて収まらない文（押せない理由）は、折り返って次の行へ落ちる。 */
-.entry-cta-reason,
-.entry-cta-slots,
-.entry-cta-entered {
-  flex: 0 1 auto;
-  min-width: 0;
+.entry-note-text {
+  flex: 1 1 100%;
   margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-size: 0.92rem;
+  line-height: 1.7;
 }
 
-/* 理由は必ず文字で出す（色と非活性だけで意味を伝えない）。
-   警告色にするのは、これが「できない」の説明だから。 */
-.entry-cta-reason { color: var(--warn); }
-
-.entry-cta-slots { color: var(--text-dim); }
-
-/* 済んだことの知らせ。勝ちと同じ色を使うのは、ここが「できた」の合図だから。
-   ボタン（「エントリーを取り消す」）より先に読ませたいので、DOM でも先に置いてある。 */
-.entry-cta-entered {
-  color: var(--win);
-  font-weight: 600;
+.entry-note-slots {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-dim);
 }
 
 /* 大会名の隣の状態バッジと、日付・人数の行。バッジが先に目に入るよう左に置く。 */
@@ -2291,25 +1950,7 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
 
 .tournament-status-line .meta-line { margin: 0; }
 
-/* 大会詳細の運営操作。ページ最後に置くので、上に区切りを入れて
-   本文（大会情報）と切り離す。 */
-.tournament-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border-soft);
-}
-
-/* 運営の操作は主導線（エントリー）から離し、右端に寄せる。
-   ただし操作がそれしか無いとき（＝準備中の大会の「公開」）は寄せない ──
-   離す相手がいないのに右端へ飛ぶと、上の帯と縦の線が合わなくなる。 */
-.tournament-actions-row .row-actions { margin-left: auto; }
-.tournament-actions-row .row-actions:only-child { margin-left: 0; }
-
-/* エントリー締切の掲示。募集一覧のカードと、大会詳細のエントリーボタンの隣で使う。
+/* エントリー締切の掲示。募集一覧のカードと、大会詳細のエントリーの案内で使う。
    見た目を進行状況の印（.status-chip）に合わせているのは、どちらも「この大会が
    いまどういう状態か」を一言で示すもので、同じ場所に並ぶこともあるため。
    折り返しを許すのは、細い画面では日時と残り時間で1行に収まらないから。 */
@@ -2349,31 +1990,9 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
   background: none;
 }
 
-.entry-deadline-note {
-  font-size: 0.72rem;
-  color: var(--text-faint);
-}
-
-/* 大会情報を編集しているあいだは、そのフォームだけを出す。
-   （切り替えは js/app.js の setTournamentEditing が .is-editing を付け外しする）
-
-   【要素ごとに hidden を立てないこと】以前はフォームを出すだけで、下に大会ページの
-   中身がそのまま残っていた ── 編集中の値と、保存前の古い表示が同じ画面に並ぶので、
-   どちらが本当なのか読めない。かといって要素ごとに隠すと、戻すときに
-   「元が非表示だったもの」（画像の無い大会のヘッダー、対戦表の無い大会のリンク）まで
-   出してしまう。ここで面ごと伏せれば、各要素の hidden はそのまま残る。
-
-   戻るリンクは残す。編集をやめる道が「キャンセル」だけだと、行き止まりに見える。 */
-#view-tournament-detail.is-editing > *:not(#tournament-edit-form):not(#tournament-back-link) {
-  display: none;
-}
-
 /* まだ公開していない大会の帯（運営だけが見る。js/entries.js の draftNotice）。
-   置き場所はページのいちばん上（#tournament-draft-notice）。このページは公開後と
-   同じ見た目＝プレビューなので、状態のタグまで「募集中」と出る ── 唯一の違いが
-   この帯だから、読み始める位置に無いと意味がない。
-   破線の枠にしているのは「まだ形になっていない」を示すため。公開のボタンは
-   ページの下にあるので、色で急かさず、状態を伝えることだけに徹する。 */
+   見た目は公開後とほぼ同じなので、ページのいちばん上に置く。
+   破線の枠にしているのは「まだ形になっていない」を示すため。 */
 .draft-notice {
   display: flex;
   flex-direction: column;
@@ -2400,15 +2019,8 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
   color: var(--text-dim);
 }
 
-/* 帯の直後に操作が続くときは、そのあいだの区切り線を消す（同じ話の続きなので） */
-.draft-notice + .tournament-actions-row {
-  margin-top: 0.9rem;
-  padding-top: 0;
-  border-top: none;
-}
-
-/* エントリー済みの人にだけ出る、対戦環境（#setup）への案内。
-   主導線はあくまでエントリーなので、面も枠も持たせず本文の続きとして置く。
+/* エントリー済みの人にだけ出る、対戦環境（/setup/）への案内。
+   面も枠も持たせず本文の続きとして置く。
    ここを .panel やアクセント色の箱にすると広告の帯に見える（js/entries.js 参照）。 */
 .setup-prompt {
   display: flex;
@@ -2587,158 +2199,7 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
   }
 }
 
-/* チーム戦（2v2）のエントリー。チーム名と相方を決めないと登録できないので、
-   ボタン1つでは終わらず、押すとその場にフォームが開く。 */
-.team-entry {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.7rem;
-}
-
-/* フォームを開くと縦に伸びるので、隣の締切表示が上下中央に浮かないよう上揃えにする */
-.entry-cta:has(.team-entry) { align-items: flex-start; }
-
-.team-entry-status {
-  margin: 0;
-  font-weight: 600;
-}
-
-.team-entry-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
-  width: min(26rem, 100%);
-  padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface-2);
-}
-
-.team-entry-form .note { margin: 0; }
-
-/* 相方選び。選手が数十人になるとドロップダウンから探すのが辛いので、
-   大会作成画面の参加者選びと同じ「検索＋一覧」にしている。 */
-.partner-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-/* label ではないので、フォームの見出しの見た目を手で揃える */
-.partner-heading {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-dim);
-}
-
-.partner-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-/* 選んだ相手は、検索で一覧から消えても分かるように常に出しておく */
-.partner-chosen {
-  margin: 0;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--accent-bright);
-}
-
-.partner-chosen.is-empty {
-  font-weight: 400;
-  color: var(--text-faint);
-}
-
-.partner-picker .scroll-box { max-height: 200px; }
-.partner-picker .empty-hint { margin: 0.2rem 0; }
-
-/* ---- 「この大会の運営」を選ぶ欄（js/organizerPicker.js）----
-
-   相方選びと違って複数人を選ぶので、選んだ人を札で並べて外せるようにする。
-   検索結果は「押すと足す」ボタンの列。チェックボックスの一覧にしないのは、
-   選手が増えたときに全員ぶんの行を出さずに済ませるため。 */
-.organizer-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.organizer-field .note { margin: 0; }
-
-.organizer-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.organizer-chosen {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-  min-height: 2rem;
-}
-
-.organizer-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-/* 外せない札（自分）にだけ添える。ボタンが無いことの理由を1語で示す */
-.organizer-chip-note {
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--text-faint);
-}
-
-.organizer-chip-remove {
-  min-height: 0;
-  padding: 0 0.2rem;
-  border: none;
-  background: none;
-  color: var(--text-faint);
-  font-size: 0.95rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.organizer-chip-remove:hover { color: var(--loss); }
-
-.organizer-results {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.organizer-results .empty-hint { margin: 0.2rem 0; }
-
-.organizer-result {
-  min-height: 0;
-  padding: 0.3rem 0.7rem;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.organizer-result:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-/* エントリーはこのページの主目的。他のボタンより一回り大きくし、
+/* いちばん押してほしいボタン（エントリー状況のログイン）。他より一回り大きくし、
    発光をひとまわり強くして視線が最初に止まるようにする。 */
 .btn-entry {
   position: relative;
@@ -2810,7 +2271,6 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
   flex-wrap: wrap;
 }
 
-
 /* ---------------------------------------------------------------------------
    大会詳細の頭（画像ヘッダーと題）
 
@@ -2818,7 +2278,7 @@ body:has(#view-tournament-detail:not([hidden]) #tournament-entry-cta.is-docked) 
    大会詳細ページの最初の画面に出るものだけ ── 画像ヘッダー・大会名・共有ボタン。
    ここは <head> から読む style.css に置いておかないと、開いた直後に崩れて見える。
 
-   対戦表・対戦カード・チャット・ルームコードは、その画面を開くまで要らないので
+   対戦表・対戦カードは、その画面を開くまで要らないので
    css/bracket.css へ分けた（index.html の data-css と js/app.js の loadViewCss）。
    --------------------------------------------------------------------------- */
 
@@ -3003,8 +2463,7 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
    --------------------------------------------------------------------------- */
 
 /* 主導線ではないが、もめている最中に見つけられないと意味がないので、
-   目立たない灰色ではなく警告色の縁で置く。
-   対戦チャットの「運営に報告」も同じ札を使う（css/bracket.css から移した）。 */
+   目立たない灰色ではなく警告色の縁で置く。 */
 .btn-report {
   background: transparent;
   border: 1px solid var(--danger);
@@ -3479,48 +2938,9 @@ dialog h3 {
      絵は掴みであって主役ではないので、こちらを譲る。 */
   .detail-hero img { max-height: 14rem; }
 
-  /* 貼り付いた島の左右の余白。本文（section）の余白と揃える。
-     狭い画面ほど島の中身（ボタン）に幅を渡したいので、広い画面より詰める。 */
-  #tournament-entry-cta.is-docked {
-    padding: 0 1rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* 縦の狭い画面ではフォームを開いたときの上限も下げる。70svh のままだと、
-     チーム戦の島が画面のほとんどを覆って、下に何があるのか分からなくなる。 */
-  #tournament-entry-cta.is-docked > .entry-cta { max-height: 60svh; }
-
-  /* 主導線（エントリー）を横いっぱいにして押しやすくする。
-     高さは縮めない（詳細ページで一番押させたいボタンのため）。 */
-  .entry-cta > button,
-  .tournament-actions-row > button {
-    flex: 1 1 100%;
-    min-height: 2.75rem;
-  }
-
-  .entry-cta > .btn-entry,
-  .tournament-actions-row > .btn-entry { min-height: 3rem; }
-
-  .entry-cta > .team-entry,
-  .tournament-actions-row > .team-entry { width: 100%; }
-  .team-entry > button { width: 100%; }
-
-  /* 締切に段を渡さない。島の中では日時を出さず残り時間だけ（「締切まであと2日3時間」）
-     なので、狭い画面でも残り枠と並べて1行に収まる。ボタンが上の段を占めるぶん、
-     ここで段を増やすと島が3段になって、本文の上を大きく覆う。 */
-  .entry-cta > .entry-deadline { flex-basis: auto; }
-
-  .tournament-actions-row .row-actions {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .tournament-actions-row .row-actions button { flex: 1; }
-
   th, td { padding: 0.6rem 0.7rem; }
 
   .stat-value { font-size: 1.3rem; }
-
-  .setup-columns { gap: 1.25rem; }
 
   .dialog-actions { flex-direction: column-reverse; }
   .dialog-actions button { width: 100%; min-height: 2.75rem; }
@@ -3530,7 +2950,7 @@ dialog h3 {
   .inline-form > label { flex: 1 1 100%; }
   .inline-form > button { width: 100%; min-height: 2.75rem; }
 
-  /* ここにあったルームコード・チャット・キャラクター・一覧の絵の上書きは、
+  /* ここにあった対戦表・キャラクター・一覧の絵の上書きは、
      css/bracket.css と css/characters.css の末尾へ移した（上書きは上書きされる側と
      同じファイルに置く。離すと後から読まれたほうが勝ってしまう）。 */
 
@@ -3562,7 +2982,7 @@ dialog h3 {
 /* ===========================================================================
    ステージ（見せる面）
 
-   ホームと読み物ページだけが使う層。大会・対戦表・エントリー・チャットといった
+   ホームと読み物ページだけが使う層。大会・対戦表といった
    「使う面」には及ばせない ── スクロールに連動して要素が動く演出は、密度と即応が
    要る画面ではただの邪魔になるため。
 

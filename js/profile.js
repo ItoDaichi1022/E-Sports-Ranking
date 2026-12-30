@@ -243,7 +243,7 @@ export function renderProfileForm(
   bio.name = 'bio';
   bio.rows = 4;
   // 【上限を外さないこと】自己紹介はDB側では text（supabase/schema.sql）で長さの
-  // 制限が無い。チャットや通報（index.html）と同じ500文字にそろえてある。
+  // 制限が無い。通報（index.html）と同じ500文字にそろえてある。
   // 他の自由入力と違い、ここは選手ページを開いた人に配られる ── 上限が無いと、
   // 1人の長文が、その選手を見た全員の読み込みに乗り続ける。
   bio.maxLength = 500;

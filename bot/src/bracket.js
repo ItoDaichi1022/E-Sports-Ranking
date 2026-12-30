@@ -9,8 +9,7 @@ import { state } from '../../js/state.js';
 import { loadRankingData, UserError } from './db.js';
 
 // 締切時点のエントリーから { seeds, bracket } を作る。
-// ランキングの上位から順にシードにし、載っていない人はエントリー順で後ろに並べる
-// （js/entries.js の seedEntrants と同じ）。
+// ランキングの上位から順にシードにし、載っていない人はエントリー順で後ろに並べる。
 export async function buildBracket(env, t) {
   const data = await loadRankingData(env);
 

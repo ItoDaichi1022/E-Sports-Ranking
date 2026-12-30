@@ -1,12 +1,11 @@
 // 大会が「いま何を受け付けているか」を1か所で決める。
 //
 // 【なぜ切り出したか】
-//   同じ判断が、離れた3か所で要る。
-//     * エントリーボタンを押せるか（js/entries.js）
+//   同じ判断が、離れた2か所で要る。
 //     * 状態のバッジに何と書くか（js/app.js）
 //     * 構造化データの eventStatus に何を入れるか（js/seo.js → worker/index.js）
 //   それぞれの場所で `status === 'recruiting'` を書いていくと、定員や締切の扱いが
-//   少しずつ食い違う ── 画面には「募集中」と出ているのにボタンが押せない、
+//   少しずつ食い違う ── 画面には「締切を過ぎた」と出ているのに
 //   検索結果には「開催予定」と出るのに実は満員、といった形で表に出る。
 //   だから判断そのものはここに集め、呼ぶ側は結果を読むだけにする。
 //
@@ -21,9 +20,8 @@
 // 公開前の大会には、状態そのものを出さない ── タグが付くのは「公開する」を
 // 押した瞬間からで、そこで初めて「募集中」になる。
 //
-// 一度は「公開後の姿」をタグに出してみたが、これは間違いだった。公開前の
-// プレビューに「募集中」と出るので、まだ誰も入れないのに募集が始まったように
-// 見える。状態の言葉は、その状態に本当になってから出す。
+// 公開前に「募集中」と出すと、まだ誰も入れないのに募集が始まったように見える。
+// 状態の言葉は、その状態に本当になってから出す。
 // まだ公開されていないことは、ページ先頭の帯（js/entries.js の draftNotice）が言う。
 export const STATUS_LABELS = {
   recruiting: '募集中',
@@ -60,35 +58,26 @@ export function remainingSlots(tournament) {
 //   tone          … 色分けの手がかり（css の .status-chip.status-*）。
 //                   【色だけで意味を伝えない】label を必ず一緒に出すこと。
 //                   色の見え方は人によって違い、白黒印刷でも消える。
-//   canEnter      … いまエントリーを受け付けているか
-//   blockedReason … 受け付けていない理由。null なら理由を出す必要がない
 //   deadlineAt / deadlinePassed / remaining … 締切と残り枠（画面で使う）
 //
-// 【締切を過ぎてもエントリーは止めない】これは仕様。締め切ってブラケットを作るのは
-// 運営が押したときだけで（js/entries.js の closeRecruitmentAndStart）、時刻はその
-// 判断材料と、選手に見せる目安として置いている。集まりが悪ければ延ばす・早く揃えば
-// 早める、という判断は現場にあるもの。だからここでは canEnter を落とさず、
-// 「過ぎている」という事実だけを label と deadlinePassed で伝える ── 押せないように
-// 見せてしまうと、実際には入れる人を追い返すことになる。
+// 締切を過ぎるとボットが締め切って進行中に変える。「締切時刻を過ぎています」が出るのは、
+// それまでの短い間と、人数が足りずに運営が日程を変えるのを待っているあいだ。
 export function entryState(tournament, now = Date.now()) {
   const status = tournament?.status;
   const deadlineAt = entryDeadlineAt(tournament);
   const remaining = remainingSlots(tournament);
-  const unit = entrantUnit(tournament);
 
   const base = { deadlineAt, deadlinePassed: false, remaining };
 
   if (status === 'finished') {
     return {
       ...base, key: 'finished', label: '終了', tone: 'finished',
-      canEnter: false, blockedReason: 'この大会は終了しました。',
     };
   }
 
   if (status === 'running') {
     return {
       ...base, key: 'running', label: '進行中', tone: 'running',
-      canEnter: false, blockedReason: 'この大会はすでに始まっているため、エントリーは締め切られています。',
     };
   }
 
@@ -97,16 +86,13 @@ export function entryState(tournament, now = Date.now()) {
   if (status === 'draft') {
     return {
       ...base, key: 'draft', label: '', tone: 'draft',
-      canEnter: false, blockedReason: 'この大会はまだ公開されていません。',
     };
   }
 
-  // ここから先は募集中。押せなくなるのは定員に達したときだけ。
+  // ここから先は募集中。
   if (remaining === 0) {
     return {
       ...base, key: 'full', label: '定員に達しました', tone: 'pending',
-      canEnter: false,
-      blockedReason: `定員${tournament.capacity}${unit}に達したため、これ以上エントリーできません。`,
     };
   }
 
@@ -114,15 +100,11 @@ export function entryState(tournament, now = Date.now()) {
     return {
       ...base, deadlinePassed: true,
       key: 'deadline-passed', label: '締切時刻を過ぎています', tone: 'pending',
-      canEnter: true,
-      // 押せる状態なので blockedReason ではない。「まだ入れる」ことを伝える一文。
-      blockedReason: null,
     };
   }
 
   return {
     ...base, key: 'open', label: '募集中', tone: 'recruiting',
-    canEnter: true, blockedReason: null,
   };
 }
 

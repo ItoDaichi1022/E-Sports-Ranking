@@ -64,11 +64,7 @@ export const state = {
   // ホーム画面の運営からのお知らせ。pinned優先＋新しい順で並べて持つ。
   announcements: [],  // { id, title, body, imageUrl, pinned, createdAt, updatedAt }
 
-  // チャットからの運営への報告。RLSにより、運営には全件・一般の選手には
-  // 自分が出したものだけが入る（ゲストは空）。新しい順。
-  chatReports: [],    // { id, tournamentId, matchId, reporterId, body, createdAt, resolvedAt, resolvedBy }
-
-  // 選手ページからの通報。chatReports と同じくRLSで絞られ、運営には全件・
+  // 選手ページからの通報。RLSで絞られ、運営には全件・
   // 一般の選手には自分が出したものだけが入る（ゲストは空）。新しい順。
   // 通報された本人には自分宛ての通報は入らない（誰が通報したかを見せないため）。
   playerReports: [],  // { id, targetId, reporterId, reason, body, createdAt, resolvedAt, resolvedBy, resolution }
@@ -83,9 +79,6 @@ export const state = {
 
   // 回戦ごとの開始と配信台。行が無い回戦は「未開始・配信台未定」と同じ。
   rounds: [],         // { tournamentId, roundIndex, streamedMatchIds: [], startedAt, startedBy }
-
-  // 対戦ごとのルームコード。RLSにより当事者と運営にしか入らない（ゲスト・観戦者は空）。
-  roomCodes: [],      // { tournamentId, matchId, code, setBy, updatedAt }
 };
 
 // この大会の運営に指名されている選手のID。
@@ -104,7 +97,7 @@ export function roundState(tournamentId, roundIndex) {
   ) ?? { tournamentId, roundIndex, streamedMatchIds: [], startedAt: null, startedBy: null };
 }
 
-// 選手がゲームカウントを入力できるのは、運営がその回戦を開始してから。
+// 運営がその回戦を開始したか。
 export function isRoundStarted(tournamentId, roundIndex) {
   return Boolean(roundState(tournamentId, roundIndex).startedAt);
 }
@@ -112,21 +105,6 @@ export function isRoundStarted(tournamentId, roundIndex) {
 // この試合が配信台に乗っているか。
 export function isStreamedMatch(tournamentId, roundIndex, matchId) {
   return roundState(tournamentId, roundIndex).streamedMatchIds.includes(matchId);
-}
-
-// この試合のルームコード（無ければ null）。当事者と運営以外は常に null。
-export function matchRoomCode(tournamentId, matchId) {
-  return state.roomCodes.find(
-    (r) => r.tournamentId === tournamentId && r.matchId === matchId,
-  ) ?? null;
-}
-
-// 未対応の報告。大会だけ・特定の試合だけに絞れる。
-// 印を出すかどうかの判定はすべてこれを通す。
-export function openChatReports(tournamentId = null, matchId = null) {
-  return state.chatReports.filter((r) => !r.resolvedAt
-    && (tournamentId == null || r.tournamentId === tournamentId)
-    && (matchId == null || r.matchId === matchId));
 }
 
 // ---- 通報と利用停止（BAN）----

@@ -29,19 +29,19 @@
      【1200x630 の絵がまだ無い】いまの icon.png は正方形なので、大会のバナーが
      登録されていないページでは twitter:card を summary（小さい四角）に落としている
      （js/seo.js）。横長の共通画像を用意したら、そこの判定ごと見直すこと。 -->
-<meta name="description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。大会を開く・エントリーする・対戦表を追う。ログインなしで全部のぞけます。">
+<meta name="description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。対戦表・戦績・順位を、ログインなしで全部のぞけます。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="IgniteArena">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="IgniteArena｜どこでも熱く、遊べ。">
-<meta property="og:description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。大会を開く・エントリーする・対戦表を追う。ログインなしで全部のぞけます。">
-<meta property="og:image" content="/img/icon.png?v=216">
+<meta property="og:description" content="IgniteArenaは、大会の運営とランキングの集計をひとつにまとめた場所。対戦表・戦績・順位を、ログインなしで全部のぞけます。">
+<meta property="og:image" content="/img/icon.png?v=217">
 <meta name="twitter:card" content="summary_large_image">
 <!-- ブラウザのタブとスマートフォンのホーム画面のアイコン。
      img/README.md に置くべきファイルをまとめてある（差し替えるときはそこを参照）。
      タブはWebP。iOSのホーム画面（apple-touch-icon）だけはWebPを読まないのでPNGを残す。 -->
-<link rel="icon" href="/img/icon.webp?v=216" type="image/webp">
-<link rel="apple-touch-icon" href="/img/icon.png?v=216">
+<link rel="icon" href="/img/icon.webp?v=217" type="image/webp">
+<link rel="apple-touch-icon" href="/img/icon.png?v=217">
 <!-- 見出し・数字用フォント（同梱）。CSSより先に読ませてチラつきを抑える -->
 <link rel="preload" href="/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
 <!-- 大会の画像とデータの取りに行き先。CSSを読んでいるあいだに名前解決とTLSの
@@ -55,7 +55,7 @@
 <link rel="preconnect" href="https://zgqoeicdnneivzasneez.supabase.co" crossorigin>
 <!-- ?v= はキャッシュ更新用。デプロイするときは、このファイル内の ?v= の数字を
      すべて同じ値に上げる（`node scripts/check-cache-version.mjs` で確認できる）。 -->
-<link rel="stylesheet" href="/css/style.css?v=216">
+<link rel="stylesheet" href="/css/style.css?v=217">
 <!-- 【css/reveal.css はここで読まない】順位発表の画面（/reveal/・持ち主専用）だけで
      使う45KBで、しかもほとんどの人は一度も開かない。ここに <link> を置くと、
      ブラウザはそれを読み終えるまで最初の描画を始めないので、全員の表示が
@@ -189,7 +189,6 @@
       <!-- 対戦環境の案内。「はじめに」（サイトの使い方）とは役割が違うので、
            操作の話ではなく競技の話として2つ目のグループに置く -->
       <a href="/setup/" data-page="setup"><span class="nav-ja">対戦環境を整える</span><span class="nav-en">Setup</span></a>
-      <a href="/tournaments/new/" data-page="create" id="nav-tournament-link"><span class="nav-ja">大会作成</span><span class="nav-en">Create</span></a>
       <hr class="nav-sep">
       <a href="/entries/" data-page="entries"><span class="nav-ja">エントリー状況</span><span class="nav-en">My Entries</span></a>
       <a href="/profile/" data-page="profile"><span class="nav-ja">マイページ</span><span class="nav-en">Profile</span></a>
@@ -215,7 +214,7 @@
 <dialog id="login-dialog">
   <div id="login-panel">
     <h3>ログイン</h3>
-    <p class="note">ログインすると自分の選手プロフィールを編集し、大会にエントリーできます。</p>
+    <p class="note">ログインすると、自分の選手プロフィールの編集と、出場した大会の確認ができます。</p>
 
     <div class="oauth-buttons">
       <button type="button" id="discord-login-btn" class="btn-secondary">Discordでログイン</button>
@@ -264,8 +263,7 @@
 </dialog>
 
 <!-- 選手の通報。選手ページから開く。
-     大会を誰でも開けるようにしたぶん、もめごとの入口が対戦チャットの
-     「運営に報告」（当事者しか使えない）だけでは足りないため足した。
+     大会を誰でも開けるので、当事者でない人からの知らせも受けられるようにしてある。
      届いた通報は運営（サイトの持ち主）の画面にだけ並ぶ。中身は js/app.js。 -->
 <dialog id="report-dialog">
   <!-- 題と例文は開くときに js/app.js が入れ替える（選手／大会の2用途で使い回す） -->
@@ -290,7 +288,7 @@
     <label class="rules-field">
       状況（いつ・どの大会・何があったか）
       <textarea id="report-body-input" rows="5" maxlength="500"
-                placeholder="例: 〇月〇日の第5回大会の対戦チャットで、繰り返し暴言を受けました。"></textarea>
+                placeholder="例: 〇月〇日の第5回大会のDiscordのやりとりで、繰り返し暴言を受けました。"></textarea>
     </label>
     <p id="report-form-error" class="status-line error"></p>
     <div class="dialog-actions">
@@ -300,86 +298,10 @@
   </form>
 </dialog>
 
-<!-- 対戦カードごとのチャット。対戦表のどこからでも開くので、画面には属さない
-     ダイアログにしている。中身の出し入れは js/matchChat.js。 -->
-<dialog id="match-chat-dialog" class="dialog-chat">
-  <h3 id="match-chat-title"></h3>
-  <p id="match-chat-meta" class="meta-line"></p>
-  <p id="match-chat-error" class="status-line error" hidden></p>
-
-  <!-- 試合開始の合図。選手がこの画面で待っているのはこれなので、タブより上
-       （どちらのタブを開いていても目に入る位置）に大きく出す。
-       中身と状態の出し分けは js/matchChat.js の renderStartBanner。 -->
-  <div id="match-chat-start" class="chat-start" hidden></div>
-
-  <!-- 「待ち合わせて話す」と「結果を入れる」でタブを分ける。全部を1画面に積むと、
-       狭い画面ではどれも小さくなって、どこで何をするのか分からなくなる。
-       切り替えは js/matchChat.js（ゲームカウント欄が出ない試合ではタブごと隠す）。 -->
-  <div id="match-chat-tabs" class="chat-tabs" role="tablist">
-    <button type="button" id="match-chat-tab-talk" class="chat-tab is-active"
-            role="tab" aria-selected="true" aria-controls="match-chat-panel-talk">
-      チャット・ルームコード
-    </button>
-    <button type="button" id="match-chat-tab-result" class="chat-tab"
-            role="tab" aria-selected="false" aria-controls="match-chat-panel-result">
-      ゲームカウント<span id="match-chat-tab-dot" class="chat-tab-dot" hidden
-                          title="対応が必要です"></span>
-    </button>
-  </div>
-
-  <div id="match-chat-panel-talk" class="chat-panel" role="tabpanel"
-       aria-labelledby="match-chat-tab-talk">
-    <!-- ルームコード。チャットの発言に書くと会話に埋もれてさかのぼる羽目になるので、
-         専用の欄として一番上に見せる（中身は js/matchChat.js）。 -->
-    <div id="match-chat-room" class="chat-room-code" hidden></div>
-
-    <!-- 運営が見たときは、この対戦に届いている報告がここに並ぶ。
-         当事者には「報告済み」の控えだけが出る。 -->
-    <div id="match-chat-reports" class="chat-reports" hidden></div>
-
-    <div id="match-chat-log" class="chat-log"></div>
-
-    <p id="match-chat-closed-note" class="note" hidden>
-      この対戦は結果が確定したため、書き込みはできません。
-    </p>
-
-    <form id="match-chat-form" class="chat-form">
-      <input type="text" id="match-chat-input" maxlength="500"
-             placeholder="メッセージを入力" autocomplete="off" aria-label="メッセージ">
-      <button type="submit" id="match-chat-send-btn">送信</button>
-    </form>
-
-    <!-- もめたときに運営へ知らせる。押すと一言添える欄が開く。 -->
-    <form id="match-chat-report-form" class="chat-report-form" hidden>
-      <label>
-        運営に伝えること
-        <textarea id="match-chat-report-input" rows="3" maxlength="500"
-                  placeholder="例: 相手と連絡がつかず、対戦を始められません"></textarea>
-      </label>
-      <div class="row-actions">
-        <button type="submit" id="match-chat-report-send-btn">運営に送る</button>
-        <button type="button" id="match-chat-report-cancel-btn" class="btn-secondary">やめる</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- 当事者が自分の対戦のゲームカウントを入れる場所。
-       どちらが入れてもその場で確定する（中身は js/matchChat.js）。 -->
-  <div id="match-chat-panel-result" class="chat-panel" role="tabpanel"
-       aria-labelledby="match-chat-tab-result" hidden>
-    <div id="match-chat-result" class="chat-result" hidden></div>
-  </div>
-
-  <div class="dialog-actions">
-    <button type="button" id="match-chat-report-btn" class="btn-report">運営に報告</button>
-    <button type="button" id="match-chat-close-btn" class="btn-secondary">閉じる</button>
-  </div>
-</dialog>
-
 <main>
   <!-- class="stage" は「見せる面」の目印。この印が付いた画面にだけ、
        スクロール連動の視差とマスク開き（js/stage.js と css の「ステージ」節）が働く。
-       対戦表・エントリー・チャットのような密な画面には付けない ── そこで要素が
+       大会・対戦表のような密な画面には付けない ── そこで要素が
        動くと、読むのにも押すのにも邪魔になるため。 -->
   <section id="view-home" class="view stage">
     <!-- サイトの顔。名乗りだけを置き、説明文は書かない。
@@ -457,7 +379,7 @@
                いまは quality 80 で 37.0KB。幅を 700px にすると同じ quality でも
                60KB になるので、幅も quality も上げ下げして実測すること。 -->
           <img class="hero-game-logo" id="hero-game-logo" fetchpriority="high"
-               src="/img/game-logo.webp?v=216" alt="" width="466" height="429">
+               src="/img/game-logo.webp?v=217" alt="" width="466" height="429">
         </div>
 
         <p class="hero-eyebrow">Tournament &amp; Ranking</p>
@@ -543,7 +465,7 @@
       </div>
       <p class="home-lead reveal">
         IgniteArenaは、大会の運営もランキングの集計もひとつにまとめたサイトです。
-        出たい大会にその場で名乗れて、出るほどに戦績が積み上がります。
+        大会はDiscordで進み、対戦表と戦績はここに残っていきます。
         本気で頂点を目指す大規模大会から、仲間と楽しむエンジョイ大会まで、ここから生まれています。
       </p>
 
@@ -566,8 +488,8 @@
           <span class="home-step-num">02</span>
           <div class="home-step-body">
             <p class="home-step-label">Enter</p>
-            <h3 class="home-step-title">出たい大会に、その場で名乗る</h3>
-            <p>選手登録をすませておけば、募集中の大会にボタン1つで参加表明。気が変わっても募集のあいだは取り消せます。</p>
+            <h3 class="home-step-title">Discordで、ボタン1つで名乗る</h3>
+            <p>出たい大会には、Discordのボタンで参加表明。対戦の案内も結果の報告もそのまま届くので、迷わず戦えます。</p>
           </div>
         </li>
         <li class="home-step reveal">
@@ -621,12 +543,12 @@
   </section>
 
   <!-- 初めての人向けの使い方。中身は pages/guide.html（初回に開いたとき読み込む） -->
-  <section id="view-guide" class="view stage" hidden data-src="/pages/guide.html?v=216" data-css="/css/guide.css?v=216"></section>
+  <section id="view-guide" class="view stage" hidden data-src="/pages/guide.html?v=217" data-css="/css/guide.css?v=217"></section>
 
   <!-- 本番までの環境づくり（回線・コントローラ）。中身は pages/setup.html。
        エントリー済みの大会詳細から誘導する（js/entries.js の setupPrompt）。
        楽天アフィリエイトのリンクを含むので、広告である旨の明示がページ冒頭にある。 -->
-  <section id="view-setup" class="view stage" hidden data-src="/pages/setup.html?v=216" data-css="/css/guide.css?v=216"></section>
+  <section id="view-setup" class="view stage" hidden data-src="/pages/setup.html?v=217" data-css="/css/guide.css?v=217"></section>
 
   <!-- 大会の一覧。募集中・進行中・終了をタブで切り替える（#tournaments/{タブ名}）。
        「履歴」ページに進行中が混ざる分かりにくさを避けるため、状態ごとの
@@ -645,24 +567,6 @@
     </div>
     <p class="note" id="tournaments-note"></p>
     <div id="tournaments-list"></div>
-
-    <!-- 大会作成への入口。画面の右下に貼り付く丸い＋。
-         メニュー（☰）の中にしか入口が無かったので、大会を見に来た人が
-         「自分でも開ける」ことに気づく機会が無かった。ここは、その気になった人が
-         必ず通る場所 ── 出たい大会を探して、無かった直後。
-
-         【この <section> の中に置くこと】position: fixed だが、他のページへ移れば
-         この節ごと hidden になるので一緒に消える（対戦表の「あなたの対戦」と同じ作り）。
-         body 直下に置くと、全ページに出てしまう。
-
-         出す条件はメニューの「大会作成」とそろえる（js/app.js の applyAuthUI）。
-         選手登録がまだの人と利用停止中の人には出さない ── 押しても作れない
-         入口を出すと、断られるために押させることになる。
-
-         中身（＋のアイコン）は js/app.js が入れる。文字が無いので
-         aria-label と title は必須（js/icons.js の注記を参照）。 -->
-    <a class="fab-create" id="tournaments-create-link" href="/tournaments/new/"
-       title="大会を作成" aria-label="大会を作成" hidden></a>
   </section>
 
   <!-- エントリー状況（自分の大会のまとめ）。マイページはプロフィールの場所なので、
@@ -679,7 +583,7 @@
     <div id="entries-content"></div>
   </section>
 
-  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=216">
+  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=217">
     <div class="page-head">
       <p class="page-eyebrow">Profile</p>
       <h1 id="profile-title">マイページ</h1>
@@ -705,202 +609,17 @@
     </div>
   </section>
 
-  <section id="view-tournament" class="view" hidden>
-    <div class="page-head">
-      <p class="page-eyebrow">Create</p>
-      <h1>大会作成</h1>
-    </div>
-
-    <!-- novalidate にしてあるのは、足りない欄を1か所にまとめて出すため
-         （js/app.js の validateTournamentForm）。ブラウザ標準の吹き出しは
-         1件ずつしか出ないうえ、参加者の選択のような「入力欄ではないもの」を
-         見てくれない ── 標準と自作が交互に出ると、何件残っているのか分からない。
-         required は残す（読み上げに必須だと伝わる）。 -->
-    <form id="tournament-form" class="inline-form panel" novalidate>
-      <label>
-        大会名 <span class="required-tag">必須</span>
-        <input type="text" id="tournament-name-input" placeholder="例: 第1回大会" required>
-      </label>
-      <!-- 開催日時。時刻まで入れられる（DBは timestamptz。supabase/migration-026.sql）。
-           datetime-local が返すのも受け取るのも「地域時刻の文字列」なので、
-           DBとのやりとりでは js/util.js の fromDateTimeLocalValue /
-           toDateTimeLocalValue を必ず通すこと（素の値を渡すと9時間ずれる）。 -->
-      <label>
-        開催日時
-        <input type="datetime-local" id="tournament-date-input">
-      </label>
-      <!-- エントリー締切。掲げるための時刻で、これを過ぎても自動では締まらない
-           （締め切ってブラケットを作るのは運営の操作のまま。js/entries.js の説明を参照）。
-
-           【開催日時のすぐ下に置くこと】決めるのは「いつやるか」と「いつまで集めるか」で、
-           この2つは必ず前後関係を見ながら入れる。離して置くと、締切の欄に来たときには
-           開催日が画面の外にあって、何日前に締めるつもりだったのかを思い出す手間が要る。 -->
-      <label class="deadline-field">
-        エントリー締切（任意）
-        <input type="datetime-local" id="tournament-deadline-input">
-        <span class="field-note">
-          募集ページと大会ページに「あと○日」と出ます。
-          時刻が来ても自動では締まりません（締め切るのは運営の操作のままです）。
-        </span>
-      </label>
-      <!-- 対戦方法はランキング反映の条件になる（16人以上 かつ 1v1／リレー かつ
-           配信元がYouTube。加えて下の「ランキングへの反映」を外していないこと）。
-           あとから変えられるが、既定を空にして運営に必ず選ばせる。 -->
-      <label>
-        対戦方法 <span class="required-tag">必須</span>
-        <select id="tournament-match-type-input" required>
-          <option value="">選択してください</option>
-          <option value="1v1">1v1（ランキング反映対象）</option>
-          <option value="relay">リレー（ランキング反映対象）</option>
-          <option value="2v2">2v2（チーム戦）</option>
-          <option value="other">その他</option>
-        </select>
-      </label>
-      <label id="tournament-match-type-note-field" hidden>
-        対戦方法の説明
-        <input type="text" id="tournament-match-type-note-input" placeholder="例: 3人チーム戦">
-      </label>
-      <!-- ランキングへの反映。条件（16人以上・1v1／リレー・YouTube配信）を満たしていても、
-           運営が外せる逃げ道。エキシビションや練習会のための欄なので、既定は入り。
-           あとから大会情報の編集でも変えられる。 -->
-      <fieldset class="ranking-opt-field">
-        <legend>ランキングへの反映</legend>
-        <label class="checkbox-inline">
-          <input type="checkbox" id="tournament-ranking-opt-in-input" checked>
-          条件を満たしたらランキングに反映する
-        </label>
-        <p class="note">
-          条件は「参加16人以上」かつ「対戦方法が1v1またはリレー」かつ
-          「配信元がYouTubeのURL」です。
-          外すと、条件を満たしていてもこの大会の試合はスコアに影響しません（戦歴には残ります）。
-          エキシビションや練習会などに使えます。
-        </p>
-      </fieldset>
-      <label>
-        定員（任意・空欄なら無制限）
-        <input type="number" id="tournament-capacity-input" min="2" placeholder="例: 32">
-      </label>
-      <!-- 配信元はランキング反映の条件（③）でもある。任意の欄のままにしてあるのは、
-           ランキングに乗せない大会 ── 練習会や身内の大会 ── を開けなくしないため。 -->
-      <label class="stream-field">
-        配信元（任意・URL）
-        <input type="url" id="tournament-stream-input" placeholder="例: https://www.youtube.com/@yourchannel/live">
-        <span class="field-note">
-          ランキングに反映するにはYouTubeのURL（youtube.com / youtu.be）が必要です。
-          他のサイトのURLや未入力でも大会は開けますが、スコアには反映されません。
-        </span>
-      </label>
-      <label class="rules-field">
-        ルール（任意）
-        <textarea id="tournament-rules-input" rows="4" placeholder="例: 3本先取、キャラ1人縛りなし、持ちキャラ変更は大会中1回まで"></textarea>
-      </label>
-      <!-- この大会の運営。作った人は自動で入り、外せない（js/organizerPicker.js）。
-           ここで指名した人にだけ、この大会の対戦表・回戦の開始・結果の確定が開く。 -->
-      <div class="organizer-field">
-        <span class="field-label-text">この大会の運営</span>
-        <div id="tournament-organizers"></div>
-        <p class="note">
-          当日いっしょに進行してくれる人を指名できます。指名された人は、この大会の
-          対戦表・回戦の開始・結果の確定・チャットの管理ができるようになります
-          （他の大会には影響しません）。あとから大会情報の編集で足せます。
-        </p>
-      </div>
-      <!-- 三位決定戦。ブラケットを作るときに準決勝の敗者どうしの試合を足すかどうかで、
-           あとから切り替えても表は作り直されないので、作成時にだけ決める。 -->
-      <fieldset class="third-place-field">
-        <legend>三位決定戦</legend>
-        <label class="checkbox-inline">
-          <input type="checkbox" id="tournament-third-place-input">
-          準決勝の敗者どうしで3位を決める
-        </label>
-        <p class="note">行わない場合、準決勝で負けた2人はどちらも「ベスト4」になります。参加が4人（4チーム）未満のときは、準決勝の敗者がそろわないため行いません。</p>
-      </fieldset>
-      <label class="image-field">
-        画像（任意・5MBまで）
-        <input type="file" id="tournament-image-input" accept="image/png,image/jpeg,image/webp,image/gif">
-      </label>
-      <div class="image-preview-row">
-        <img id="tournament-image-preview" class="image-preview" alt="" hidden>
-        <button type="button" id="tournament-image-remove-btn" class="btn-secondary" hidden>画像を外す</button>
-      </div>
-
-      <fieldset class="entry-mode">
-        <legend>参加者の集め方</legend>
-        <label class="checkbox-inline">
-          <input type="radio" name="entry-mode" value="recruit" checked>
-          エントリーを募集する（選手が自分で参加登録）
-        </label>
-        <label class="checkbox-inline">
-          <input type="radio" name="entry-mode" value="manual">
-          運営が参加者を直接選ぶ
-        </label>
-        <!-- 2v2はチーム名と組み合わせを決める必要があり、この欄では扱えないので
-             対戦方法に2v2を選ぶと上の選択肢を閉じる（js/app.js の syncEntryModeForMatchType）。 -->
-        <p class="note">2v2は選手を並べるだけではチームを組めないため、「エントリーを募集する」でのみ作成できます。</p>
-      </fieldset>
-
-      <div id="manual-participants" hidden>
-        <div class="setup-columns">
-          <div class="setup-column">
-            <h2>参加者を選択</h2>
-            <input type="text" id="participant-search-input" placeholder="選手を検索（ID・プレイヤー名）">
-            <div id="participant-checkboxes" class="scroll-box"></div>
-          </div>
-          <div class="setup-column">
-            <h2>シード順（上が1位シード）<span id="selected-count" class="selected-count"></span></h2>
-            <div class="seed-actions">
-              <button type="button" id="shuffle-btn" class="btn-secondary">ランダムに並び替え</button>
-              <button type="button" id="seed-by-ranking-btn" class="btn-secondary">ランキング順に並び替え</button>
-            </div>
-            <ol id="selected-participant-list" class="scroll-box"></ol>
-          </div>
-        </div>
-      </div>
-
-      <!-- 【文言をモードで変えないこと】以前はエントリー募集なら「大会を作成」、
-           運営が直接選ぶなら「ブラケットを生成」と出し分けていた。どちらも
-           やることは同じ（非公開の大会を作って、そのページへ移る）なのに、
-           「ブラケットを生成」は作成そのものを隠してしまい、押した人には
-           何が起きたのか分からなかった。ここは行き先だけを言う。
-
-           押した先はプレビュー ── 公開後とほぼ同じ見た目の大会ページで、
-           違うのは先頭に「まだ公開されていません」の帯が乗ることと、
-           状態のタグ（募集中）がまだ付かないことだけ。 -->
-
-      <!-- 足りない欄の一覧（中身は js/app.js の showTournamentFormErrors）。
-           【ボタンの真上に置くこと】この form は縦に長い。先頭に出すと、押した人の
-           目の前（画面の下）には何も起きず、直すべき場所も分からないまま
-           「押しても反応しない」ように見える。 -->
-      <p id="tournament-form-error" class="form-message error" role="alert" hidden></p>
-      <button type="submit" id="tournament-submit-btn">確認する</button>
-    </form>
-    <!-- 作った大会は運営が公開するまで選手にもゲストにも見えない
-         （画面で隠すだけでなく、DBが行そのものを返さない。
-         supabase/migration-022.sql）。作成直後はその大会のページへ移る。 -->
-    <p class="note">
-      押すと大会ページの<strong>プレビュー</strong>へ移ります。まだ<strong>公開されておらず</strong>、
-      見えるのはこの大会の運営だけです（大会一覧にも共有リンクにも出ません）。
-      内容を確かめてから、そのページの<strong>「公開する」</strong>を押すと選手に公開されます。
-      エントリー制の場合、募集を締め切るとその時点の戦績でシードが決まります。
-    </p>
-  </section>
-
   <!-- 大会詳細。上から 画像 → 大会名 → 大会情報／ルールのタブ。
        対戦表と出場選手一覧は別ページに分けてあり、その入口は「大会情報」タブの
        いちばん上に入る（実物の <a> はこのファイルの下のほうにあり、
-       js/app.js が移してくる）。
-       エントリーの島だけは本文の流れから外し、画面の下端に貼り付ける
-       （どこまで読んでも押せるように。#tournament-entry-cta）。 -->
+       js/app.js が移してくる）。 -->
   <!-- 参加メンバー一覧の1枠は対戦カードそのままなので、対戦表のCSSが要る
        （data-css / js/app.js の loadViewCss）。対戦表を開いても読み直さない。 -->
-  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=216">
+  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=217">
     <a class="back-link" id="tournament-back-link" href="/tournaments/">← 大会一覧へ</a>
 
     <!-- 公開前の帯（運営だけが見る。中身は js/entries.js の draftNotice）。
-         【いちばん上に置くこと】ここは公開後とまったく同じ見た目のページ
-         ＝プレビューなので、状態のタグまで「募集中」と出る。それを読む前に
-         「まだ公開されていない」が目に入らないと、公開したつもりで放置される。
-         公開のボタンはページの下（#tournament-actions）にあり、この帯が案内する。 -->
+         見た目は公開後とほぼ同じなので、いちばん上で言い切る。 -->
     <div id="tournament-draft-notice"></div>
 
     <!-- 大会画像のヘッダー。画像が無い大会ではJSが丸ごと隠す。 -->
@@ -919,19 +638,17 @@
       </div>
       <div class="row-actions">
         <!-- 共有は運営でなくても押せる（選手が仲間を誘うためのもの）ので、
-             運営だけの歯車より前に置く。配るのは大会ページのURLそのもので、
+             歯車より前に置く。配るのは大会ページのURLそのもので、
              XやDiscordに貼ると大会画像と大会名が出る（js/app.js の shareTournament）。
              中身（矢印のアイコン）は js/app.js の resetShareBtn が入れる。押した直後だけ
              チェックに変わるので、ここには置かずJS側で一本化している。 -->
         <button type="button" id="tournament-share-btn" class="btn-secondary tournament-share-btn"
                 title="共有" aria-label="共有"></button>
-        <!-- 歯車の中身は、見ている人がこの大会の運営かどうかで入れ替わる
-             （出し分けは js/app.js の canManageTournament）。
+        <!-- 歯車の中身は、見ている人によって入れ替わる
+             （出し分けは js/app.js の syncTournamentManageMenu）。
 
-             運営 … 大会情報を編集／大会を削除
-                    押す機会は大会に一度あるかどうかで、出しっぱなしにすると
-                    「削除」が常に指の届くところに居ることになる。
-             それ以外 … この大会を通報する
+             サイトの運営 … 大会を削除（通報された大会の後始末）
+             この大会の運営でない登録選手 … この大会を通報する
                     開いたきり進行しない大会や、規約に反する内容の大会を、
                     その大会の運営を通さずサイト全体の運営へ知らせる経路。
 
@@ -941,105 +658,16 @@
                   aria-haspopup="true" aria-expanded="false" aria-controls="tournament-manage-list"
                   title="この大会について" aria-label="この大会について"></button>
           <div class="action-menu-list" id="tournament-manage-list" hidden>
-            <button type="button" id="tournament-edit-btn">大会情報を編集</button>
             <button type="button" id="tournament-delete-btn" class="action-menu-danger">大会を削除</button>
             <button type="button" id="tournament-report-btn" class="action-menu-danger">この大会を通報する</button>
           </div>
         </div>
       </div>
     </div>
-    <form id="tournament-edit-form" class="inline-form" hidden>
-      <label>
-        大会名
-        <input type="text" id="tournament-edit-name-input" required>
-      </label>
-      <label>
-        開催日時
-        <input type="datetime-local" id="tournament-edit-date-input">
-      </label>
-      <!-- 締切は開催日時のすぐ下。並びは大会作成のフォームとそろえる ──
-           同じものを直す欄が、作るときと直すときで違う順に並んでいると、
-           作った本人が自分の入れた値を探すことになる。 -->
-      <label class="deadline-field">
-        エントリー締切（任意）
-        <input type="datetime-local" id="tournament-edit-deadline-input">
-        <span class="field-note">
-          募集ページと大会ページに「あと○日」と出ます。
-          時刻が来ても自動では締まりません（締め切るのは運営の操作のままです）。
-        </span>
-      </label>
-      <label>
-        対戦方法
-        <select id="tournament-edit-match-type-input" required>
-          <option value="">選択してください</option>
-          <option value="1v1">1v1（ランキング反映対象）</option>
-          <option value="relay">リレー（ランキング反映対象）</option>
-          <option value="2v2">2v2（チーム戦）</option>
-          <option value="other">その他</option>
-        </select>
-      </label>
-      <label id="tournament-edit-match-type-note-field" hidden>
-        対戦方法の説明
-        <input type="text" id="tournament-edit-match-type-note-input" placeholder="例: 3人チーム戦">
-      </label>
-      <!-- 切り替えても公開済みのランキングは作り直されない（あれは集計時点の写し）。
-           次にランキングを作成したときから効く ── 対戦方法を直したときと同じ。 -->
-      <fieldset class="ranking-opt-field">
-        <legend>ランキングへの反映</legend>
-        <label class="checkbox-inline">
-          <input type="checkbox" id="tournament-edit-ranking-opt-in-input">
-          条件を満たしたらランキングに反映する
-        </label>
-        <p class="note">
-          外すと、条件（参加16人以上・1v1／リレー・配信元がYouTube）を満たしていても
-          スコアに影響しません。変更は次にランキングを作成したときから反映されます。
-        </p>
-      </fieldset>
-      <label>
-        定員（任意・空欄なら無制限）
-        <input type="number" id="tournament-edit-capacity-input" min="2" placeholder="例: 32">
-      </label>
-      <label class="stream-field">
-        配信元（任意・URL）
-        <input type="url" id="tournament-edit-stream-input" placeholder="例: https://www.youtube.com/@yourchannel/live">
-        <span class="field-note">
-          ランキングに反映するにはYouTubeのURL（youtube.com / youtu.be）が必要です。
-          変更は次にランキングを作成したときから反映されます。
-        </span>
-      </label>
-      <label class="rules-field">
-        ルール（任意）
-        <textarea id="tournament-edit-rules-input" rows="4"></textarea>
-      </label>
-      <!-- この大会の運営。自分は外せない（外すと自分の大会を編集できなくなる）。 -->
-      <div class="organizer-field">
-        <span class="field-label-text">この大会の運営</span>
-        <div id="tournament-edit-organizers"></div>
-        <p class="note">
-          指名された人は、この大会の対戦表・回戦の開始・結果の確定・チャットの管理が
-          できるようになります（他の大会には影響しません）。
-        </p>
-      </div>
-      <label class="image-field">
-        画像（任意・5MBまで）
-        <input type="file" id="tournament-edit-image-input" accept="image/png,image/jpeg,image/webp,image/gif">
-      </label>
-      <div class="image-preview-row">
-        <img id="tournament-edit-image-preview" class="image-preview" alt="" hidden>
-        <button type="button" id="tournament-edit-image-remove-btn" class="btn-secondary" hidden>画像を外す</button>
-      </div>
-      <button type="submit">保存</button>
-      <button type="button" id="tournament-edit-cancel-btn" class="btn-secondary">キャンセル</button>
-    </form>
-    <!-- エントリーの導線。募集中の大会でだけJSが中身を入れる（js/entries.js の
-         renderEntryCta）。中身が入ると is-docked が付いて画面の下端に貼り付く ──
-         ルールや出場者を読みに下へ行っても、決め所が画面の外へ出ないようにするため。
-         枠そのものをここに置いてあるのは、読み込み中の仮置き（対戦表・出場選手一覧へ
-         の入口2枚ぶん）をこの位置＝本文の流れに出すため。
-         【エントリーの入口はここ1つだけ】下の #tournament-actions には運営の操作
-         （公開する・締め切る）しか置かない。2か所に出すと、片方を押したあとに
-         もう片方が残って「まだ押していない」ように見える。 -->
-    <div id="tournament-entry-cta" hidden></div>
+    <!-- エントリーの案内と締切。募集中の大会でだけJSが中身を入れる（js/entries.js の
+         renderEntryNote）。読み込み中は仮置き（対戦表・出場選手一覧への入口2枚ぶん）を
+         ここに出す（js/app.js の renderTournamentDetailLoading）。 -->
+    <div id="tournament-entry-note" hidden></div>
 
     <!-- 【この2枚は出る場所がここではない】対戦表と出場選手一覧への入口は、
          下の #tournament-info の「大会情報」タブの中（表のすぐ上）へ、
@@ -1059,7 +687,7 @@
 
     <!-- 出場選手一覧（#entrants/{大会ID}）への入口。対戦表と同じく別ページに
          分けてある ── 32枠64枠の顔ぶれをこのページに直に並べると、その下の
-         大会情報とエントリーの操作が画面から押し出されてしまうため。
+         大会情報が画面から押し出されてしまうため。
          エントリーが1つも無い大会ではJSが隠す。 -->
     <a class="link-card" id="entrants-link" href="/" hidden>
       <span class="link-card-main">
@@ -1070,24 +698,17 @@
     </a>
 
     <div id="tournament-info" class="tournament-info"></div>
-
-    <!-- 運営の募集操作（公開する・締め切ってブラケット生成・準備中の案内）。
-         押す機会は大会に一度あるかどうかなので、ページの最後でよい。
-         エントリーは上の #tournament-entry-cta が受け持つ。 -->
-    <div id="tournament-actions"></div>
   </section>
 
   <!-- ブラケット（対戦表）。大会詳細から分けて、対戦表だけに集中できるようにする。 -->
-  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=216">
+  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=217">
     <a class="back-link" id="bracket-back-link" href="/tournaments/">← 大会へ</a>
     <h1 id="bracket-title"></h1>
     <p id="bracket-meta" class="meta-line"></p>
-    <!-- 出場している人にだけ出す使い方の案内。自分の対戦を開く入口は画面下端に
-         貼り付く「あなたの対戦」（js/bracketView.js が bracket-container に入れる）。
-         ここでは、選手名を押すとプロフィールへ行くことを伝える。 -->
+    <!-- 出場している人にだけ出す見方の案内 -->
     <p id="bracket-own-hint" class="bracket-own-hint" hidden></p>
-    <!-- 運営が自動生成された組み合わせを直すための欄（中身は js/app.js） -->
-    <div id="bracket-admin-tools" class="bracket-admin-tools" hidden></div>
+    <!-- 配信用スコアボードへの入口。大会の運営にだけ出す（js/app.js の renderScoreboardLinks） -->
+    <div id="bracket-scoreboard" class="scoreboard-links" hidden></div>
     <div id="bracket-container"></div>
     <div id="result-section" class="result-section"></div>
   </section>
@@ -1096,7 +717,7 @@
        （「あの人は出ているか」を探すためのページなので、シード順にはしていない）。
        1枠ずつの見た目は対戦表の対戦カードと同じにしてある（js/bracketView.js の
        buildEntrantRow）── ここで見た枠が、そのまま対戦表の中で見つかるように。 -->
-  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=216">
+  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=217">
     <a class="back-link" id="entrants-back-link" href="/tournaments/">← 大会の詳細へ</a>
     <h1 id="entrants-title"></h1>
     <p id="entrants-meta" class="meta-line"></p>
@@ -1120,11 +741,11 @@
        .scoreboard-only が付き、ヘッダー・ナビ・フッター・導入の演出・背景まで
        すべて消える（css/style.css の同名の節）。背景が透けていなければ、
        中継の画に黒い長方形が貼り付いてしまうため。 -->
-  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=216">
+  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=217">
     <div id="scoreboard-root"></div>
   </section>
 
-  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=216">
+  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=217">
     <button type="button" id="player-back-btn" class="back-link as-button">← 戻る</button>
     <div id="player-detail"></div>
   </section>
@@ -1135,7 +756,7 @@
        以前はここにランキングの表と公開の操作も置いていたが、順位はお知らせで
        発表する形にしたので、サイトに常設するのは「選手を探せること」だけにした。
        集計と発表そのものは順位発表の画面（#reveal・持ち主専用）に集約してある。 -->
-  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=216">
+  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=217">
     <div class="page-head">
       <p class="page-eyebrow">Players</p>
       <h1>選手</h1>
@@ -1182,7 +803,7 @@
        中身は js/reveal.js、見た目は css/reveal.css。 -->
   <!-- data-css: この画面を初めて開いたときにだけ読むCSS（js/app.js の loadViewCss）。
        ?v= は他と同じ版数にそろえること（scripts/check-cache-version.mjs が確認する）。 -->
-  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=216">
+  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=217">
     <div id="reveal-setup">
       <div class="page-head">
         <p class="page-eyebrow">Reveal</p>
@@ -1284,7 +905,7 @@
              2本目に data-src を持たせていないのは、2本が同時に15MBを取りに行くのを
              避けるため ── 1本目が流せる状態になってから js/reveal.js が src を渡す。
              そのときには実体がブラウザのキャッシュにあるので、取り直しは起きない。 -->
-        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=216"
+        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=217"
                muted playsinline preload="none" aria-hidden="true"></video>
         <video id="reveal-bg-b" class="reveal-bg"
                muted playsinline preload="auto" aria-hidden="true"></video>
@@ -1303,9 +924,9 @@
 
   <!-- 規約類。中身は pages/terms.html と pages/privacy.html
        （どちらもフッターから開く。初回に開いたとき読み込む） -->
-  <section id="view-terms" class="view legal stage" hidden data-src="/pages/terms.html?v=216" data-css="/css/legal.css?v=216"></section>
+  <section id="view-terms" class="view legal stage" hidden data-src="/pages/terms.html?v=217" data-css="/css/legal.css?v=217"></section>
 
-  <section id="view-privacy" class="view legal stage" hidden data-src="/pages/privacy.html?v=216" data-css="/css/legal.css?v=216"></section>
+  <section id="view-privacy" class="view legal stage" hidden data-src="/pages/privacy.html?v=217" data-css="/css/legal.css?v=217"></section>
 
 </main>
 
@@ -1336,7 +957,7 @@
      実行されるため、この行は必ず下の app.js より先に走る。
      js/supabaseClient.js は window.supabase がある前提で書いてあるので、
      この順番が崩れると起動時に例外で止まる ── 動かすときは必ずそこを確かめること。 -->
-<script defer src="/js/vendor/supabase.js?v=216"></script>
+<script defer src="/js/vendor/supabase.js?v=217"></script>
 
 <!-- キャッシュ更新用の版数を1か所にまとめる。
      app.js の src だけに ?v= を付けても、app.js が import する各モジュールのURLは
@@ -1348,38 +969,36 @@
 <script type="importmap">
 {
   "imports": {
-    "/js/auth.js":           "/js/auth.js?v=216",
-    "/js/bracket.js":        "/js/bracket.js?v=216",
-    "/js/bracketView.js":    "/js/bracketView.js?v=216",
-    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=216",
-    "/js/characterData.js":  "/js/characterData.js?v=216",
-    "/js/characterFocus.js": "/js/characterFocus.js?v=216",
-    "/js/characterPicker.js": "/js/characterPicker.js?v=216",
-    "/js/characters.js":     "/js/characters.js?v=216",
-    "/js/db.js":             "/js/db.js?v=216",
-    "/js/entries.js":        "/js/entries.js?v=216",
-    "/js/formDraft.js":      "/js/formDraft.js?v=216",
-    "/js/icons.js":          "/js/icons.js?v=216",
-    "/js/imageUrl.js":       "/js/imageUrl.js?v=216",
-    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=216",
-    "/js/intro.js":          "/js/intro.js?v=216",
-    "/js/matchChat.js":      "/js/matchChat.js?v=216",
-    "/js/organizerPicker.js": "/js/organizerPicker.js?v=216",
-    "/js/playerStats.js":    "/js/playerStats.js?v=216",
-    "/js/players.js":        "/js/players.js?v=216",
-    "/js/profile.js":        "/js/profile.js?v=216",
-    "/js/ranking.js":        "/js/ranking.js?v=216",
-    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=216",
-    "/js/reveal.js":         "/js/reveal.js?v=216",
-    "/js/router.js":         "/js/router.js?v=216",
-    "/js/scoreboard.js":     "/js/scoreboard.js?v=216",
-    "/js/seo.js":            "/js/seo.js?v=216",
-    "/js/stage.js":          "/js/stage.js?v=216",
-    "/js/state.js":          "/js/state.js?v=216",
-    "/js/supabaseClient.js": "/js/supabaseClient.js?v=216",
-    "/js/tournamentState.js": "/js/tournamentState.js?v=216",
-    "/js/tournamentTier.js": "/js/tournamentTier.js?v=216",
-    "/js/util.js":           "/js/util.js?v=216"
+    "/js/auth.js":           "/js/auth.js?v=217",
+    "/js/bracket.js":        "/js/bracket.js?v=217",
+    "/js/bracketView.js":    "/js/bracketView.js?v=217",
+    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=217",
+    "/js/characterData.js":  "/js/characterData.js?v=217",
+    "/js/characterFocus.js": "/js/characterFocus.js?v=217",
+    "/js/characterPicker.js": "/js/characterPicker.js?v=217",
+    "/js/characters.js":     "/js/characters.js?v=217",
+    "/js/db.js":             "/js/db.js?v=217",
+    "/js/entries.js":        "/js/entries.js?v=217",
+    "/js/formDraft.js":      "/js/formDraft.js?v=217",
+    "/js/icons.js":          "/js/icons.js?v=217",
+    "/js/imageUrl.js":       "/js/imageUrl.js?v=217",
+    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=217",
+    "/js/intro.js":          "/js/intro.js?v=217",
+    "/js/playerStats.js":    "/js/playerStats.js?v=217",
+    "/js/players.js":        "/js/players.js?v=217",
+    "/js/profile.js":        "/js/profile.js?v=217",
+    "/js/ranking.js":        "/js/ranking.js?v=217",
+    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=217",
+    "/js/reveal.js":         "/js/reveal.js?v=217",
+    "/js/router.js":         "/js/router.js?v=217",
+    "/js/scoreboard.js":     "/js/scoreboard.js?v=217",
+    "/js/seo.js":            "/js/seo.js?v=217",
+    "/js/stage.js":          "/js/stage.js?v=217",
+    "/js/state.js":          "/js/state.js?v=217",
+    "/js/supabaseClient.js": "/js/supabaseClient.js?v=217",
+    "/js/tournamentState.js": "/js/tournamentState.js?v=217",
+    "/js/tournamentTier.js": "/js/tournamentTier.js?v=217",
+    "/js/util.js":           "/js/util.js?v=217"
   }
 }
 </script>
@@ -1432,34 +1051,32 @@
      取ってくる画面では「絵は早く、中身は遅く」という交換になる。承知のうえで入れてある。
      効きが悪ければ、この属性を27本から消すだけで元に戻せる
      （scripts/check-cache-version.mjs の「先読みの優先度」の検査も一緒に外すこと）。 -->
-<link rel="modulepreload" href="/js/auth.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/bracket.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterData.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterFocus.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterPicker.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/characters.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/db.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/entries.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/formDraft.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/icons.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/imageUrl.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/inAppBrowser.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/intro.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/matchChat.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/organizerPicker.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/playerStats.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/players.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/profile.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/ranking.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/rankingEligibility.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/router.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/seo.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/stage.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/state.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/supabaseClient.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentState.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentTier.js?v=216" fetchpriority="low">
-<link rel="modulepreload" href="/js/util.js?v=216" fetchpriority="low">
+<link rel="modulepreload" href="/js/auth.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/bracket.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterData.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterFocus.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterPicker.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/characters.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/db.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/entries.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/formDraft.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/icons.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/imageUrl.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/inAppBrowser.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/intro.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/playerStats.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/players.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/profile.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/ranking.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/rankingEligibility.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/router.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/seo.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/stage.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/state.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/supabaseClient.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentState.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentTier.js?v=217" fetchpriority="low">
+<link rel="modulepreload" href="/js/util.js?v=217" fetchpriority="low">
 <!-- 【fetchpriority="low" を消さないこと（v170で追加）】
      app.js は上に並べた27本の静的importが全部そろうまで1行も実行できない。その27本は
      v169で「低」に落としてある。だからこの1本だけを「高」で先に届けても、残りの26本を
@@ -1475,6 +1092,6 @@
      【css/style.css は同じ手では下げられない】残る最大の先客はCSSだが、あちらは
      レンダリングを止める <link> なので優先度が「最高」で、画像より上にいる。
      下げると画面が白いまま待たされる。あちらは分割するしかない。 -->
-<script type="module" src="/js/app.js?v=216" fetchpriority="low"></script>
+<script type="module" src="/js/app.js?v=217" fetchpriority="low"></script>
 </body>
 </html>
