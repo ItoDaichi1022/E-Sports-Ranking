@@ -97,7 +97,7 @@ worker/index.js        URLをサーバー側で受ける小さなWorker。仕事
                        (3) 古い共有リンク /t/{大会ID} を新URLへ301
 supabase/
   schema.sql           テーブル・RLS・トリガー・RPC
-  migration-002.sql    構築済みプロジェクトへの差分適用（〜029まで番号順に当てる）
+  migration-002.sql    構築済みプロジェクトへの差分適用（〜030まで番号順に当てる）
   SETUP.md             セットアップ手順
 scripts/
   check-cache-version.mjs デプロイ前にキャッシュ更新の版数を確認する

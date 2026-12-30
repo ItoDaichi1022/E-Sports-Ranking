@@ -187,8 +187,25 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 | [`migration-027.sql`](migration-027.sql) | 選手の Discord ID（`players.discord_id`。非公開）と、Discordログイン時の自動のつなぎ込み。三位決定戦に敗者が進まない不具合の修正。**先にサイトのコードを公開してから実行する** |
 | [`migration-028.sql`](migration-028.sql) | Discordボットの土台（`tournaments.best_of`・`final_best_of`、ボット専用の表3つと `bot_` で始まる関数）。サイトの動きは変わらない |
 | [`migration-029.sql`](migration-029.sql) | 大会の操作をDiscordへ移す準備（大会の作成・編集・中止、結果の修正・確定、チャンネルの片づけの `bot_` 関数と、`tournaments.finished_at`）。**028 のあとに実行する**。サイトの動きは変わらない |
+| [`migration-030.sql`](migration-030.sql) | ボット専用の操作の追加（参加者を外す、運営を増やす、組み合わせの入れ替え）。**029 のあとに実行する**。サイトの動きは変わらない |
 
-029 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
+030 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
+
+```sql
+-- 030を戻す
+begin;
+drop function if exists
+  bot_remove_entry(uuid, text, uuid, boolean), bot_unblock_entry(uuid, text, uuid),
+  bot_add_organizer(uuid, text, text), bot_remove_organizer(uuid, text, uuid),
+  bot_swap_entrants(uuid, text, uuid, uuid);
+drop trigger if exists entries_block_trigger on tournament_entries;
+drop function if exists check_entry_block();
+drop table if exists bot_entry_blocks;
+commit;
+notify pgrst, 'reload schema';
+```
+
+029 を取り消すとき（**先に 030 を取り消してから**。ボットを動かす前なら、消えて困るデータはありません）:
 
 ```sql
 -- 029を戻す
@@ -207,7 +224,7 @@ commit;
 notify pgrst, 'reload schema';
 ```
 
-028 を取り消すとき（**先に 029 を取り消してから**。ボットを動かす前なら、消えて困るデータはありません）:
+028 を取り消すとき（**先に 030・029 を取り消してから**。ボットを動かす前なら、消えて困るデータはありません）:
 
 ```sql
 -- 028を戻す
@@ -226,7 +243,7 @@ commit;
 notify pgrst, 'reload schema';
 ```
 
-029 まで当てたあとに 028 を実行し直すと、028 の確認欄のうち「関数がそろっている」だけ
+029 以降を当てたあとに 028 を実行し直すと、028 の確認欄のうち「関数がそろっている」だけ
 `false` になります（029 で関数が増えたためで、異常ではありません）。
 
 補足:

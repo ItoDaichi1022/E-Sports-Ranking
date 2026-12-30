@@ -56,8 +56,9 @@
 |---|---|---|
 | `index.html`・`js/app.js` | 大会の作成フォーム | `bot_create_tournament`・`bot_open_tournament` |
 | `index.html`・`js/app.js` | 大会情報の編集フォーム | `bot_update_tournament` |
-| `js/entries.js` | `adminControls`、`closeRecruitmentAndStart` | `bot_open_tournament`・`bot_start_tournament` |
-| `js/bracketView.js`・`js/app.js` | 回戦の開始と配信台決め、組み合わせの入れ替え | `bot_start_round`（入れ替えは未対応） |
+| `js/entries.js` | `adminControls`、`closeRecruitmentAndStart` | `bot_open_tournament`・`bot_start_tournament`・`bot_remove_entry` |
+| `js/organizerPicker.js` | 大会の運営を選ぶ欄 | `bot_add_organizer`・`bot_remove_organizer` |
+| `js/bracketView.js`・`js/app.js` | 回戦の開始と配信台決め、組み合わせの入れ替え | `bot_start_round`・`bot_swap_entrants` |
 | `js/matchChat.js` | `adminConfirmForm`、`editConfirmedRow` | `bot_set_result` |
 | `js/app.js` | `renderResultSection` の「結果を確定する」「確定を取り消す」 | `bot_finish_tournament`・`bot_set_result` |
 

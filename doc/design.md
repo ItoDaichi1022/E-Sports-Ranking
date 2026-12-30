@@ -128,7 +128,7 @@
 ### Discordボットの書き込み口
 
 ボットは `service_role` の鍵を使うためRLSが効かない。代わりに、`bot_` で始まる関数
-（`supabase/migration-028.sql`・`029.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
+（`supabase/migration-028.sql`・`029.sql`・`030.sql`）が募集中・利用停止・当事者・運営の確認をすべて持つ。
 **ボットからテーブルへ直接書かず、必ずこの関数を通す**（`bot_notices` の
 取り消しだけは直接でよい）。
 
@@ -148,6 +148,11 @@
   `55006` を返すので、ボットは確認を出してから `p_allow_clear` を真にして呼び直す。
 - 全試合のあと、運営が `bot_finish_tournament` で確定する。終わった大会を直して
   未確定の試合ができると、進行中に戻る（もう一度確定する）。
+- 参加者を外すのは募集中だけ（`bot_remove_entry`）。再エントリーを断った選手は
+  `bot_entry_blocks` に入り、`tournament_entries` のトリガがサイトからのエントリーも止める。
+- 運営は増やせる（`bot_add_organizer`・`bot_remove_organizer`）。増やした運営も、中止を含めて
+  作った人と同じ操作ができる。違うのは、作った人だけは外せないこと。
+- 組み合わせの入れ替えは、締切から1回戦の開始まで（`bot_swap_entrants`）。
 - 中止は `bot_delete_tournament`。終わった大会を消せるのはサイト運営だけ。
 - チャンネルは終了の7日後に消す（`bot_due_channel_deletions`・`bot_channel_deleted`）。
   大会をサイト側から消した場合、チャンネルIDの記録も一緒に消える。ボットは、大会用カテゴリの中で
