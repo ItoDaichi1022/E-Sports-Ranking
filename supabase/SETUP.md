@@ -188,6 +188,30 @@ URLは `https://好きな名前.pages.dev/` になり、`git push` で自動デ�
 | [`migration-028.sql`](migration-028.sql) | Discordボットの土台（`tournaments.best_of`・`final_best_of`、ボット専用の表3つと `bot_` で始まる関数）。サイトの動きは変わらない |
 | [`migration-029.sql`](migration-029.sql) | 大会の操作をDiscordへ移す準備（大会の作成・編集・中止、結果の修正・確定、チャンネルの片づけの `bot_` 関数と、`tournaments.finished_at`）。**028 のあとに実行する**。サイトの動きは変わらない |
 | [`migration-030.sql`](migration-030.sql) | ボット専用の操作の追加（参加者を外す、運営を増やす、組み合わせの入れ替え）。**029 のあとに実行する**。サイトの動きは変わらない |
+| [`migration-031.sql`](migration-031.sql) | サイトから使わなくなった書き込みの許可を閉じる（大会・エントリー・結果・チャットなど）。データは消えない。**操作画面を外したサイト（v217）を公開してから実行する** |
+
+031 を取り消すとき（許可を元に戻すだけで、データには触りません）:
+
+```sql
+-- 031を戻す
+begin;
+grant insert, update, delete on tournaments, tournament_teams, tournament_entries, brackets,
+  matches, tournament_rounds, match_room_codes to authenticated;
+grant insert, delete on tournament_organizers, match_chat_messages to authenticated;
+grant insert on match_chat_reports to authenticated;
+grant update (resolved_at, resolved_by) on match_chat_reports to authenticated;
+grant execute on function enter_tournament_as_team(uuid, text, uuid[]), cancel_team_entry(uuid),
+  report_match_result(uuid, uuid, text, uuid), my_entrant_id(uuid) to authenticated;
+drop policy if exists tournaments_delete on tournaments;
+create policy tournaments_delete on tournaments
+  for delete to authenticated using (is_tournament_admin(id));
+drop policy if exists images_admin_insert on storage.objects;
+create policy images_admin_insert on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'images' and current_player_id() is not null);
+commit;
+notify pgrst, 'reload schema';
+```
 
 030 を取り消すとき（ボットを動かす前なら、消えて困るデータはありません）:
 

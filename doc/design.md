@@ -93,7 +93,10 @@
 大会にぶら下がるもの（`tournaments` の更新・削除、`brackets`、`matches`、
 `tournament_entries`、`tournament_teams`、`tournament_rounds`、過去の対戦チャットと
 運営への報告の閲覧）は、例外なく `is_tournament_admin(tournament_id)` で判定する。
-ここに `is_admin()` を書くと「全大会を触れる人か」を聞くことになり、
+例外は大会の削除で、記録を残すためサイト運営（`is_admin()`）だけに絞ってある。
+なお書き込みはボットが行うので、利用者にはこれらの表への insert / update の許可そのものを
+与えていない（`supabase/migration-031.sql`）。判定が効くのは、読むときとボットの外の経路を開け直したとき。
+それ以外に `is_admin()` を書くと「全大会を触れる人か」を聞くことになり、
 大会ごとの運営という考え方が崩れる。
 
 - **閲覧は認証不要**。大会履歴もブラケットも選手プロフィールもログインせずに見られる。
@@ -616,7 +619,7 @@ BEFORE INSERTだったが、次の2つの不具合があった。
 **いまは新しく作れない**（ボットが受け付けるのは1対1だけ）。過去の2v2の大会は、
 `tournament_teams` と `tournament_entries` に残っている内容をそのまま表示する。
 サイトで受け付けていた頃のDB関数（`enter_tournament_as_team`・`cancel_team_entry`）は、
-閉じる予定（`doc/removal-list.md`）。
+利用者から呼べないようにしてある（`supabase/migration-031.sql`）。
 
 ## 8. ランキング方式（LumiRank軽量版）
 

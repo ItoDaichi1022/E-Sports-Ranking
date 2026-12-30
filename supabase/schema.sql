@@ -905,10 +905,8 @@ grant select on tournaments, tournament_teams, tournament_entries, brackets, mat
 -- （ポリシーのどちらの条件も満たさないので、返るのは常に0件）。
 grant select on match_chat_reports to anon, authenticated;
 
--- ルームコード。anon への select はゲストの読み込みを止めないため
--- （ポリシーが偽なので返るのは常に0件）。書き込みは当事者と運営（ポリシーで絞る）。
+-- ルームコード。サイトで配っていた頃の記録で、読めるのは当事者と運営だけ（ポリシーで絞る）。
 grant select on match_room_codes to anon, authenticated;
-grant insert, update, delete on match_room_codes to authenticated;
 
 -- 選手行の作成。idとroleは指定させない（roleは既定値'player'が入る）
 grant insert (user_id, display_name, past_names, game_account_id, bio, avatar_url,
@@ -922,20 +920,19 @@ grant update (display_name, past_names, game_account_id, bio, avatar_url,
 
 grant delete on players to authenticated;
 
-grant insert, update, delete on tournaments, tournament_teams, tournament_entries, brackets, matches, tournament_rounds, published_rankings, announcements
-  to authenticated;
+-- 【大会まわりの表に insert / update を足さないこと】大会の作成・エントリー・進行・結果は
+-- Discordのボットが service_role で書く（下の bot_ 関数）。利用者がサイトの外から直接
+-- 書き込めてしまわないよう、許可そのものを与えない。下のポリシーのうち、大会まわりの
+-- 書き込みのものは、許可が無いので今は効いていない（戻すときのために残してある）。
+grant insert, update, delete on published_rankings, announcements to authenticated;
+grant delete on tournaments to authenticated;
 
 -- 大会ごとの運営。誰が運営かは大会ページに出すので閲覧は全員に開ける。
 grant select on tournament_organizers to anon, authenticated;
-grant insert, delete on tournament_organizers to authenticated;
 
--- 対戦カードのチャットだけは anon に何も与えない（当事者と運営に閉じる）
-grant select, insert, delete on match_chat_messages to authenticated;
-
--- 報告は消せない（deleteを与えない）。もめごとの経緯そのものが失われるため。
--- 更新できる列も「対応済みにする」の2列だけに絞る（RLSは行しか制御できない）。
-grant insert on match_chat_reports to authenticated;
-grant update (resolved_at, resolved_by) on match_chat_reports to authenticated;
+-- 対戦カードのチャットだけは anon に何も与えない（当事者と運営に閉じる）。
+-- チャットも、そこからの運営への報告も今は使っておらず、過去の分を読めるだけ。
+grant select on match_chat_messages to authenticated;
 
 -- 選手ページからの通報。anon への select はゲストの読み込みを止めないため
 -- （ポリシーのどちらの条件も満たさないので、返るのは常に0件）。
@@ -1033,9 +1030,11 @@ create policy tournaments_update on tournaments
   with check (is_tournament_admin(id));
 
 drop policy if exists tournaments_delete on tournaments;
+-- 終わった大会は記録として残すので、消せるのはサイト運営だけ。
+-- 大会の運営が中止するときは、ボットの bot_delete_tournament を通る。
 create policy tournaments_delete on tournaments
   for delete to authenticated
-  using (is_tournament_admin(id));
+  using (is_admin());
 
 -- ---- tournament_organizers ----
 
@@ -1686,10 +1685,9 @@ begin
 end;
 $$;
 
-revoke all on function enter_tournament_as_team(uuid, text, uuid[]) from anon, public;
-revoke all on function cancel_team_entry(uuid)                      from anon, public;
-grant execute on function enter_tournament_as_team(uuid, text, uuid[]) to authenticated;
-grant execute on function cancel_team_entry(uuid)                      to authenticated;
+revoke all on function enter_tournament_as_team(uuid, text, uuid[]) from anon, public, authenticated;
+revoke all on function cancel_team_entry(uuid)                      from anon, public, authenticated;
+-- 2v2の大会は今は開けないので、利用者に実行権限を与えていない（関数は残してある）
 
 -- ---------------------------------------------------------------------------
 -- 対戦表への結果の反映
@@ -1869,10 +1867,11 @@ revoke all on function bracket_match(uuid, uuid)       from anon, public;
 revoke all on function is_match_participant(uuid, uuid) from anon, public;
 revoke all on function can_use_match_chat(uuid, uuid)  from anon, public;
 revoke all on function match_chat_is_open(uuid, uuid)  from anon, public;
-revoke all on function my_entrant_id(uuid)             from anon, public;
+revoke all on function my_entrant_id(uuid)             from anon, public, authenticated;
 revoke all on function bracket_round_index(uuid, uuid) from anon, public;
 revoke all on function round_is_started(uuid, uuid)    from anon, public;
-revoke all on function report_match_result(uuid, uuid, text, uuid) from anon, public;
+-- 結果の報告はボット（bot_report_result）だけ。利用者には実行させない
+revoke all on function report_match_result(uuid, uuid, text, uuid) from anon, public, authenticated;
 revoke all on function is_owner()                      from anon, public;
 revoke all on function is_tournament_admin(uuid)       from anon, public;
 revoke all on function is_tournament_visible(uuid)     from anon, public;
@@ -1896,10 +1895,8 @@ grant execute on function is_tournament_admin(uuid)        to anon, authenticate
 grant execute on function is_tournament_visible(uuid)      to anon, authenticated;
 grant execute on function can_use_match_chat(uuid, uuid)  to authenticated;
 grant execute on function match_chat_is_open(uuid, uuid)  to authenticated;
-grant execute on function my_entrant_id(uuid)             to authenticated;
 grant execute on function bracket_round_index(uuid, uuid) to authenticated;
 grant execute on function round_is_started(uuid, uuid)    to authenticated;
-grant execute on function report_match_result(uuid, uuid, text, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Discordボットの土台
@@ -3182,11 +3179,7 @@ create policy avatars_own_delete on storage.objects
 --
 -- 誰でも見られる（公開バケット）。
 --
--- 大会は誰でも作れるので、アップロードは選手登録さえ済んでいれば通す
--- （大会画像を付けられないと大会が作れない）。差し替え・削除は運営のまま ──
--- 開けてしまうと他人が上げた画像を消せることになる。使われなくなった画像が
--- 消せずに残ることはあるが、実害は容量だけで、間違って消える事故のほうが
--- 取り返しがつかない。
+-- 書き込めるのはサイト運営だけ。サイトで画像を上げるのはお知らせだけになった。
 -- ---------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -3207,7 +3200,7 @@ create policy images_public_read on storage.objects
 drop policy if exists images_admin_insert on storage.objects;
 create policy images_admin_insert on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'images' and current_player_id() is not null);
+  with check (bucket_id = 'images' and is_admin());
 
 drop policy if exists images_admin_update on storage.objects;
 create policy images_admin_update on storage.objects
