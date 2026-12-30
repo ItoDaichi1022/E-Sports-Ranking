@@ -18,9 +18,7 @@ import {
 import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
-import {
-  categoriesOf, categoryName, channelName, channelsOf, emptiedCategories, listChannels, rulesChannelName,
-} from './channels.js';
+import { channelsOf, emptiedCategories, listChannels, renameChannels, setOrganizerAccess } from './channels.js';
 
 const bold = (text) => `**${escapeMarkdown(text)}**`;
 
@@ -133,18 +131,25 @@ export const buttons = {
       ],
     });
   },
-  async orgadd({ env, i, id }) {
+  async orgadd({ env, i, id, later }) {
     const [target] = i.data.values;
     const added = await rpc(env, 'bot_add_organizer', {
       p_tournament_id: id, p_discord_id: user(i).id, p_target_discord_id: target,
     });
-    return update(added ? `<@${target}> を運営に追加しました。` : 'その人は、もう運営です。');
+    if (!added) return update('その人は、もう運営です。');
+    const done = `<@${target}> を運営に追加しました。`;
+    later(findTournament(env, id).then((t) => setAccess(env, i, t, target, true, done)));
+    return update(done);
   },
-  async orgdel({ env, i, id }) {
+  async orgdel({ env, i, id, later }) {
+    const t = await load(env, i, id);
+    const target = t.organizers.find((o) => o.id === i.data.values[0])?.discordId;
     await rpc(env, 'bot_remove_organizer', {
       p_tournament_id: id, p_discord_id: user(i).id, p_player_id: i.data.values[0],
     });
-    return update('運営から外しました。');
+    const done = '運営から外しました。';
+    if (target) later(setAccess(env, i, t, target, false, done));
+    return update(done);
   },
 
   // --- 組み合わせの入れ替え（1回戦が始まるまで） ---
@@ -170,7 +175,7 @@ export const buttons = {
       p_tournament_id: id, p_discord_id: user(i).id, p_player_a: first, p_player_b: second,
     });
     const t = await findTournament(env, id);
-    later(quietly(send(env, t, swappedMessage(env, t, [first, second]))));
+    later(quietly(send(env, t, 'notice', swappedMessage(env, t, [first, second]))));
     return update(`${bold(nameOf(t, first))} と ${bold(nameOf(t, second))} を入れ替えました。`);
   },
 
@@ -295,7 +300,21 @@ export const buttons = {
   },
 };
 
-// 大会用とルール用のチャンネルを消し、空になったカテゴリも消す
+// 運営用の通話などを、運営にだけ見せる。できなければ、管理者に手で直してもらう
+async function setAccess(env, i, t, discordId, isOrganizer, done) {
+  try {
+    await setOrganizerAccess(env, i.guild_id, t, discordId, isOrganizer);
+  } catch (err) {
+    console.error(err);
+    await editReply(env, i, {
+      content: `${done}\n⚠️ ただし、運営用と全体連絡のチャンネルの権限を変えられませんでした。`
+        + 'サーバーの管理者に、ボットの「ロールの管理」の権限を確かめてもらうか、チャンネルの権限を手で変えてもらってください。',
+      components: [],
+    });
+  }
+}
+
+// この大会のチャンネルを消し、空になったカテゴリも消す
 async function deleteChannels(env, guildId, id, channelId) {
   const channels = await listChannels(env, guildId);
   const ids = [...new Set([channelId, ...channelsOf(env, channels, id).map((c) => c.id)])];
@@ -337,7 +356,7 @@ export const modals = {
       if (err instanceof UserError) return inputProblem(err.message, input, `editretry:${id}`);
       throw err;
     }
-    later(afterEdit(env, i.guild_id, id, settings));
+    later(afterEdit(env, i, id, settings));
     return reply('大会の情報を変えました。');
   },
 
@@ -346,7 +365,7 @@ export const modals = {
     const text = modalValues(i).rules.trim();
     if (!text) return reply('ルールが空です。');
     later(saveRules(env, i, t, text).then(async (channelId) => {
-      await quietly(send(env, t, rulesNotice(channelId, true)));
+      await quietly(send(env, t, 'notice', rulesNotice(channelId)));
       return editReply(env, i, `ルールを変えました。 → <#${channelId}>`);
     }).catch((err) => {
       console.error(err);
@@ -360,21 +379,12 @@ export const modals = {
   },
 };
 
-async function afterEdit(env, guildId, id, settings) {
+async function afterEdit(env, i, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
-  if (settings.date || settings.entry_deadline) await quietly(send(env, t, rescheduledMessage(t)));
-  if (settings.name) await quietly(renameChannels(env, guildId, t));
-}
-
-async function renameChannels(env, guildId, t) {
-  const mainId = t.discord.channel_id;
-  const channels = await listChannels(env, guildId);
-  const rename = (c, name) => quietly(discord(env, 'PATCH', `/channels/${c.id}`, { name }));
-  await Promise.all([
-    ...channelsOf(env, channels, t.id).map((c) => rename(c, c.id === mainId ? channelName(t) : rulesChannelName(t))),
-    ...categoriesOf(channels, [mainId]).map((c) => rename(c, categoryName(t))),
-  ]);
+  if (settings.date || settings.entry_deadline) await quietly(send(env, t, 'notice', rescheduledMessage(t)));
+  if (settings.stream_url !== undefined) await quietly(saveRules(env, i, t));
+  if (settings.name) await quietly(renameChannels(env, i.guild_id, t));
 }
 
 async function resolveWalkover({ env, i, id, args: [requestId], later }, approve) {
@@ -384,6 +394,6 @@ async function resolveWalkover({ env, i, id, args: [requestId], later }, approve
   });
   const request = t.walkovers.find((x) => x.id === requestId);
   if (approve) later(announceResult(env, id, request.match_id));
-  else later(quietly(send(env, t, walkoverDeniedMessage(t, request.requester_id))));
+  else later(quietly(send(env, t, 'notice', walkoverDeniedMessage(t, request.requester_id))));
   return update(`${bold(nameOf(t, request.requester_id))} の不戦勝を${approve ? '認めました' : '認めませんでした'}。`);
 }

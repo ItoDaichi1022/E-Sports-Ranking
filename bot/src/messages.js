@@ -1,4 +1,4 @@
-// 大会のチャンネルに出す投稿の文面。
+// 大会のチャンネルに出す投稿の文面。引数の at は、役割ごとの投稿先のID（channels.js）。
 
 import { button, linkButton, row, select, escapeMarkdown, PRIMARY, SUCCESS, DANGER } from './discord.js';
 import { discordTime } from './dates.js';
@@ -91,6 +91,24 @@ export function swappedMessage(env, t, playerIds) {
   };
 }
 
+// チャンネルを作ったときに、使い方として置いておく投稿
+export const introMessages = (env, t, at) => ({
+  room: '対戦相手と**ルームIDを伝え合う**チャンネルです。\n'
+    + 'どちらかが部屋を作り、相手をメンションして書いてください。　例: `@相手 ルームID:1234`',
+  result: {
+    content: '試合が終わったら、**勝った人**が「勝った」を押してください。相手の承認はいりません。\n'
+      + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
+    components: [playerButtons(env, t)],
+  },
+  notice: `締切・試合の開始・催促などを、ここでお知らせします。**通知が届くようにしておいてください。**\n`
+    + `ルール: <#${at.rules}>　ルームID: <#${at.room}>　質問: <#${at.question}>`,
+  question: `質問や意見を書くチャンネルです。ルール（<#${at.rules}>）のことは、\`/質問\` と打つとAIが答えます。`,
+  staff: {
+    content: '**運営だけに見える**通話チャンネルです。不戦勝の申請や「結果が違う」の連絡は、このチャットに届きます。',
+    components: [row(button('運営メニュー', `manage:${t.id}`))],
+  },
+});
+
 export const prestartMessage = (env, t) => ({
   content: `${t.entrants.map((e) => mention(t, e.id)).join(' ')}\n`
     + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。`,
@@ -133,7 +151,7 @@ const playerButtons = (env, t) => row(
   siteButton(env, t),
 );
 
-export function roundMessage(env, t, round) {
+export function roundMessage(env, t, round, at) {
   const matches = openMatches(t.bracket, round.round_index);
   const streamed = (m) => round.streamed_match_ids.includes(m.id);
   const lines = matches.map((m) => `${streamed(m) ? '📺 ' : ''}${m.isThirdPlace ? '3位決定戦: ' : ''}`
@@ -147,9 +165,9 @@ export function roundMessage(env, t, round) {
       color: COLOR,
       description: [
         `**BO${wins * 2 - 1}（${wins}本先取）**です${matches.some((m) => m.isThirdPlace) ? `。3位決定戦はBO${t.best_of}` : ''}。`,
-        '1. どちらかが部屋を作り、このチャンネルで相手に伝えます　例: `@相手 ルームID:1234`',
+        `1. どちらかが部屋を作り、<#${at.room}> で相手に伝えます`,
         ...(matches.some(streamed) ? ['　 📺 の試合の部屋は、運営が作ります'] : []),
-        '2. 終わったら、**勝った人**が「勝った」を押します',
+        `2. 終わったら、**勝った人**が「勝った」を押します（<#${at.result}> でも押せます）`,
         '3. 10分待っても相手が来ないときは「相手が来ない」を押します',
       ].join('\n'),
     }],
@@ -202,11 +220,18 @@ export function fixMessage(env, t, match, replay) {
   };
 }
 
-export const disputeMessage = (t, match, playerId) => ({
-  content: `${organizerMentions(t)} ${mention(t, playerId)} から「結果が違う」と連絡がありました。\n`
+// 「結果が違う」。選手2人への投稿と、運営への投稿
+export const disputeMessage = (t, match, playerId, at) => ({
+  content: `${mention(t, playerId)} から「結果が違う」と連絡がありました。運営に伝えました。\n`
+    + `${mention(t, match.player1Id)} ${mention(t, match.player2Id)} 2人とも、正しい結果を <#${at.question}> に書いてください。`,
+  ...notifyOnly(discordIdsOf(t, [match.player1Id, match.player2Id])),
+});
+export const disputeStaffMessage = (t, match, playerId, at) => ({
+  content: `${organizerMentions(t)} ${boldName(t, playerId)} から「結果が違う」と連絡がありました。\n`
     + `${matchLabel(t.bracket, match)}: ${boldName(t, match.player1Id)} vs ${boldName(t, match.player2Id)}\n`
-    + '2人とも、正しい結果をここに書いてください。',
-  ...notifyOnly([...organizerIds(t), ...discordIdsOf(t, [match.player1Id, match.player2Id])]),
+    + `2人には、正しい結果を <#${at.question}> に書くよう伝えました。直すときは、運営メニューの「結果を直す」から。`,
+  ...notifyOnly(organizerIds(t)),
+  components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
 
 export const walkoverRow = (t, requestId, name) => row(
@@ -214,10 +239,16 @@ export const walkoverRow = (t, requestId, name) => row(
   button('認めない', `wono:${t.id}:${requestId}`, DANGER),
 );
 
-export const walkoverMessage = (t, requestId, me, opponent) => ({
-  content: `${organizerMentions(t)} ${mention(t, me.id)} が不戦勝を申請しました。\n`
-    + `${mention(t, opponent.id)} さん、いる場合はすぐにここへ書き込んでください。`,
-  ...notifyOnly([...organizerIds(t), opponent.discordId]),
+// 不戦勝の申請。相手への呼びかけと、運営への投稿（返事のボタンつき）
+export const walkoverMessage = (t, me, opponent, at) => ({
+  content: `${mention(t, me.id)} が不戦勝を申請しました。\n`
+    + `${mention(t, opponent.id)} さん、いる場合はすぐに <#${at.room}> へ書き込んでください。`,
+  ...notifyOnly([opponent.discordId]),
+});
+export const walkoverStaffMessage = (t, requestId, me, opponent, at) => ({
+  content: `${organizerMentions(t)} ${boldName(t, me.id)} が不戦勝を申請しました（相手: ${boldName(t, opponent.id)}）。\n`
+    + `相手が <#${at.room}> に来ていないか、確かめてから選んでください。`,
+  ...notifyOnly(organizerIds(t)),
   components: [walkoverRow(t, requestId, me.name)],
 });
 
@@ -230,19 +261,20 @@ export const walkoverDeniedMessage = (t, requesterId) => ({
 // ルール（rules.js）と質問（questions.js）
 // ---------------------------------------------------------------------------
 
-export const rulesMessage = (text) => (text ? {
-  content: '',
+const NO_RULES = 'ルールはまだ書かれていません。運営メニューの「ルールを変える」から書けます。';
+// ルールの文章は description に入れる（rules.js がそこから読み戻す）
+export const rulesMessage = (t, text) => (text || t.stream_url ? {
+  content: text ? '' : NO_RULES,
   embeds: [{
-    title: '大会のルール',
-    description: text,
+    title: text ? '大会のルール' : '配信',
+    ...(text ? { description: text } : {}),
+    ...(t.stream_url ? { fields: [{ name: '配信のURL', value: t.stream_url }] } : {}),
     color: COLOR,
     footer: { text: '変えるときは、運営メニューの「ルールを変える」から。AIはこの投稿を読んで質問に答えます' },
   }],
-} : { content: 'ルールはまだ書かれていません。運営メニューの「ルールを変える」から書けます。', embeds: [] });
+} : { content: NO_RULES, embeds: [] });
 
-export const rulesNotice = (channelId, changed) => (changed
-  ? `📖 **ルールが変わりました。** → <#${channelId}>`
-  : `📖 ルールは <#${channelId}> にあります。分からないことは、このチャンネルで \`/質問\` と打つとAIが答えます。`);
+export const rulesNotice = (channelId) => `📖 **ルールが変わりました。** → <#${channelId}>`;
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
@@ -290,7 +322,7 @@ export function finishedMessage(env, t) {
     ['🥇 優勝', at(1)], ['🥈 準優勝', at(2)], ['🥉 3位', third], [third ? '4位' : '🥉 ベスト4', at(4)],
   ].filter(([, who]) => who).map(([label, who]) => `${label}: ${who}`);
   return {
-    content: `**${escapeMarkdown(t.name)} 結果発表**\n${lines.join('\n')}\n\nみなさん、おつかれさまでした！\nこのチャンネルは7日後に消えます。記録はサイトに残ります。`,
+    content: `**${escapeMarkdown(t.name)} 結果発表**\n${lines.join('\n')}\n\nみなさん、おつかれさまでした！\nこの大会のチャンネルは7日後に消えます。記録はサイトに残ります。`,
     ...notifyOnly(t.entrants.filter((e) => e.placement === 1).map((e) => e.discordId)),
     components: [row(siteButton(env, t, 'サイトで結果を見る'))],
   };

@@ -4,10 +4,10 @@
 // それが本当に書いてあるかをここで確かめる。見当たらなければ答えずに運営を呼ぶ。
 // 読むのは、その大会のルール（rules.js）。無ければ、サーバー共通のルール用チャンネルを読む。
 
-import { findTournamentByChannel } from './db.js';
+import { findTournament } from './db.js';
 import { discord, message, reply, thinkingPublic, editReply, user } from './discord.js';
 import { jstText } from './dates.js';
-import { listChannels } from './channels.js';
+import { listChannels, tournamentIdOf } from './channels.js';
 import { readTournamentRules } from './rules.js';
 import { answerMessage, unansweredMessage, askOrganizersMessage } from './messages.js';
 
@@ -22,7 +22,7 @@ const HOW_TO = `・終わったら、勝った人が「勝った（結果を報�
 ・結果が間違っているときは、結果の投稿の「結果が違う」ボタンを押す。運営に連絡が届く。
 ・開始から10分待っても相手が来ないときは「相手が来ない」ボタンで不戦勝を申請する。運営が認めると不戦勝になる。
 ・エントリーは「エントリーする」ボタン。締切までは「取り消す」ボタンで取り消せる。
-・部屋は対戦する2人のどちらかが作り、大会のチャンネルで相手にルームIDを伝える。配信される試合の部屋は運営が作る。`;
+・部屋は対戦する2人のどちらかが作り、「ルームID」チャンネルで相手にルームIDを伝える。配信される試合の部屋は運営が作る。`;
 
 const SYSTEM = `あなたはゲーム大会の案内係です。<資料>に書いてあることだけを使って、参加者の質問に日本語で答えます。
 
@@ -64,8 +64,9 @@ async function answer(env, i, question) {
   let t = null;
   let result;
   try {
-    let channels;
-    [t, channels] = await Promise.all([findTournamentByChannel(env, i.channel_id), listChannels(env, i.guild_id)]);
+    const channels = await listChannels(env, i.guild_id);
+    const id = tournamentIdOf(env, channels.find((c) => c.id === i.channel_id));
+    t = id && await findTournament(env, id);
     const own = t && await readTournamentRules(env, i, t, channels);
     const rules = own?.text ? own : await readCommonRules(env, i.guild_id, channels);
     result = rules.text ? { ...await askAI(env, question, rules, t), channelId: rules.channelId } : rules;
@@ -117,7 +118,8 @@ const settingsText = (t) => (t ? `大会名: ${t.name}
 エントリーの締切: ${jstText(t.entry_deadline)}（日本時間）
 定員: ${t.capacity ?? 64}人
 形式: 1対1のトーナメント。BO${t.best_of}（${(t.best_of + 1) / 2}本先取）、決勝はBO${t.final_best_of}（${(t.final_best_of + 1) / 2}本先取）
-3位決定戦: ${t.third_place_match ? 'あり' : 'なし'}` : 'なし');
+3位決定戦: ${t.third_place_match ? 'あり' : 'なし'}
+配信のURL: ${t.stream_url ?? 'まだ決まっていない'}` : 'なし');
 
 // ---------------------------------------------------------------------------
 // AIに聞く

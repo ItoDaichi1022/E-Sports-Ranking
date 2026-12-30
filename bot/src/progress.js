@@ -10,10 +10,17 @@ import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
 } from './messages.js';
+import { findPlaces } from './channels.js';
 import { cleanup } from './cleanup.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
 const PRESTART = 30 * 60 * 1000;
+
+// 案内の種類 → 出すチャンネルの役割（channels.js）
+const PLACE = {
+  bracket: 'notice', prestart: 'notice', round: 'notice', remind_players: 'notice', finished: 'result',
+  too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff',
+};
 const ALWAYS = '-infinity'; // 大会で1度きりの案内（やり直しの基準になる時刻が無い）
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
@@ -65,7 +72,7 @@ async function advance(env, t, now) {
   for (const round of started) {
     if (openMatches(t.bracket, round.round_index).length) {
       did = await notify(env, t, 'round', String(round.round_index), round.started_at,
-        () => roundMessage(env, t, round)) || did;
+        (_env, _t, at) => roundMessage(env, t, round, at)) || did;
     }
   }
   const next = nextRound(t);
@@ -114,7 +121,7 @@ async function remind(env, list) {
 
 async function notify(env, t, kind, target, baseAt, build) {
   if (t.notices.has(noticeKey(kind, target, baseAt))) return false;
-  return post(env, t, [[kind, target, baseAt]], () => build(env, t));
+  return post(env, t, [[kind, target, baseAt]], (_claimed, at) => build(env, t, at));
 }
 
 async function post(env, t, notices, build) {
@@ -128,7 +135,7 @@ async function post(env, t, notices, build) {
       if (mine) claimed.push(notice);
     }
     if (!claimed.length) return false;
-    await send(env, t, build(claimed));
+    await send(env, t, PLACE[notices[0][0]], build(claimed, await findPlaces(env, t)));
     return true;
   } catch (err) {
     // チャンネルが手で消されていたら、送り直しても届かないのであきらめる
@@ -143,7 +150,7 @@ async function post(env, t, notices, build) {
 export async function announceResult(env, id, matchId) {
   try {
     const t = await findTournament(env, id);
-    await send(env, t, resultMessage(env, t, matchId));
+    await send(env, t, 'result', resultMessage(env, t, matchId));
   } catch (err) {
     console.error(err);
   }
@@ -174,16 +181,17 @@ export async function announceFix(env, before, matchId) {
     await Promise.all(again.filter(([kind, target]) => t.notices.has(noticeKey(kind, target, ALWAYS)))
       .map(([kind, target]) => releaseNotice(env, id, kind, target, ALWAYS)));
 
-    await send(env, t, fixMessage(env, t, match, replay));
-    if (t.status === 'finished') await send(env, t, finishedMessage(env, t));
+    await send(env, t, 'result', fixMessage(env, t, match, replay));
+    if (t.status === 'finished') await send(env, t, 'result', finishedMessage(env, t));
   } catch (err) {
     console.error(id, err);
   }
   await progress(env, id);
 }
 
-export function send(env, t, payload) {
-  return discord(env, 'POST', `/channels/${t.discord.channel_id}/messages`, message(payload));
+export async function send(env, t, role, payload) {
+  const at = await findPlaces(env, t);
+  return discord(env, 'POST', `/channels/${at[role]}/messages`, message(payload));
 }
 
 // エントリーの投稿を今の状態に直す。失敗しても、エントリー自体は済んでいるので止めない

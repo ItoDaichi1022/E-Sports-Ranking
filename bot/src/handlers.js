@@ -9,12 +9,14 @@ import {
   button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
 import { currentMatch, findMatch, winsNeeded } from './bracket.js';
-import { siteUrl, entryMessage, disputeMessage, walkoverMessage, rulesNotice } from './messages.js';
-import { refreshEntryMessage, announceResult } from './progress.js';
+import {
+  siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, walkoverMessage, walkoverStaffMessage,
+} from './messages.js';
+import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { ask, QUESTION_MAX } from './questions.js';
-import { createRulesChannel, postRules } from './rules.js';
-import { channelName, createCategory } from './channels.js';
+import { postRules } from './rules.js';
+import { createCategory, createChannel, listChannels, placesOf, ROLE_KEYS } from './channels.js';
 import * as organizer from './organizer.js';
 
 export const COMMANDS = [{
@@ -79,6 +81,16 @@ const commands = {
   }),
 };
 
+const quietly = (promise) => promise.catch((err) => console.error(err));
+
+// 大会と、役割ごとの投稿先
+async function findWithPlaces(env, i, id) {
+  const [t, channels] = await Promise.all([findTournament(env, id), listChannels(env, i.guild_id)]);
+  const at = t?.discord ? placesOf(env, channels, t) : null;
+  if (at) t.places = Promise.resolve(at);
+  return [t, at];
+}
+
 // ---------------------------------------------------------------------------
 // ボタン
 // ---------------------------------------------------------------------------
@@ -133,8 +145,8 @@ const buttons = {
     return update('報告しました！ おめでとうございます。');
   },
 
-  async dispute({ env, i, id, args: [matchId] }) {
-    const t = await findTournament(env, id);
+  async dispute({ env, i, id, args: [matchId], later }) {
+    const [t, at] = await findWithPlaces(env, i, id);
     const match = findMatch(t?.bracket, matchId);
     const me = t?.entrants.find((e) => e.discordId === user(i).id);
     if (!me || !match || ![match.player1Id, match.player2Id].includes(me.id)) {
@@ -143,18 +155,21 @@ const buttons = {
     const first = await rpc(env, 'bot_claim_notice', {
       p_tournament_id: id, p_kind: 'dispute', p_target: matchId,
     });
-    return first ? replyPublic(disputeMessage(t, match, me.id)) : reply('もう運営に伝えてあります。');
+    if (!first) return reply('もう運営に伝えてあります。');
+    later(quietly(send(env, t, 'staff', disputeStaffMessage(t, match, me.id, at))));
+    return replyPublic(disputeMessage(t, match, me.id, at));
   },
 
   // --- 不戦勝 ---
 
-  async absent({ env, i, id }) {
-    const t = await findTournament(env, id);
+  async absent({ env, i, id, later }) {
+    const [t, at] = await findWithPlaces(env, i, id);
     const { match, me, opponent } = currentMatch(t, user(i).id);
     const requestId = await rpc(env, 'bot_request_walkover', {
       p_tournament_id: id, p_match_id: match.id, p_discord_id: user(i).id,
     });
-    return replyPublic(walkoverMessage(t, requestId, me, opponent));
+    later(quietly(send(env, t, 'staff', walkoverStaffMessage(t, requestId, me, opponent, at))));
+    return replyPublic(walkoverMessage(t, me, opponent, at));
   },
 };
 
@@ -230,18 +245,25 @@ async function createTournament(env, i, settings, rules) {
   const discordId = user(i).id;
   const id = await rpc(env, 'bot_create_tournament', { p_discord_id: discordId, p_settings: settings });
   const made = []; // 作ったカテゴリとチャンネル
+  const at = {}; // 役割 → チャンネルのID
   try {
     const t = await findTournament(env, id);
-    made.push(await createCategory(env, i.guild_id, t));
-    made.push(await createChannel(env, i.guild_id, t, made[0]));
-    made.push(await createRulesChannel(env, i, t, made[0]));
-    const [, channel, rulesChannel] = made;
-    await postRules(env, rulesChannel.id, rules);
-    const post = await discord(env, 'POST', `/channels/${channel.id}/messages`,
-      message(entryMessage(env, { ...t, status: 'recruiting' })));
-    await discord(env, 'POST', `/channels/${channel.id}/messages`, message(rulesNotice(rulesChannel.id)));
+    const category = await createCategory(env, i.guild_id, t);
+    made.push(category);
+    // 並び順がそろうように、1つずつ作る
+    for (const role of ROLE_KEYS) {
+      const channel = await createChannel(env, i, t, role, category);
+      made.push(channel);
+      at[role] = channel.id;
+    }
+    const intros = introMessages(env, t, at);
+    const [post] = await Promise.all([
+      discord(env, 'POST', `/channels/${at.entry}/messages`, message(entryMessage(env, { ...t, status: 'recruiting' }))),
+      postRules(env, t, at.rules, rules),
+      ...Object.keys(intros).map((role) => discord(env, 'POST', `/channels/${at[role]}/messages`, message(intros[role]))),
+    ]);
     await rpc(env, 'bot_open_tournament', {
-      p_tournament_id: id, p_discord_id: discordId, p_channel_id: channel.id, p_entry_message_id: post.id,
+      p_tournament_id: id, p_discord_id: discordId, p_channel_id: at.entry, p_entry_message_id: post.id,
     });
   } catch (err) {
     // 途中で失敗したら、作りかけを残さない
@@ -251,18 +273,9 @@ async function createTournament(env, i, settings, rules) {
     throw err;
   }
   return {
-    content: `大会を作りました！ → <#${made[1].id}>\nルール: <#${made[2].id}>\n`
+    content: `大会を作りました！ → <#${at.entry}>\n運営用: <#${at.staff}>\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };
 }
 
-function createChannel(env, guildId, t, category) {
-  return discord(env, 'POST', `/guilds/${guildId}/channels`, {
-    name: channelName(t),
-    type: 0,
-    parent_id: category.id,
-    // ボットが作ったチャンネルだと見分ける印にもなる（channels.js）
-    topic: siteUrl(env, t.id),
-  });
-}
