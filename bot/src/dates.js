@@ -1,43 +1,51 @@
-// 日時の部品。選ぶのも表示も日本時間で扱う。
-//
-// 選んでいる途中の日時は「202701152100」（年月日と時分）の文字で持つ。日付がまだなら「2100」。
+// 日時の読み取り。入力も表示も日本時間で扱う。
 
 const JST = 9 * 60 * 60 * 1000;
-const DAY = 24 * 60 * 60 * 1000;
-const WEEKDAYS = '日月火水木金土';
-const pad = (n) => String(n).padStart(2, '0');
+const HALF_YEAR = 183 * 24 * 60 * 60 * 1000;
 
-const inJst = (date) => new Date(new Date(date).getTime() + JST); // getUTC〜 で日本時間が読める
+// 「1/15 21:00」「2027/1/15 21:00」「1月15日(金) 21時」などを Date にする。読めなければ null。
+//
+// 日付を省いた「18:00」は baseDate と同じ日として読む（締切の欄で使う）。
+// 年を省いたときは今年として読み、過ぎていれば来年を試す。ただし来年にするのは
+// 半年以内に来る日付だけ ── 昨日の日付を打ち間違えたのを、1年先の大会にしないため。
+export function parseJstDate(text, now = new Date(), baseDate = null) {
+  const s = String(text ?? '').normalize('NFKC').replace(/\([月火水木金土日]\)/g, ' ').trim();
+  const m = /^(?:(?:(\d{4})\s*[/\-.年]\s*)?(\d{1,2})\s*[/\-.月]\s*(\d{1,2})\s*日?\s+|(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日)?(\d{1,2})(?::(\d{2})|時(?:(\d{1,2})分)?)$/.exec(s);
+  if (!m) return null;
 
-// Date や文字の日時 → 「202701152100」
-export function toStamp(date) {
-  const d = inJst(date);
-  return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}`;
+  const hour = Number(m[7]);
+  const minute = Number(m[8] ?? m[9] ?? 0);
+  const year = m[1] ?? m[4];
+  const month = m[2] ?? m[5];
+  const day = m[3] ?? m[6];
+
+  if (!month) {
+    if (!baseDate) return null;
+    const b = new Date(baseDate.getTime() + JST);
+    return jst(b.getUTCFullYear(), b.getUTCMonth() + 1, b.getUTCDate(), hour, minute);
+  }
+  if (year) return jst(Number(year), Number(month), Number(day), hour, minute);
+
+  const thisYear = new Date(now.getTime() + JST).getUTCFullYear();
+  const date = jst(thisYear, Number(month), Number(day), hour, minute);
+  if (date && date > now) return date;
+  const next = jst(thisYear + 1, Number(month), Number(day), hour, minute);
+  return next && next - now < HALF_YEAR ? next : date;
 }
 
-export const dayOf = (stamp) => stamp.slice(0, -4);
-export const hourOf = (stamp) => stamp.slice(-4, -2);
-export const minuteOf = (stamp) => stamp.slice(-2);
-
-// 「202701152100」→ Date
-export function fromStamp(stamp) {
-  const [year, month, day, hour, minute] = [[0, 4], [4, 6], [6, 8], [8, 10], [10, 12]].map((r) => Number(stamp.slice(...r)));
-  return new Date(Date.UTC(year, month - 1, day, hour, minute) - JST);
+// 無い日付（2/30 や 25:00）は null
+function jst(year, month, day, hour, minute) {
+  const d = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  const same = d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+    && d.getUTCHours() === hour && d.getUTCMinutes() === minute;
+  return same ? new Date(d.getTime() - JST) : null;
 }
 
-// 日付（「20270115」）を n 日ずらす
-export const addDays = (day, n) => dayOf(toStamp(new Date(fromStamp(`${day}0000`).getTime() + n * DAY)));
-
-// 「1/15（金）」
-export function dayLabel(day) {
-  const d = inJst(fromStamp(`${day}0000`));
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WEEKDAYS[d.getUTCDay()]}）`;
-}
-
-// 「2027/1/15 21:00」
+// 入力欄に入れる形（parseJstDate で読み戻せる）。「2027/1/15 21:00」
 export function jstText(iso) {
-  const d = inJst(iso);
-  return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.getUTCHours()}:${pad(d.getUTCMinutes())}`;
+  const d = new Date(new Date(iso).getTime() + JST);
+  return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} `
+    + `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
 // Discordの日時表示。見る人の端末に合わせて「2027年1月15日金曜日 21:00」のように出る

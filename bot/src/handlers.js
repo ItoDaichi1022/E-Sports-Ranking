@@ -5,7 +5,7 @@
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
-  discord, DiscordError, reply, replyPublic, update, editReply, message, user,
+  discord, DiscordError, reply, replyPublic, update, thinking, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
 import { currentMatch, findMatch, openMatches, roomIdOf, winsNeeded } from './bracket.js';
@@ -14,8 +14,7 @@ import {
   roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
-import { createModal, createPanel, createSettings, previousInput } from './settings.js';
-import { applyChoice, newDates } from './when.js';
+import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { setRoomId } from './rooms.js';
 import { ask, QUESTION_MAX } from './questions.js';
 import { postRules } from './rules.js';
@@ -108,23 +107,8 @@ const buttons = {
     return createModal();
   },
 
-  // 入力を直しに戻る。前の入力は、日時を選ぶ投稿に残してある
-  retry: ({ i, args }) => createModal(previousInput(i), args.join(':')),
-
-  // 日時を選ぶ画面。最後のボタンで大会を作る
-  async when(ctx) {
-    const { env, i, id, args, later } = ctx;
-    if (id) return organizer.changeDates(ctx);
-    const input = previousInput(i);
-    const state = applyChoice(args, i.data.values?.[0]);
-    if (args[0] !== 'done') return update(createPanel(state, input));
-    // チャンネル作りは3秒を超えることがあるので、先に返事をする
-    later(createTournament(env, i, createSettings(input, state), input.rules.trim()).then(
-      (payload) => editReply(env, i, { embeds: [], ...payload }),
-      (err) => editReply(env, i, createPanel(state, input, errorText(err))),
-    ));
-    return update('大会を作っています…');
-  },
+  // 入力に間違いがあったとき。前の入力は、間違いを伝えた投稿に残してある
+  retry: ({ i }) => createModal(previousInput(i)),
 
   async enter({ env, i, id, later }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, `enter:${id}`);
@@ -253,10 +237,16 @@ const modals = {
     return replyPublic(roomIdMessage(t, match, room));
   },
 
-  // 名前などを入れたら、日時を選ぶ画面へ。args は、直しに戻る前に選んであった日時
-  create({ i, args: [start, deadline = ''] }) {
-    const state = start ? { ...newDates(), start, deadline } : newDates();
-    return (start ? update : reply)(createPanel(state, modalValues(i)));
+  create({ env, i, later }) {
+    const input = modalValues(i);
+    const settings = readSettings(input);
+    if (typeof settings === 'string') return inputProblem(settings, input, 'retry');
+    // チャンネル作りは3秒を超えることがあるので、先に「考え中」を返す
+    later(createTournament(env, i, settings, input.rules.trim()).then(
+      (payload) => editReply(env, i, payload),
+      (err) => editReply(env, i, inputProblem(errorText(err), input, 'retry').data),
+    ));
+    return thinking();
   },
 };
 

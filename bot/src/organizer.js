@@ -7,7 +7,7 @@ import {
   discord, reply, update, thinking, editReply, modal, modalValues, user, button, row, userSelect, escapeMarkdown,
   PRIMARY, DANGER,
 } from './discord.js';
-import { discordTime, fromStamp } from './dates.js';
+import { discordTime } from './dates.js';
 import {
   allDecided, chosenStream, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, roomIdOf, roundIndexOf, roundLabel, winsNeeded,
 } from './bracket.js';
@@ -16,7 +16,6 @@ import {
   walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice,
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream } from './progress.js';
-import { applyChoice, datesOf, datesPanel } from './when.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
 import {
@@ -71,10 +70,6 @@ export const buttons = {
   },
   edit: async ({ env, i, id }) => editModal(await load(env, i, id)),
   editretry: async ({ env, i, id }) => editModal(await load(env, i, id), previousInput(i)),
-
-  async dates({ env, i, id }) {
-    return update(datesPanel(id, datesOf(await load(env, i, id)), DATES));
-  },
 
   async rules({ env, i, id }) {
     const [t, channels] = await Promise.all([load(env, i, id), listChannels(env, i.guild_id)]);
@@ -373,35 +368,10 @@ function settingsMenu(t) {
     content: `${bold(t.name)}\n3位決定戦: ${t.third_place_match ? 'あり（4人以上のとき）' : 'なし'}\n`
       + `ランキング: ${t.ranking_opt_in ? '入れる（16人以上で、YouTubeで配信したとき）' : '入れない'}`,
     components: [row(
-      button(t.status === 'recruiting' ? '大会名・定員・配信を変える' : '大会名・配信を変える', `edit:${t.id}`, PRIMARY),
-      ...(t.status === 'recruiting' ? [button('日時を変える', `dates:${t.id}`)] : []),
+      button(t.status === 'recruiting' ? '大会名・日時・定員・配信を変える' : '大会名・配信を変える', `edit:${t.id}`, PRIMARY),
       ...toggles,
     )],
   };
-}
-
-const DATES = { done: 'この日時に変える' };
-
-// 日時を選ぶ画面の操作（編集のとき。作成のときは handlers.js）
-export async function changeDates({ env, i, id, args, later }) {
-  const state = applyChoice(args, i.data.values?.[0]);
-  if (args[0] !== 'done') return update(datesPanel(id, state, DATES));
-  const t = await load(env, i, id);
-  // 触っていない日時まで渡すと、過ぎた締切が「これからの日時に」と断られてしまう
-  const old = datesOf(t);
-  const settings = {
-    ...(state.start !== old.start ? { date: fromStamp(state.start).toISOString() } : {}),
-    ...(state.deadline !== old.deadline ? { entry_deadline: fromStamp(state.deadline).toISOString() } : {}),
-  };
-  if (!Object.keys(settings).length) return update('変わったところはありませんでした。');
-  try {
-    await rpc(env, 'bot_update_tournament', { p_tournament_id: id, p_discord_id: user(i).id, p_settings: settings });
-  } catch (err) {
-    if (err instanceof UserError) return update(datesPanel(id, state, { ...DATES, problem: err.message }));
-    throw err;
-  }
-  later(afterEdit(env, i, id, settings));
-  return update('日時を変えました。「全体連絡」で参加者に知らせます。');
 }
 
 const streamFailed = (env, i, err) => {
@@ -430,6 +400,7 @@ export const modals = {
     const input = modalValues(i);
     const t = await load(env, i, id);
     const settings = readChanges(t, input);
+    if (typeof settings === 'string') return inputProblem(settings, input, `editretry:${id}`);
     if (!Object.keys(settings).length) return reply('変わったところはありませんでした。');
     try {
       await rpc(env, 'bot_update_tournament', { p_tournament_id: id, p_discord_id: user(i).id, p_settings: settings });
