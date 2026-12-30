@@ -72,6 +72,7 @@ export const ROUTES = [
   // ── 操作パネルが中継の画に出るのが、いちばん困る壊れ方になる。
   ['scoreboard', '/tournaments/:id/scoreboard/'],
   ['scoreboardControl', '/tournaments/:id/scoreboard/control/'],
+  ['ranking', '/ranking/'],
   ['players', '/players/'],
   ['player', '/players/:id/'],
   ['entries', '/entries/'],
@@ -117,10 +118,11 @@ export const VIEW_ID_OF = {
   scoreboard: 'view-scoreboard',
   scoreboardControl: 'view-scoreboard',
   player: 'view-player-detail',
-  // 選手を探すページ。ランキングの表を置いていた頃の #ranking から来た人も、
-  // pathFromLegacyHash が読み替えてここへ着く。
+  // 順位表（js/rankingPage.js）
+  ranking: 'view-ranking',
+  // 選手を探すページ
   players: 'view-players',
-  // 順位発表（運営専用）。ランキングの表とは見せ方も操作もまるで違うので、
+  // 順位発表（持ち主専用）。順位表とは見せ方も操作もまるで違うので、
   // 同じページのモードにせず別のページにしてある（js/reveal.js）。
   reveal: 'view-reveal',
   // 届いている通報（運営専用）。選手・大会どちらへの通報もここに集める。
@@ -190,8 +192,7 @@ export function pathFor(page, param = null, query = null) {
 // SNSやDMに残っている古いリンクで着地した人は、index.html が読み込まれてから
 // このブラウザの中で新しいURLへ書き換えるしかない（migrateLegacyUrl）。
 //
-// 統合前の旧ページ（#recruit・#history）と、ランキングの表を置いていた頃の
-// #ranking も、ハッシュだった頃と同じ行き先へ通す。
+// 統合前の旧ページ（#recruit・#history）も、ハッシュだった頃と同じ行き先へ通す。
 export function pathFromLegacyHash(hash) {
   const h = String(hash || '').replace(/^#/, '');
   if (!h) return null;
@@ -218,9 +219,8 @@ export function pathFromLegacyHash(hash) {
     case 'bracket': return param ? pathFor('bracket', param) : pathFor('tournaments');
     case 'entrants': return param ? pathFor('entrants', param) : pathFor('tournaments');
     case 'player': return param ? pathFor('player', param) : pathFor('players');
-    // ランキングの表を置いていた頃のリンク・ブックマークも選手のページへ
-    case 'players':
-    case 'ranking': return pathFor('players');
+    case 'players': return pathFor('players');
+    case 'ranking': return pathFor('ranking');
     case 'entries': return pathFor('entries');
     case 'profile': return pathFor('profile');
     case 'reveal': return pathFor('reveal');

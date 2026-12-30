@@ -480,8 +480,9 @@ const VIEW_CSS_EXPECTED = {
   'view-entrants': ['bracket.css'],
   // 使用キャラクターを選ぶ欄と、そこから開く一覧（js/characterPicker.js）
   'view-profile': ['characters.css'],
-  // 一覧の行に敷く絵（js/players.js の characterRowArtHtml）
+  // 一覧の行に敷く絵（js/players.js と js/rankingPage.js の characterRowArtHtml）
   'view-players': ['characters.css'],
+  'view-ranking': ['characters.css'],
   // プロフィールの島と背景（js/app.js の playerHeroHtml）
   'view-player-detail': ['characters.css'],
   'view-guide': ['guide.css'],

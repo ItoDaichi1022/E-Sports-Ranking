@@ -54,6 +54,8 @@ export const state = {
   // チーム戦の優勝チーム名。tournamentId -> チーム名。
   // チームの行を読み込んでいない大会でも「優勝: ○○」を出せるようにするための控え。
   teamChampions: {},
+  // 順位発表の画面で保存した「前回の順位」。あの画面を開くまでは null（js/db.js の loadAll）。
+  // いまの順位はここには無く、js/rankingPage.js が計算して持つ。
   // { publishedAt, periodStart, periodEnd, periodMonths, rankings: [...] } | null（未公開）
   // periodStart/periodEnd はカレンダーで選んだ集計期間（'YYYY-MM-DD'、片側または両方
   // null なら無制限）。periodMonths は移行前の「直近Nか月」形式の古い公開データにだけ残る。

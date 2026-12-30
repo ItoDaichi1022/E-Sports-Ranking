@@ -13,7 +13,7 @@ export const RANKING_CONFIG = {
   convergenceEpsilon: 0.01,
   maxStepPerIteration: 400, // 1回の更新で動かせる上限（発散止め）
   scaleTarget: 100,     // #1のスコアをこの値にスケーリングする
-  minTournaments: 1,    // 足切り大会数（design.md 10章で確定）
+  minMatches: 3,        // この数の試合をするまでは順位を付けない
 };
 
 // スコア差から期待勝率を出す。Eloと同じロジスティック曲線で、
@@ -147,7 +147,9 @@ function runScoring(state) {
   const rankedTournamentIds = new Set(
     tournaments.filter(isRankedTournament).map((t) => t.id),
   );
-  const rankedMatches = matches.filter((m) => rankedTournamentIds.has(m.tournamentId));
+  // スコアの無い試合は不戦勝（supabase/schema.sql の bot_save_result）。
+  // 実際には戦っていないので、強さの材料にも試合数にも入れない。
+  const rankedMatches = matches.filter((m) => m.score && rankedTournamentIds.has(m.tournamentId));
 
   const participantIds = new Set();
   rankedMatches.forEach((m) => {
@@ -156,7 +158,7 @@ function runScoring(state) {
   });
   if (participantIds.size === 0) {
     return {
-      scores: new Map(), scale: 1, participantIds, rankedMatches, weightOf: () => 1,
+      scores: new Map(), participantIds, rankedMatches, weightOf: () => 1,
     };
   }
 
@@ -231,10 +233,7 @@ function runScoring(state) {
     if (maxDelta < convergenceEpsilon) break;
   }
 
-  const maxScore = Math.max(...scores.values());
-  const scale = maxScore > 0 ? RANKING_CONFIG.scaleTarget / maxScore : 1;
-
-  return { scores, scale, participantIds, rankedMatches, weightOf };
+  return { scores, participantIds, rankedMatches, weightOf };
 }
 
 // 選手ごとに「どの大会がスコアを押し上げたか」を、効いた順に並べて返す。
@@ -290,53 +289,94 @@ export function scoreContributionsByPlayer(state) {
   return result;
 }
 
+// 選手ごとの、順位の対象になる試合の数。順位が付くまであと何試合かを出すのに使う。
+export function rankedMatchCounts(state) {
+  const counts = new Map();
+  runScoring(state).rankedMatches.forEach((m) => {
+    [m.winnerId, m.loserId].forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+  });
+  return counts;
+}
+
 // state（players/tournaments/matches）からランキングを計算する。
-// 戻り値: [{ id, name, score, tournamentsPlayed, rank }] （スコア降順、足切り対象は除外）
+// 戻り値: [{ id, name, score, wins, losses, tournamentsPlayed, bestAchievement, rank }]
+// （順位の昇順。試合が minMatches に満たない選手と、利用停止中の選手は入らない）
 //
-// スコアの計算に使うのは「ランキング反映の条件を満たす大会」の試合だけ
+// スコアの計算に使うのは「ランキング反映の条件を満たす、終わった大会」の試合だけ
 // （条件は js/rankingEligibility.js）。ただし好成績（bestAchievement）は
-// 条件を満たさない大会からも選ぶ。優勝は優勝として讃えたいが、少人数の大会や
-// チーム戦の勝敗までレートに混ぜると個人の実力指標として成り立たなくなるため。
+// 条件を満たさない大会からも選ぶ。優勝は優勝として讃えたいが、チーム戦の勝敗まで
+// スコアに混ぜると個人の実力指標として成り立たなくなるため。
 export function computeRankings(state) {
   const { matches, players } = state;
-  const { scores, scale, participantIds, rankedMatches } = runScoring(state);
+  const { scores, participantIds, rankedMatches } = runScoring(state);
   if (participantIds.size === 0) return [];
 
-  // 足切り（minTournaments）と表示に使う出場大会数は、スコアの根拠と揃えて
-  // 反映対象の大会だけを数える。
+  // 表示に使う出場大会数は、スコアの根拠と揃えて反映対象の大会だけを数える。
   const tournamentsPlayedByPlayer = countTournamentsByPlayer(rankedMatches);
   // 好成績はスコアと違い、対象外の大会も含めて集計期間内の全出場大会から選ぶ。
   const allTournamentsByPlayer = countTournamentsByPlayer(matches);
+  const playerById = new Map(players.map((p) => [p.id, p]));
 
-  // 同点のときの並び順を決めるための勝ち数（表示には出さない）。
-  // 力量が本当に同じ形の成績（対称なブラケットの別ブロックなど）では小数点まで同じ
-  // スコアになりうる。そのままだと並びが試合データの読み込み順で変わってしまうので、
-  // 勝ち数 → 名前 で必ず同じ順になるようにする。
-  const winsByPlayer = new Map();
+  const wins = new Map();
+  const losses = new Map();
   rankedMatches.forEach((m) => {
-    if (!m.winnerId) return;
-    winsByPlayer.set(m.winnerId, (winsByPlayer.get(m.winnerId) ?? 0) + 1);
+    wins.set(m.winnerId, (wins.get(m.winnerId) ?? 0) + 1);
+    losses.set(m.loserId, (losses.get(m.loserId) ?? 0) + 1);
   });
 
-  return [...participantIds]
-    .map((id) => {
-      const player = players.find((p) => p.id === id);
-      const tournamentsPlayed = tournamentsPlayedByPlayer.get(id)?.size ?? 0;
-      return {
-        id,
-        // 引けないときにIDを出さない（js/state.js の UNKNOWN_PLAYER_NAME を参照）。
-        // ランキングの集計は ensureFullData のあとに走るので、普通はここに来ない。
-        name: player ? player.currentName : UNKNOWN_PLAYER_NAME,
-        score: scores.get(id) * scale,
-        tournamentsPlayed,
-        bestAchievement: bestAchievement(id, allTournamentsByPlayer.get(id) ?? new Set()),
-      };
-    })
-    .filter((r) => r.tournamentsPlayed >= RANKING_CONFIG.minTournaments)
-    .sort((a, b) => (
-      b.score - a.score
-      || (winsByPlayer.get(b.id) ?? 0) - (winsByPlayer.get(a.id) ?? 0)
-      || a.name.localeCompare(b.name, 'ja')
-    ))
-    .map((r, idx) => ({ ...r, rank: idx + 1 }));
+  const listed = [...participantIds]
+    .map((id) => ({ id, wins: wins.get(id) ?? 0, losses: losses.get(id) ?? 0 }))
+    .filter((r) => r.wins + r.losses >= RANKING_CONFIG.minMatches
+      && !playerById.get(r.id)?.bannedAt)
+    // まったく同じ形の成績では、小数点まで同じスコアになりうる。計算の端数だけで
+    // 上下が付かないように丸め、同じなら勝ち数で比べる。それも同じなら同じ順位にする
+    // （IDで並べるのは、読み込むたびに並びが変わらないようにするためだけ）。
+    .map((r) => ({ ...r, raw: Math.round(scores.get(r.id) * 1e4) / 1e4 }))
+    .sort((a, b) => b.raw - a.raw || b.wins - a.wins || (a.id < b.id ? -1 : 1));
+  if (listed.length === 0) return [];
+
+  // 順位が付いた人の中の1位を、ちょうど100点にする
+  const scale = listed[0].raw > 0 ? RANKING_CONFIG.scaleTarget / listed[0].raw : 1;
+
+  let rank = 0;
+  return listed.map((r, i) => {
+    const above = listed[i - 1];
+    if (!above || above.raw !== r.raw || above.wins !== r.wins) rank = i + 1;
+    return {
+      id: r.id,
+      // 引けないときにIDを出さない（js/state.js の UNKNOWN_PLAYER_NAME を参照）。
+      // 選手の行はあとから取ることが多いので、画面に出す側で名前を引き直すこと。
+      name: playerById.get(r.id)?.currentName ?? UNKNOWN_PLAYER_NAME,
+      score: r.raw * scale,
+      wins: r.wins,
+      losses: r.losses,
+      tournamentsPlayed: tournamentsPlayedByPlayer.get(r.id)?.size ?? 0,
+      bestAchievement: bestAchievement(r.id, allTournamentsByPlayer.get(r.id) ?? new Set()),
+      rank,
+    };
+  });
+}
+
+// いまのランキング（全期間）。サイトの順位表と選手ページに出すもの。
+//
+// 順位の動き（▲▼）は「最後に終わった大会を除いて計算した順位」との差で出す。
+// 前の順位をどこにも保存しなくてよく、結果をあとから直しても食い違わない。
+// 比べる相手が無いとき（まだ1大会だけ）は previousRank を付けない
+// ── 付けると全員が NEW になる。
+//
+// 戻り値の tournaments は、計算に入った大会（新しく終わった順）。
+export function computeCurrentRankings(state) {
+  const endedAt = (t) => String(t.finishedAt ?? t.date ?? '');
+  const tournaments = state.tournaments
+    .filter(isRankedTournament)
+    .sort((a, b) => endedAt(b).localeCompare(endedAt(a)));
+
+  const rankings = computeRankings(state);
+  const before = computeRankings({
+    ...state, tournaments: state.tournaments.filter((t) => t !== tournaments[0]),
+  });
+  return {
+    tournaments,
+    rankings: before.length > 0 ? withRankChange(rankings, before) : rankings,
+  };
 }

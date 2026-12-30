@@ -11,9 +11,13 @@ import {
   createSearchRunner, tournamentWhenText, prefersReducedMotion,
 } from './util.js';
 import { allMatchesDecided, finalStandings } from './bracket.js';
-import { rankChangeInfo } from './ranking.js';
+import {
+  fillPlayerRank, playerRankHtml, rankEntryOf, renderRankingPage,
+} from './rankingPage.js';
 import { getPlayerStats, championLabel } from './playerStats.js';
-import { MATCH_TYPES, matchTypeLabel, rankingEligibility } from './rankingEligibility.js';
+import {
+  MATCH_TYPES, RANKED_MIN_PARTICIPANTS, matchTypeLabel, rankingEligibility,
+} from './rankingEligibility.js';
 import { renderProfileForm, profileMetaHtml, profileBioHtml, isProfileFormMounted } from './profile.js';
 import { characterImageUrl } from './characters.js';
 import { heroImageUrl } from './imageUrl.js';
@@ -126,6 +130,7 @@ const bracketScoreboardEl = $('bracket-scoreboard');
 const bracketContainer = $('bracket-container');
 const bracketMoreEl = $('bracket-more');
 const bracketMoreLabelEl = $('bracket-more-label');
+const tournamentRankedBtn = $('tournament-ranked-btn');
 const tournamentDeleteBtn = $('tournament-delete-btn');
 const tournamentReportBtn = $('tournament-report-btn');
 // 削除と通報をしまってある歯車。3つで1組（外枠・押す場所・中身）
@@ -248,8 +253,7 @@ function applyAuthUI() {
   // メニューから消すのは、行き先そのものを見せないため ── 押しても追い返される
   // リンクが並んでいると、押した人には壊れているようにしか見えない。
   navReportsLink.hidden = !admin;
-  // ランキングの集計と順位発表は持ち主だけ。大会を開ける人が増えても、
-  // 全大会を横断して順位を決める操作は1人に閉じておく。
+  // 順位発表の画面は持ち主だけ
   rankingRevealBtn.hidden = !owner;
   // 歯車の中身はログインの状態で変わる（サイトの運営なら削除、それ以外は通報）。
   // 大会詳細を開いたままログイン・ログアウトされることがあるので、ここでも見る。
@@ -280,7 +284,7 @@ const VIEW_IDS = VIEW_ID_OF;
 // ナビのハイライト用：詳細ページは親メニューに対応付ける
 const NAV_PAGE_OF = {
   tournament: 'tournaments', bracket: 'tournaments', entrants: 'tournaments',
-  player: 'players', players: 'players', reveal: 'players', news: 'newslist',
+  player: 'players', reveal: 'ranking', news: 'newslist',
   create: 'guide',
 };
 
@@ -323,11 +327,11 @@ function applyRouteMeta(page, param) {
 
   if (page === 'player') {
     const p = state.players.find((x) => x.id === param) ?? null;
-    const entry = p ? state.publishedRanking?.rankings.find((r) => r.id === p.id) : null;
+    const entry = p ? rankEntryOf(p.id) : null;
     applyPageMeta(page, {
       param,
       player: p,
-      rankText: entry ? `公開ランキング${entry.rank}位` : '',
+      rankText: entry ? `ランキング${entry.rank}位` : '',
       notFound: loaded && !p,
     });
     return;
@@ -550,6 +554,7 @@ function routeFromLocation() {
     else if (target === 'scoreboard') draw(loadScoreboard().then((m) => m.renderScoreboardPage(param)));
     else if (target === 'scoreboardControl') draw(loadScoreboard().then((m) => m.renderScoreboardControlPage(param)));
     else if (target === 'player') draw(renderPlayerDetail(param));
+    else if (target === 'ranking') draw(renderRankingPage());
     else if (target === 'players') refreshPlayerUI();
     else if (target === 'reports') renderBanReview();
     else if (target === 'reveal') draw(loadReveal().then((m) => m.renderRevealPage()));
@@ -1265,6 +1270,7 @@ function renderOwnProfileView() {
   // loadPlayerRecord）。待たずに先へ進む ── ヒーローも自己紹介も手元のデータだけで
   // 描けるので、通信のあいだ空白のマイページを見せる理由がない。
   fillOwnRecord(player.id);
+  fillPlayerRank(profileViewEl, player);
 }
 
 // 読み終えた戦歴を、先に描いておいた枠へ差し込む。
@@ -1414,6 +1420,7 @@ function championOf(t) {
 // 大会詳細の歯車の中身を、見ている人に合わせて出し分ける。
 //
 //   サイトの運営         … 大会を削除（通報された大会の後始末）
+//   サイトの持ち主       … それに加えて、ランキングから外す・戻す
 //   この大会の運営       … 何も無い（大会の操作はDiscordで行う）ので、歯車ごと隠す
 //   それ以外の登録選手   … この大会を通報する
 //
@@ -1425,6 +1432,10 @@ function syncTournamentManageMenu(tournamentId) {
 
   tournamentManageEl.hidden = !canDelete && !canReport;
   tournamentDeleteBtn.hidden = !canDelete;
+  const tournament = state.tournaments.find((t) => t.id === tournamentId);
+  tournamentRankedBtn.hidden = !isOwner() || !tournament;
+  tournamentRankedBtn.textContent = tournament?.rankingOptIn === false
+    ? 'ランキングに戻す' : 'ランキングから外す';
   tournamentReportBtn.hidden = !canReport;
 
   if (canReport) {
@@ -1592,23 +1603,19 @@ function formatText(tournament) {
 }
 
 // この大会の結果がランキングに反映されるかどうか。
-//
-// 反映されない理由は2通りあり、言い方を分ける。条件が足りないのは「まだ」で、
-// 募集中なら人数が増えて満たされることもあるので、何が足りないかを出す。
-// 運営が外しているのは決定事項なので、足りないものを並べても読む人の役に立たない。
 function rankingInfo(tournament) {
-  const { ranked, reasons, optedOut } = rankingEligibility(tournament);
-  if (ranked) {
-    return { value: tournament.status === 'finished' ? '反映されています' : '反映されます' };
+  const { countable, enough, excluded, eligible } = rankingEligibility(tournament);
+  if (excluded) {
+    return { value: '反映されません', note: 'サイトの運営が、ランキングから外した大会です。出場した記録は残ります。' };
   }
-  if (optedOut) {
-    return { value: '反映されません', note: '順位には入れない設定の大会です。出場した記録は残ります。' };
+  if (!countable) return { value: '反映されません', note: '1対1の大会だけが対象です。' };
+  if (eligible) {
+    return { value: tournament.status === 'finished' ? '反映されています' : '大会が終わると反映されます' };
   }
   const open = tournament.status === 'draft' || tournament.status === 'recruiting';
-  return {
-    value: open ? 'いまのところ反映されません' : '反映されません',
-    note: `足りない条件: ${reasons.join('、')}`,
-  };
+  return open && !enough
+    ? { value: '大会が終わると反映されます', note: `参加が${RANKED_MIN_PARTICIPANTS}人以上のときだけです。` }
+    : { value: '反映されません', note: `参加が${RANKED_MIN_PARTICIPANTS}人に満たない大会です。` };
 }
 
 // 大会の情報。1項目1行で、上から順に読めば「どんな大会か」が分かるように並べる。
@@ -2185,27 +2192,11 @@ const RECENT_RESULTS = 3;
 // 選んだように見えてしまう。絵は装飾なので読み上げから外す。
 // nameTag は置かれる場所で変わる。選手ページでは選手名がそのページの題なので h1、
 // マイページでは題が「マイページ」なので h2 になる。
+//
+// 順位は計算に全部の試合が要るので、まず手元の分だけで描き、あとから
+// fillPlayerRank（js/rankingPage.js）で入れる。
 function playerHeroHtml(player, { nameTag = 'h1', action = '', extra = '', foot = '' } = {}) {
   const artUrl = characterImageUrl(player.mainCharacters?.[0], 'large');
-  const rankEntry = state.publishedRanking?.rankings.find((r) => r.id === player.id);
-
-  // ランクは公開済みランキングから引くので、戦歴の通信を待たずに出せる。
-  let rankValue = 'ランキング対象外';
-  let rankNote = '対象の大会に参加していません';
-  if (state.publishedRanking) {
-    if (rankEntry) {
-      rankValue = `${rankEntry.rank}<span class="rank-unit">位</span>`;
-      rankNote = `スコア ${rankEntry.score.toFixed(1)}`;
-      if (rankEntry.previousRank !== undefined) {
-        const { label, className } = rankChangeInfo(rankEntry.previousRank, rankEntry.rank);
-        rankNote += ` <span class="rank-change ${className}">${label}</span>`;
-      }
-    } else {
-      rankValue = '—';
-      rankNote = '対象の大会に参加していません';
-    }
-  }
-
   // 名前・ランク・キャラクターは .player-hero-core にまとめる。この升が
   // 「選手名と順位の島」で、中身の並びと大きさの釣り合いは升の幅だけで決まる
   // （CSSの container-type と cqw。画面が広くなると釣り合いを保ったまま拡大する）。
@@ -2234,10 +2225,7 @@ function playerHeroHtml(player, { nameTag = 'h1', action = '', extra = '', foot 
           ${action}
         </div>
         <div class="player-hero-main">
-          <div class="player-rank">
-            <span class="player-rank-value">${rankValue}</span>
-            <span class="player-rank-note">${rankNote}</span>
-          </div>
+          <div class="player-rank">${playerRankHtml(player)}</div>
           ${extra}
         </div>
         ${artUrl
@@ -2396,6 +2384,11 @@ async function renderPlayerDetail(playerId) {
   })
     + historyTableHtml(stats)
     + (banned ? '' : profileFooterHtml(player));
+
+  // 検索結果に出る説明文にも順位が入るので、計算できたら出し直す
+  fillPlayerRank(playerDetailEl, player).then(() => {
+    if (isCurrentRoute('player', playerId)) applyRouteMeta('player', playerId);
+  });
 
   // 通報する。押すとダイアログが開く（送信は下の reportForm の submit）。
   playerDetailEl.querySelector('.player-report-btn')?.addEventListener('click', () => {
@@ -2673,6 +2666,19 @@ tournamentReportBtn.addEventListener('click', () => {
   if (!tournament || !auth.player) return;
   setManageMenuOpen(false);
   openReportDialog({ kind: 'tournament', id: tournament.id, name: tournament.name });
+});
+
+// ランキングから外す・戻す（サイトの持ち主だけ）。いたずらの大会のためのもの。
+tournamentRankedBtn.addEventListener('click', async () => {
+  const tournament = state.tournaments.find((t) => t.id === currentBracketTournamentId);
+  if (!tournament) return;
+  const ranked = tournament.rankingOptIn === false;
+  const ready = confirm(ranked
+    ? `大会「${tournament.name}」をランキングに戻します。よろしいですか？`
+    : `大会「${tournament.name}」をランキングから外します。\n対戦表と成績は残り、順位の計算にだけ入らなくなります。よろしいですか？`);
+  setManageMenuOpen(false);
+  if (!ready) return;
+  if (await persist(() => db.setTournamentRanked(tournament.id, ranked), 'ランキングの設定')) await refreshFromDb();
 });
 
 tournamentDeleteBtn.addEventListener('click', async () => {

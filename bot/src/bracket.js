@@ -9,7 +9,7 @@ import { state } from '../../js/state.js';
 import { loadRankingData, noticeKey, noticeTargets, ALWAYS, UserError } from './db.js';
 
 // 締切時点のエントリーから { seeds, bracket } を作る。
-// ランキングの上位から順にシードにし、載っていない人はエントリー順で後ろに並べる。
+// サイトのランキングの上位から順にシードにし、順位の付いていない人はエントリー順で後ろに並べる。
 export async function buildBracket(env, t) {
   const data = await loadRankingData(env);
 
@@ -19,14 +19,14 @@ export async function buildBracket(env, t) {
     players: t.entrants.map((e) => ({ id: e.id, currentName: e.name })),
     tournaments: data.tournaments.map((x) => ({
       id: x.id,
+      status: x.status,
       matchType: x.match_type,
       rankingOptIn: x.ranking_opt_in,
-      streamUrl: x.stream_url,
       weight: x.weight,
       entrantCount: x.tournament_entries[0].count,
     })),
     matches: data.matches.map((m) => ({
-      id: m.id, tournamentId: m.tournament_id, winnerId: m.winner_id, loserId: m.loser_id,
+      id: m.id, tournamentId: m.tournament_id, winnerId: m.winner_id, loserId: m.loser_id, score: m.score,
     })),
   });
   const rank = new Map(computeRankings(state).map((r) => [r.id, r.rank]));

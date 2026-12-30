@@ -138,11 +138,12 @@ export async function addNotices(env, tournamentId, kind, targets, baseAt) {
   return rows.map((x) => x.target);
 }
 
-// ランキングの計算に使う、全大会と全試合
+// ランキングの計算に使う、終わった大会とその試合（不戦勝を除く）
 export async function loadRankingData(env) {
   const [tournaments, matches] = await Promise.all([
-    allRows(env, 'tournaments?select=id,match_type,ranking_opt_in,stream_url,weight,tournament_entries(count)'),
-    allRows(env, 'matches?select=id,tournament_id,winner_id,loser_id&winner_id=not.is.null'),
+    allRows(env, 'tournaments?select=id,match_type,ranking_opt_in,status,weight,tournament_entries(count)&status=eq.finished'),
+    allRows(env, 'matches?select=id,tournament_id,winner_id,loser_id,score,tournaments!inner()'
+      + '&tournaments.status=eq.finished&winner_id=not.is.null&score=not.is.null'),
   ]);
   return { tournaments, matches };
 }

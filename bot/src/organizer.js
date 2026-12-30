@@ -116,14 +116,6 @@ export const buttons = {
     return update('ルールを変えています…');
   },
 
-  // はい・いいえで決まる設定の切り替え（3位決定戦は、ルールの投稿とそろえるため「ルールを変える」で選ぶ）
-  async toggle({ env, i, id, args: [key, value] }) {
-    await rpc(env, 'bot_update_tournament', {
-      p_tournament_id: id, p_discord_id: user(i).id, p_settings: { [key]: value === 'true' },
-    });
-    return update(settingsMenu(await findTournament(env, id)));
-  },
-
   // --- 参加者を外す ---
 
   async kick({ env, i, id }) {
@@ -445,11 +437,9 @@ const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える�
 function settingsMenu(t) {
   return {
     content: `${bold(t.name)}\n`
-      + `ランキング: ${t.ranking_opt_in ? '入れる（16人以上で、YouTubeで配信したとき）' : '入れない'}\n`
       + '試合の本数や3位決定戦は、運営メニューの「ルールを変える」から変えられます。',
     components: [row(
       button(t.status === 'recruiting' ? '大会名・日時・定員・配信を変える' : '大会名・配信を変える', `edit:${t.id}`, PRIMARY),
-      button(t.ranking_opt_in ? 'ランキングに入れない' : 'ランキングに入れる', `toggle:${t.id}:ranking_opt_in:${!t.ranking_opt_in}`),
     )],
   };
 }

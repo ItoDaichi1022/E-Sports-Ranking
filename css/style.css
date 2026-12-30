@@ -1096,7 +1096,8 @@ input[type="file"]::file-selector-button:hover { border-color: var(--border-stro
   max-width: 28rem;
 }
 
-#player-search-input {
+#player-search-input,
+#ranking-search-input {
   display: block;
   width: 100%;
   min-height: 3rem;
@@ -2063,8 +2064,7 @@ a.card:hover {
 /* ---------------------------------------------------------------------------
    順位の見せ方
 
-   ランキングの表は無くなった（順位はお知らせで発表する）。ここに残るのは、
-   大会の最終順位の表と、順位発表の画面（css/reveal.css）で使う分だけ。
+   順位表（js/rankingPage.js）・大会の最終順位の表・順位発表の画面（css/reveal.css）で使う。
    --------------------------------------------------------------------------- */
 
 .rank-cell {
@@ -2088,6 +2088,72 @@ a.card:hover {
 .rank-change.down { color: var(--loss); }
 .rank-change.same { color: var(--text-faint); font-weight: 400; }
 .rank-change.new  { color: var(--accent-bright); }
+
+/* ---- 順位表（/ranking/）----
+   スマホでも横に動かさずに読めるよう、列は 順位・選手・スコア の3つだけにして、
+   勝敗などは名前の下に小さく添える。 */
+.ranking-table th:first-child,
+.ranking-table .rank-cell { width: 3.8rem; padding-inline: 0.4rem; text-align: center; }
+
+.ranking-table th:last-child,
+.ranking-table .ranking-score { width: 4.6rem; padding-left: 0.3rem; text-align: right; }
+
+.ranking-table .rank-change { display: block; font-size: 0.72rem; }
+
+.ranking-score {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ranking-player {
+  position: relative; /* 行に敷いた絵より手前に出す */
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.ranking-player-text { min-width: 0; }
+
+.ranking-player-name {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ranking-player:hover .ranking-player-name,
+.own-row .ranking-player-name { color: var(--accent-bright); }
+
+.ranking-player-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.7rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.ranking-player-sub span { white-space: nowrap; }
+
+.ranking-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: var(--r);
+  background: var(--accent-soft);
+}
+
+#ranking-more-btn { display: block; margin: 1rem auto 0; }
+
+.ranking-rules { margin: 1.6rem 0; color: var(--text-dim); }
+.ranking-rules summary { cursor: pointer; font-weight: 600; }
+.ranking-rules ul { margin: 0.8rem 0; padding-left: 1.3rem; }
+.ranking-rules li { margin-bottom: 0.4rem; }
 
 /* ---- 自分の行の強調 ----
    ランキングや選手一覧で、自分がどこにいるか一目で分かるようにする。

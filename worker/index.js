@@ -174,9 +174,8 @@ async function pageData(env, { page, param }) {
       };
     }
 
-    // 選手。順位（「公開ランキング7位」）はここでは付けない ── 順位表は
-    // published_rankings に丸ごとJSONで入っていて、1人分を引くために全体を
-    // 取ることになる。ブラウザ側は手元に持っているので、読み込んだ時点で足される。
+    // 選手。順位（「ランキング7位」）はここでは付けない ── 1人分を出すにも全部の試合が
+    // 要る。計算はブラウザ側でするので、済んだ時点で足される。
     const row = await fetchOne(env, 'players', param, 'display_name,past_names');
     if (!row) return { notFound: true };
     return { player: { currentName: row.display_name, pastNames: row.past_names ?? [] } };
@@ -272,7 +271,7 @@ function escapeAttr(s) {
 // 取りに行く ── 40KBを2回配ったうえ、preload が LCP の役に立たなくなる。
 // 画面は普通に出るので気付けない。版数を上げるときは、こちらも一緒に上げること
 // （scripts/check-cache-version.mjs が両者を突き合わせて止める）。
-const HOME_LOGO = '/img/game-logo.webp?v=223';
+const HOME_LOGO = '/img/game-logo.webp?v=224';
 
 // index.html に既にある行は中身だけ差し替え、無い行はここで足す。
 //

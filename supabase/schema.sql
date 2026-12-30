@@ -2885,6 +2885,27 @@ begin
 end;
 $$;
 
+-- 大会をランキングから外す・戻す。いたずらの大会を外すためのもので、押せるのはサイトの
+-- 持ち主だけ（大会の運営に許すと、負けた運営が自分の大会を外せてしまう）。
+create or replace function set_tournament_ranked(p_tournament_id uuid, p_ranked boolean) returns void
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+begin
+  if not coalesce(is_owner(), false) then
+    raise exception 'ランキングの設定を変えられるのは、サイトの持ち主だけです。' using errcode = '42501';
+  end if;
+  update tournaments set ranking_opt_in = coalesce(p_ranked, true) where id = p_tournament_id;
+  if not found then
+    raise exception '大会が見つかりません。' using errcode = 'no_data_found';
+  end if;
+end;
+$$;
+
+revoke all on function set_tournament_ranked(uuid, boolean) from public, anon;
+grant execute on function set_tournament_ranked(uuid, boolean) to authenticated;
+
 -- 大会の結果を確定する。最終順位を書いて、大会を終了にする。
 create or replace function bot_finish_tournament(p_tournament_id uuid, p_discord_id text) returns void
   language plpgsql

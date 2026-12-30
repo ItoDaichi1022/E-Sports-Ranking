@@ -42,7 +42,7 @@ const SITE_DESCRIPTION = '「フラッシュパーティー」の大会サイト
 
 // プレビュー画像が無いときの絵。?v= は index.html と同じ版数に合わせる
 // （/img/* は1年 immutable なので、差し替えたら番号も上げること）。
-const FALLBACK_IMAGE = '/img/icon.png?v=223';
+const FALLBACK_IMAGE = '/img/icon.png?v=224';
 
 // ページの題（h1）と同じ言葉を使う。検索結果とページの中身で名前が違うと、
 // 開いた人に「別のページに来た」と思わせる。
@@ -52,6 +52,7 @@ const FALLBACK_IMAGE = '/img/icon.png?v=223';
 const STATIC_TITLES = {
   tournaments: '大会一覧',
   create: '大会の開き方',
+  ranking: 'ランキング',
   players: '選手一覧',
   newslist: 'お知らせ',
   guide: 'はじめに（使い方）',
@@ -70,6 +71,7 @@ const STATIC_DESCRIPTIONS = {
   tournaments: `${SITE_NAME}で開催中・開催予定の大会一覧。募集中の大会のルールと締切、`
     + '進行中・終了した大会は対戦表と最終順位を誰でも見られます。',
   create: '大会の開き方。大会の作成と進行はDiscordで行います。',
+  ranking: '「フラッシュパーティー」の大会の選手ランキング。大会の結果から計算した順位を、だれでも見られます。',
   players: `${SITE_NAME}に登録している選手の一覧。名前で絞り込み、選手ページから戦歴と順位を確認できます。`,
   newslist: `${SITE_NAME}からのお知らせ一覧。大会の告知、ランキングの発表、仕様の変更などを掲載しています。`,
   guide: `${SITE_NAME}の使い方。Discordでのログイン、大会へのエントリー、対戦の進め方、`
@@ -259,7 +261,7 @@ export function tournamentDescription(t) {
   return trimDescription(parts.join(''));
 }
 
-// 選手ページの説明文。順位は公開済みランキングから渡される（無い場合もある）。
+// 選手ページの説明文。順位は計算できたときだけ渡される。
 function playerDescription(player, rankText) {
   const name = player?.currentName ?? '選手';
   const rank = rankText ? `${rankText}。` : '';
@@ -375,7 +377,7 @@ function profilePageNode(player, { url, description }) {
 //   tournament / player / announcement … 表示している対象
 //   entrantsText … 「12人」のような参加規模。数え方が対戦方法で変わるので、
 //                  ここでは組み立てず、呼ぶ側（js/app.js・Worker）が渡す
-//   rankText     … 「公開ランキング7位」のような順位の一行
+//   rankText     … 「ランキング7位」のような順位の一行
 //   notFound     … 対象が見つからなかった。検索結果に出さない
 // origin    … 'https://example.workers.dev' のような、スキームとホストまで
 export function buildPageMeta(page, data = {}, origin) {

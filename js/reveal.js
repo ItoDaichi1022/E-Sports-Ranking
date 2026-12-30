@@ -1,6 +1,6 @@
 // 順位発表の画面（運営専用・#reveal）。順位発表動画の収録と、配信での生発表に使う。
 //
-// ランキングの表（js/rankingView.js）は「調べる」ための見せ方で、
+// 順位表（js/rankingPage.js）は「調べる」ための見せ方で、
 // 上から順に全員が一度に目に入る。発表はその逆で、1人ぶんだけを大きく出し、
 // 次を見せない ── 順位を伏せたまま下から積み上げるのが発表の作り方だからだ。
 // 表に演出を足すのではなく画面ごと分けてあるのはこのため。
@@ -23,7 +23,7 @@
 import { state, findTournament, UNKNOWN_PLAYER_NAME } from './state.js';
 import { escapeHtml, safeUrl, initialOf } from './util.js';
 import {
-  computeRankingsForRange, withRankChange, rankChangeInfo,
+  computeRankingsForRange, computeCurrentRankings, withRankChange, rankChangeInfo,
   scoreContributionsByPlayer, filterMatchesByRange,
 } from './ranking.js';
 import { placementLabelOf } from './playerStats.js';
@@ -107,8 +107,8 @@ function setRevealStatus(text, type) {
 // 大会画像は実在の大会を持てないので、サイトに同梱した画像を借りて充てている。
 // ?v= は index.html と同じ版数に合わせること（/img/* は _headers で1年 immutable。
 // 付け忘れると、絵を差し替えても古いものが配られ続ける）。
-const SAMPLE_ART_A = '/img/game-logo.webp?v=223';
-const SAMPLE_ART_B = '/img/icon.webp?v=223';
+const SAMPLE_ART_A = '/img/game-logo.webp?v=224';
+const SAMPLE_ART_B = '/img/icon.webp?v=224';
 
 const SAMPLE_PLAYERS = [
   { name: 'サンプル選手A', score: 100.0, previousRank: 2, achievements: [
@@ -199,24 +199,24 @@ function sampleEntries() {
 // 準備画面
 // ---------------------------------------------------------------------------
 
-// いま選ばれている集計期間。公開中のランキングを発表するときは、その公開時の期間を使う
+// いま選ばれている集計期間。「いまの順位」は全期間、「前回保存した順位」は保存したときの期間
 // （好成績を選ぶ対象を、順位の根拠になった期間とそろえるため）。
 function currentRange() {
-  if (radioValue('reveal-source') === 'published') {
-    const published = state.publishedRanking;
-    return { start: published?.periodStart ?? null, end: published?.periodEnd ?? null };
-  }
-  return { start: startInput.value || null, end: endInput.value || null };
+  const source = radioValue('reveal-source');
+  if (source === 'range') return { start: startInput.value || null, end: endInput.value || null };
+  const saved = source === 'published' ? state.publishedRanking : null;
+  return { start: saved?.periodStart ?? null, end: saved?.periodEnd ?? null };
 }
 
 // 発表の対象になるランキング（順位の昇順）。
-// 公開中のものはスナップショットをそのまま使う ── 発表するのは「公開した順位」であって、
-// いま計算し直した順位ではない。
+//   current    サイトの順位表とまったく同じもの（▲▼も同じ）
+//   range      期間を区切って計算し直したもの。▲▼は「前回の順位」との差
+//   published  前に保存したものそのまま（同じ発表を撮り直すとき用）
 function currentRankings() {
   if (sampleMode) return sampleEntries();
-  if (radioValue('reveal-source') === 'published') {
-    return state.publishedRanking?.rankings ?? [];
-  }
+  const source = radioValue('reveal-source');
+  if (source === 'current') return computeCurrentRankings(state).rankings;
+  if (source === 'published') return state.publishedRanking?.rankings ?? [];
   const { rankings } = computeRankingsForRange(state, currentRange());
   return withRankChange(rankings, state.publishedRanking?.rankings);
 }
@@ -228,8 +228,8 @@ function pickerRankings() {
   return currentRankings().slice(0, PICKER_LIMIT);
 }
 
-// 順位変動を出せるか。古い形式で公開したスナップショットは previousRank を持っておらず、
-// そのまま渡すと全員が NEW になってしまう（rankingView.js の showChange と同じ判定）。
+// 順位変動を出せるか。比べる相手が無いときは previousRank を持っておらず、
+// そのまま渡すと全員が NEW になってしまう。
 function hasRankChange(rankings) {
   return rankings.some((r) => r.previousRank !== undefined);
 }
@@ -284,7 +284,7 @@ function renderPlayerPicker() {
 
   if (rankings.length === 0) {
     playerListEl.innerHTML = '<p class="empty-hint">'
-      + 'この条件では発表できるランキングがありません。期間を変えるか、先にランキングを公開してください。</p>';
+      + 'この条件では、順位が付いた選手がいません。期間を長くするか、「いまの順位」を選んでください。</p>';
     updateStartButton();
     return;
   }
@@ -359,7 +359,7 @@ export async function renderRevealPage() {
   }
   setRevealStatus('');
 
-  // 期間を指定する側の初期値は、公開中のランキングの期間に合わせておく
+  // 期間を指定する側の初期値は、前に保存した期間に合わせておく
   // （そこから少し動かして試す、という使い方が多いため）。
   const published = state.publishedRanking;
   if (!startInput.value && published?.periodStart) startInput.value = published.periodStart;
@@ -375,8 +375,8 @@ export async function renderRevealPage() {
 // ---------------------------------------------------------------------------
 // 「前回の順位」の保存
 //
-// サイトにランキングの表は無い（順位はお知らせで発表する）。それでも保存の仕組みが
-// 要るのは、順位変動（▲▼―NEW）と選手ページのランクが「前回の順位」を必要とするため。
+// 期間を区切った発表で、順位変動（▲▼―NEW）を出すためのもの。サイトの順位表と
+// 選手ページは毎回計算するので、ここで保存したものは使わない。
 // 集計してから発表するまでの間に上書きすると発表の数字と食い違うので、
 // 押すのは発表を終えたあと、という向きを画面の注記でも書いてある。
 // 書けるのはサイトの持ち主だけ（DBの rankings_write が is_owner() を要求する）。
@@ -913,16 +913,36 @@ function startPresentation() {
 // 配線
 // ---------------------------------------------------------------------------
 
+// 日付欄は「期間を指定」のときだけ触れるようにする。ほかを選んでいるときに
+// 日付をいじれると、動かしても何も変わらず戸惑わせるため。
+function syncSource() {
+  const useRange = radioValue('reveal-source') === 'range';
+  startInput.disabled = !useRange;
+  endInput.disabled = !useRange;
+  renderPlayerPicker();
+}
+
+// 「先月」などのボタン。月の1日と末日を入れて、期間の指定に切り替える
+const PERIODS = { 'last-month': [-1, 0], 'this-month': [0, 1], 'three-months': [-3, 0] };
+
+function applyPeriod(name) {
+  const now = new Date();
+  const [from, to] = PERIODS[name];
+  const day = (months, date) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + months, date);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  startInput.value = day(from, 1);
+  endInput.value = day(to, 0); // 0日目は、前の月の末日
+  document.querySelector('input[name="reveal-source"][value="range"]').checked = true;
+  syncSource();
+}
+
 setupEl.addEventListener('change', (e) => {
   const target = e.target;
 
   if (target.name === 'reveal-source') {
-    // 日付欄は「期間を指定」のときだけ触れるようにする。公開中のランキングを
-    // 発表するときに日付をいじれると、動かしても何も変わらず戸惑わせるため。
-    const useRange = target.value === 'range';
-    startInput.disabled = !useRange;
-    endInput.disabled = !useRange;
-    renderPlayerPicker();
+    syncSource();
     return;
   }
 
@@ -941,11 +961,13 @@ setupEl.addEventListener('change', (e) => {
 setupEl.addEventListener('click', (e) => {
   const preset = e.target.closest('[data-reveal-preset]')?.dataset.revealPreset;
   if (preset) applyPreset(preset);
+  const period = e.target.closest('[data-reveal-period]')?.dataset.revealPeriod;
+  if (period) applyPeriod(period);
 });
 
 publishBtn.addEventListener('click', publishCurrentRanking);
 
-// サンプルデータのON/OFF。「発表するランキング」欄（公開中／期間指定）はサンプル中は
+// サンプルデータのON/OFF。「発表するランキング」欄はサンプル中は
 // 意味を持たないので隠す。選択中の選手はどちらの世界でもID体系が違う（sample-0 等）ので、
 // 切り替えるたびに選び直しにして、実在しない選手が選ばれたままになるのを防ぐ。
 sampleToggle.addEventListener('change', () => {

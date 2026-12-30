@@ -137,8 +137,7 @@ function toTournament(row, { entrantIds, entrantSeeds, participantIds, teams }) 
     // この機能より前に作られた大会は null で、対象外として扱われる。
     matchType: row.match_type,
     matchTypeNote: row.match_type_note ?? '',
-    // ランキングに反映させるかどうかの運営の設定。この列より前に作られた大会は
-    // null で来るので、真に寄せる（これまでどおり条件だけで決まる）。
+    // サイトの持ち主がランキングから外した大会だけ偽になる（js/rankingEligibility.js）。
     rankingOptIn: row.ranking_opt_in !== false,
     rules: row.rules,
     imageUrl: row.image_url ?? '',
@@ -148,6 +147,8 @@ function toTournament(row, { entrantIds, entrantSeeds, participantIds, teams }) 
     thirdPlaceMatch: Boolean(row.third_place_match),
     weight: row.weight,
     status: row.status,
+    // 終了した時刻。終わっていない大会は null（DBのトリガーが入れる）
+    finishedAt: row.finished_at ?? null,
     capacity: row.capacity,
     // 運営が掲げるエントリーの締切時刻（ISO文字列）。未設定は null。
     // これを過ぎても自動では何も起きない（画面に出すだけ。js/entries.js を参照）
@@ -275,6 +276,20 @@ const ANNOUNCEMENTS_PRELOAD = 6;
 
 const noRows = () => Promise.resolve({ data: [], error: null, count: 0 });
 
+// 1回に返ってくるのは1000行まで。超えるぶんは続きを読む。
+// build は、並び順まで決めた問い合わせを毎回新しく作って返す関数。
+const PAGE_SIZE = 1000;
+
+async function allRows(build) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await build().range(rows.length, rows.length + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return { data: rows, error: null };
+  }
+}
+
 // state の「部位」。loadAll はここに挙げた単位でしか取り直さない。
 //
 // 分け方の基準は「同じ問い合わせ結果から組み立てられるか」。たとえば大会・エントリー・
@@ -379,12 +394,12 @@ export async function loadAll(parts = null) {
       .select('*, tournament_entries(count), tournament_teams(count)')
       .order('date', { ascending: true, nullsFirst: false });
     queries.teams = fullDataLoaded
-      ? supabase.from('tournament_teams').select('*')
+      ? allRows(() => supabase.from('tournament_teams').select('*').order('id'))
       : (detailIds.length
         ? supabase.from('tournament_teams').select('*').in('tournament_id', detailIds)
         : noRows());
     queries.entries = fullDataLoaded
-      ? supabase.from('tournament_entries').select('*')
+      ? allRows(() => supabase.from('tournament_entries').select('*').order('tournament_id').order('player_id'))
       : (detailIds.length
         ? supabase.from('tournament_entries').select('*').in('tournament_id', detailIds)
         : noRows());
@@ -406,15 +421,16 @@ export async function loadAll(parts = null) {
 
   if (want.has('matches')) {
     queries.matches = fullDataLoaded
-      ? supabase.from('matches').select('*')
+      ? allRows(() => supabase.from('matches').select('*').order('id'))
       : (matchIds.length
         ? supabase.from('matches').select('*').in('tournament_id', matchIds)
         : noRows());
   }
 
   if (want.has('ranking')) {
-    // スナップショットは最新の1件だけ使う（過去の公開履歴は残しておく）
-    queries.ranking = supabase.from('published_rankings').select('*').order('published_at', { ascending: false }).limit(1);
+    // 順位発表の画面で保存した「前回の順位」。使うのはあの画面だけなので、
+    // 開いていない人には配らない。最新の1件だけ使う（過去の記録は残しておく）
+    queries.ranking = !fullDataLoaded ? noRows() : supabase.from('published_rankings').select('*').order('published_at', { ascending: false }).limit(1);
   }
 
   if (want.has('announcements')) {
@@ -584,18 +600,9 @@ export async function loadAll(parts = null) {
     // 大会への通報。運営の画面に通報者名が出る
     state.tournamentReports.forEach((x) => referenced.add(x.reporterId));
   }
-  // 【公開済みランキングの選手は、ここで取らないこと】
-  //
-  // 一度そうしていた（v180）が、あれは無駄だった。公開のスナップショットは
-  // 集計に載った選手を全員持っているので、ここへ入れると「ランキング対象者の
-  // 人数ぶん」を、誰がどのページを開いても毎回取ることになる ── 全選手を配るのを
-  // やめた意味が薄れる。
-  //
-  // そして取る必要が無い。スナップショットは公開した時点の名前を各エントリに
-  // 焼き込んである（js/ranking.js の computeRankings が name を入れている）ので、
-  // 名前を出すのに players を引かない。選手ページが使うのも rank と score だけ。
-  // 立ち絵が要るのは順位発表の画面だけで、そこは自分で50人ぶん取りに行く
-  // （js/reveal.js の fillPickerNames）。
+  // 【ランキングに載る選手は、ここで取らないこと】誰がどのページを開いても、
+  // 載っている全員を取ることになる。名前が要るのは表に並べる人だけなので、
+  // 並べる画面が自分で取る（js/rankingPage.js、js/reveal.js の fillPickerNames）。
   referenced.delete(null);
   referenced.delete(undefined);
   await ensurePlayers([...referenced]);
@@ -745,6 +752,40 @@ export async function ensureFullData() {
     fullDataLoaded = false;
     throw err;
   }
+}
+
+// ランキングの計算に使う、終わった大会の試合（不戦勝を除く）。
+//
+// state.matches には入れない ── あちらは「開いた大会の分だけ」という約束で、
+// Realtime の更新のたびに取り直される。
+export async function loadRankingMatches() {
+  const { data, error } = await allRows(() => supabase
+    .from('matches')
+    .select('id, tournament_id, winner_id, loser_id, score, tournaments!inner()')
+    .eq('tournaments.status', 'finished')
+    .not('score', 'is', null)
+    .not('winner_id', 'is', null)
+    .order('id'));
+  check(error, 'ランキングの読み込み');
+  return data.map(toMatch);
+}
+
+// 確定した全大会の成績。state.placements と同じ形（大会ID → { 選手ID: 深さ }）で返す。
+export async function loadAllPlacements() {
+  const { data, error } = await allRows(() => supabase
+    .from('tournament_entries')
+    .select('tournament_id, player_id, placement')
+    .not('placement', 'is', null)
+    .order('tournament_id')
+    .order('player_id'));
+  check(error, '成績の読み込み');
+
+  const placements = {};
+  data.forEach((e) => {
+    placements[e.tournament_id] ??= {};
+    placements[e.tournament_id][e.player_id] = e.placement;
+  });
+  return placements;
 }
 
 // 一度取った詳細（自己紹介・SNS）の控え。playerId -> 詳細だけの部分オブジェクト。
@@ -1273,6 +1314,18 @@ export async function deleteTournament(tournamentId) {
   check(error, '大会の削除');
 }
 
+// 大会をランキングから外す・戻す。押せるのはサイトの持ち主だけ（DB側で確かめる）。
+export async function setTournamentRanked(tournamentId, ranked) {
+  const { error } = await supabase.rpc('set_tournament_ranked', {
+    p_tournament_id: tournamentId, p_ranked: ranked,
+  });
+  // 関数がまだ無いとき
+  if (error?.code === 'PGRST202') {
+    throw new Error('データベースの準備がまだです。supabase/migration-033.sql を実行してください。');
+  }
+  check(error, 'ランキングの設定');
+}
+
 // ---------------------------------------------------------------------------
 // ブラケット
 // ---------------------------------------------------------------------------
@@ -1299,10 +1352,10 @@ export async function loadBracket(tournamentId) {
 }
 
 // ---------------------------------------------------------------------------
-// ランキングの公開
+// 「前回の順位」の保存（順位発表の画面）
 // ---------------------------------------------------------------------------
 
-// 公開のたびに1行追加する（上書きではない）。過去に何をいつ公開したかが残る。
+// 保存のたびに1行追加する（上書きではない）。過去に何をいつ保存したかが残る。
 // period_months はもう書き込まない（カレンダーの開始日・終了日に置き換わったため）。
 export async function publishRanking(snapshot) {
   const { error } = await supabase.from('published_rankings').insert({
@@ -1311,7 +1364,7 @@ export async function publishRanking(snapshot) {
     period_end: snapshot.periodEnd,
     data: { rankings: snapshot.rankings },
   });
-  check(error, 'ランキングの公開');
+  check(error, '順位の保存');
 }
 
 // ---------------------------------------------------------------------------

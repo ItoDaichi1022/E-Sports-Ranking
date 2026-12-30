@@ -55,16 +55,16 @@ export function championLabel(tournamentId) {
 // まだ大会が終わっていない（進行中）・出場していない大会は対象外。
 //
 // limit 件に満たなければ、あるぶんだけ返す（出場が1大会だけの選手もいる）。
-// 順位発表の画面（js/reveal.js）が3件並べるために複数版を使い、
-// ランキングの計算（js/ranking.js）は下の1件版を使う。
-export function topAchievements(playerId, tournamentIds = null, limit = 3) {
+// placements は state.placements と同じ形。普段の state には優勝しか入っていないので、
+// ランキングのページ（js/rankingPage.js）は自分で読んだ全員分を渡す。
+export function topAchievements(playerId, tournamentIds = null, limit = 3, placements = state.placements) {
   const targets = state.tournaments.filter(
     (t) => (tournamentIds == null || tournamentIds.has(t.id)) && t.status === 'finished',
   );
 
   const found = [];
   targets.forEach((t) => {
-    const depth = state.placements[t.id]?.[playerId];
+    const depth = placements[t.id]?.[playerId];
     if (depth == null) return;
     // 規模は出場枠の数で測る。チーム戦の「16チーム大会」を32人大会として扱うと、
     // 表の大きさ（＝勝ち上がりの重み）と釣り合わなくなる。

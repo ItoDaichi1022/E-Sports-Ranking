@@ -15,7 +15,7 @@ export const FIELDS = [
     placeholder: '64', required: false,
   },
   {
-    id: 'stream', label: '配信のURL', description: '決まっていれば。ランキングに入るのはYouTubeで配信する大会だけです',
+    id: 'stream', label: '配信のURL', description: '決まっていれば',
     max_length: 500, placeholder: 'https://www.youtube.com/…', required: false,
   },
 ];

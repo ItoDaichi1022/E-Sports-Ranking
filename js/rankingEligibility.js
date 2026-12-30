@@ -1,25 +1,16 @@
 // 大会をランキングに反映するかどうかの条件判定。
 //
-// 大会の試合は自動でランキングに乗るが、少人数の大会やチーム戦まで同じ土俵で
-// 集計すると、個人の実力を表す指標として成り立たなくなる。そこで
-//   ① 参加人数が16人以上
-//   ② 対戦方法が 1v1 またはリレー（＝個人の勝敗として数えられるもの）
-//   ③ 配信元がYouTubeのURL（＝試合が公開の場に残っている）
-// のすべてを満たす大会だけをスコア計算の対象とする。
-//
-// ③は「誰でも後から確認できる形で行われた大会か」を見るための条件。結果を争う
-// スコアの根拠になる以上、当事者以外にも試合を追える必要がある。判定に使うのは
-// 運営が大会情報に入れた配信元URL（tournaments.stream_url）で、実際に配信された
-// かどうかまでは分からない ── そこはURLを載せる運営の責任として扱う。
-//
-// これに加えて、運営が大会ごとに「反映しない」を選べる（tournaments.ranking_opt_in）。
-// 条件は満たすが順位に混ぜたくない大会 ── エキシビションや練習会 ── のための逃げ道で、
-// 条件の側とは性質が違う。あちらは「数えられないから外れる」、こちらは「数えられるが
-// 数えないと決めた」。画面でも別の言葉で伝える（js/app.js の rankingInfo）。
+// サイトの大会は、終わればすべてランキングに入る。例外は3つだけ。
+//   ① 参加が4人に満たない大会
+//      大会はだれでも開けるので、2人で大会を繰り返して順位を上げられないようにする
+//   ② チーム戦（個人の勝敗として数えられない。Discordで開く大会は必ず 1v1）
+//   ③ サイトの持ち主が外した大会（tournaments.ranking_opt_in が偽）
+//      いたずらの大会を外すためのもの。大会の運営には外させない
+//      ── 負けた運営が、自分の大会を外せてしまうため
 //
 // 判定は保存せず、そのつど大会の内容から算出する（tournamentTier.js と同じ方針）。
 // 参加人数は募集中に増えるので、値を持たせると実態とずれてしまうため。
-export const RANKED_MIN_PARTICIPANTS = 16;
+export const RANKED_MIN_PARTICIPANTS = 4;
 
 // 対戦方法。ranked が true のものだけがランキングのスコア計算に入る。
 // キーはDBの tournaments.match_type にそのまま入る値。
@@ -29,27 +20,6 @@ export const MATCH_TYPES = {
   '2v2': { label: '2v2', ranked: false },
   other: { label: 'その他', ranked: false },
 };
-
-// 配信元がYouTubeか。youtu.be（共有時の短縮URL）と、www / m / gaming などの
-// サブドメイン付きも同じものとして通す。
-//
-// ホスト名だけで見るのは、URLの形が配信・アーカイブ・チャンネル・ライブと何通りも
-// あり、そのどれを載せるかは運営に任せているため。
-const YOUTUBE_HOSTS = ['youtube.com', 'youtu.be'];
-
-export function isYouTubeUrl(value) {
-  if (!value) return false;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-
-  const host = url.hostname.toLowerCase();
-  return YOUTUBE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
-}
 
 // 表示用の対戦方法名。「その他」は運営が書いた説明をそのまま見せる。
 // 未設定（この機能より前に作られた大会）は空欄ではなく理由が分かる文言にする。
@@ -62,47 +32,21 @@ export function matchTypeLabel(tournament) {
   return type.label;
 }
 
-// 大会がランキング反映の対象かどうかと、対象外ならその理由。
-//
-// 戻り値:
-//   ranked   スコア計算に入れるか（条件と運営の設定をすべて満たすときだけ true）
-//   reasons  まだ満たしていない条件（人数・対戦方法・配信元）。満たしていれば空。
-//            「足りない条件: 参加16人以上（いま5人）、YouTubeでの配信」と
-//            続けて読めるよう、条件そのものを短い名詞で書く
-//   optedOut 運営が「反映しない」を選んでいるか
-//
-// reasons と optedOut を分けているのは、伝える言葉が違うため。条件は大会の中身で
-// 決まるので「何が足りないか」を出すが、運営の設定は足りないものではない。
+// 大会がランキングの対象になるか。画面で言い分けられるよう、条件ごとに返す。
+//   countable 個人の勝敗として数えられる対戦方法か
+//   enough    参加人数が足りているか（募集中は、これから増える）
+//   excluded  サイトの持ち主が外したか
+//   eligible  上のすべてを満たすか（終わっているかどうかは見ない）
 export function rankingEligibility(tournament) {
-  const reasons = [];
-
-  // 数えるのは出場枠。チーム戦は下の対戦方法の条件で必ず外れるので、
-  // ここが人数かチーム数かは結果に影響しないが、画面に出る「参加人数」と揃えておく。
-  const count = tournament.entrantCount;
-  if (count < RANKED_MIN_PARTICIPANTS) {
-    const now = tournament.status === 'finished' ? '' : 'いま';
-    reasons.push(`参加${RANKED_MIN_PARTICIPANTS}人以上（${now}${count}人）`);
-  }
-
-  // 対戦方法。未設定（この条件より前に作られた大会）も、数えられないので外れる
-  if (!MATCH_TYPES[tournament.matchType]?.ranked) {
-    reasons.push('1v1かリレーの対戦');
-  }
-
-  // 配信元。この条件より前に作られた大会は空欄のことがあり、その場合は対象から外れる
-  // （運営が配信のURLを入れれば、次の集計から入る）。
-  if (!isYouTubeUrl(tournament.streamUrl)) {
-    reasons.push('YouTubeでの配信');
-  }
-
-  // 運営が外している大会は、条件を満たしていても対象にしない。
-  // この列より前に作られた大会は undefined で来るので、明示的な false だけを見る
-  // （既定は「反映する」── 増えた設定のせいで過去の大会が黙って外れないように）。
-  const optedOut = tournament.rankingOptIn === false;
-
-  return { ranked: !optedOut && reasons.length === 0, reasons, optedOut };
+  const countable = Boolean(MATCH_TYPES[tournament.matchType]?.ranked);
+  const enough = tournament.entrantCount >= RANKED_MIN_PARTICIPANTS;
+  // 値が無いとき（undefined）は「入れる」とみなす
+  const excluded = tournament.rankingOptIn === false;
+  return { countable, enough, excluded, eligible: countable && enough && !excluded };
 }
 
+// いま、その大会の試合を計算に入れるか。途中の大会は入れない
+// （試合が進むたびに順位が揺れ、結果の訂正でも動いてしまうため）。
 export function isRankedTournament(tournament) {
-  return rankingEligibility(tournament).ranked;
+  return tournament.status === 'finished' && rankingEligibility(tournament).eligible;
 }

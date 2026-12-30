@@ -340,6 +340,12 @@ dialog.char-picker { max-width: 56rem; }
   -webkit-mask-image: linear-gradient(to left, #000 30%, transparent);
 }
 
+/* 順位表では右にスコアの列が続くので、右端も溶かす */
+.ranking-table .row-art {
+  mask-image: linear-gradient(to left, transparent, #000 40%, transparent);
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 40%, transparent);
+}
+
 /* 自分の行は緑で強調されている。ここも絵を薄くして、強調を鈍らせない */
 .own-row .row-art { opacity: 0.2; }
 
@@ -402,7 +408,7 @@ dialog.char-picker { max-width: 56rem; }
 
   display: grid;
   /* minmax(0, 1fr) にする。素の 1fr は「中身より狭くならない」ので、
-     折り返さないランク表記（「ランキング対象外」）が入ると左の列が押し広がり、
+     折り返さないランク表記（「あと2試合で順位が付きます」）が入ると左の列が押し広がり、
      半々でなくなって絵の場所まで削られる。 */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   /* 段は名前と中段の2つ。高さはどちらも中身なり ── 中段の高さは絵の升
@@ -513,8 +519,8 @@ dialog.char-picker { max-width: 56rem; }
   background: var(--accent-soft);
 }
 
-/* 【折り返さない】順位も、その下の但し書き（「ランキング対象外」「ランキング未公開」）も
-   1行に保つ。左半分は狭いので、放っておくと「ランキング対」「象外」のように
+/* 【折り返さない】順位も、その下の但し書き（「あと2試合で順位が付きます」）も
+   1行に保つ。左半分は狭いので、放っておくと「あと2試合で順」「位が付きます」のように
    語の途中で割れる ── 日本語は単語の区切りが無く、既定では文字と文字の間で
    いくらでも改行できるため。
    はみ出した先にあるのは背景の絵だけなので、あふれさせるほうが読める。 */
