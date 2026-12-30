@@ -159,7 +159,7 @@ const buttons = {
     const { match, opponent } = currentMatch(t, user(i).id, matchId);
     const wins = winsNeeded(t, match);
     return reply({
-      content: `相手: **${escapeMarkdown(opponent.name)}**\n**あなたが勝った**スコアを選んでください。押すとすぐ確定します。`,
+      content: `相手: **${escapeMarkdown(opponent.name)}**\n**勝者が入力します。** あなたが勝者なら、スコアを選んでください。押すとすぐ確定します。`,
       components: [row(...Array.from({ length: wins },
         (_, lost) => button(`${wins}-${lost}`, `score:${id}:${match.id}:${lost}`, PRIMARY)))],
     });

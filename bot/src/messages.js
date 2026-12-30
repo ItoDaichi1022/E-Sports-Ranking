@@ -187,10 +187,10 @@ const pair = (t, m) => ({
 });
 
 export const roomIdMessage = (t, m, room) => ({
-  content: `${pair(t, m).text}\n**${roomText(room)}**\n試合が終わったら、**勝った人**が「勝った」を押してください。`,
+  content: `${pair(t, m).text}\n**${roomText(room)}**\n試合が終わったら、**勝者**が結果を入力してください。`,
   ...pair(t, m).notify,
   components: [row(
-    button('勝った（結果を報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'),
+    button('結果を入力（勝者が報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'),
   )],
 });
 
@@ -225,7 +225,7 @@ export function roundMessage(env, t, round, at) {
         `**BO${wins * 2 - 1}（${wins}本先取）**です${matches.some((m) => m.isThirdPlace) ? `。3位決定戦はBO${t.best_of}` : ''}。`,
         `1. <#${at.result}> の中に、**2人だけの部屋**ができます。届いた通知から開いてください`,
         '2. どちらかがルームIDを入力すると、相手に伝わります',
-        '3. 終わったら、**勝った人**が同じ部屋で結果を報告します',
+        '3. 終わったら、**勝者**が同じ部屋で結果を入力します',
       ].join('\n'),
     }],
     components: [row(bracketButton(env, t))],
@@ -235,7 +235,7 @@ export function roundMessage(env, t, round, at) {
 const roomLink = (t, m) => (threadOf(t, m) ? ` → <#${threadOf(t, m)}>` : '');
 
 export const remindPlayersMessage = (env, t, matches) => ({
-  content: '⏰ **開始から20分たちました。** 終わっていたら、勝った人が、試合の部屋で結果を報告してください。\n'
+  content: '⏰ **開始から20分たちました。** 終わっていたら、勝者が、試合の部屋で結果を入力してください。\n'
     + matches.map((m) => `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}${roomLink(t, m)}`).join('\n'),
   ...notifyOnly(matches.flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
   components: [row(bracketButton(env, t))],
