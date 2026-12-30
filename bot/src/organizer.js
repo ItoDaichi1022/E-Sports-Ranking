@@ -89,6 +89,7 @@ export const buttons = {
       locked,
       values: {
         ...now?.values,
+        other: [now?.values.other, now?.removed].filter(Boolean).join('\n'),
         best_of: String(t.best_of),
         final_best_of: String(t.final_best_of),
         // 以前の形の大会では「なし」が初期値のままかもしれないので、選び直してもらう

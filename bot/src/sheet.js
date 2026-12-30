@@ -32,7 +32,7 @@ const PARTS = [
     ],
   },
   { key: 'stage', label: 'ステージ・キャラ', items: [choice('stage_first'), choice('stage_next'), text('stage'), choice('character'), text('change')] },
-  { key: 'trouble', label: 'トラブル・禁止', items: [choice('disconnect'), text('ban'), choice('penalty')] },
+  { key: 'trouble', label: '禁止・違反', items: [text('ban'), choice('penalty')] },
   { key: 'other', label: '賞品・そのほか', items: [text('prize'), text('other')] },
 ];
 const partsOf = (id) => PARTS.filter((p) => id === NEW || p.key !== 'basic'); // 作ったあとの日程は「大会を編集」で変える

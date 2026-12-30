@@ -36,14 +36,6 @@ export const CHOICES = [
     },
   },
   {
-    id: 'disconnect', label: '切断したとき', required: true,
-    options: {
-      redo: ['その1本だけやり直す', '切断した1本だけをやり直します。それまでに終わった本数は、そのまま残ります。'],
-      lose: ['切断した側が、その1本を負け', '切断した側が、その1本を負けとします。'],
-      staff: ['運営が決める', 'そのつど運営が決めます。試合の部屋の「運営を呼ぶ」を押してください。'],
-    },
-  },
-  {
     id: 'penalty', label: '違反したとき',
     options: {
       match: ['その試合を負けにする', '違反した人は、その試合を負けとします。'],
@@ -80,7 +72,7 @@ function ruleEmbeds(t, values) {
         { name: '試合の本数（決勝のほか）', value: winsText(t.best_of) },
         { name: '決勝の本数', value: winsText(t.final_best_of) },
         { name: '3位決定戦', value: t.third_place_match ? 'あり（参加者が4人以上のとき）' : 'なし' },
-        ...['stage_first', 'stage_next', 'stage', 'character', 'change', 'disconnect'].flatMap(field),
+        ...['stage_first', 'stage_next', 'stage', 'character', 'change'].flatMap(field),
         { name: '相手が来ないとき', value: '開始から10分待っても来なければ、「相手が来ない」ボタンで不戦勝を申請できます。運営が認めると不戦勝になります。' },
         ...['ban', 'penalty', 'prize'].flatMap(field),
       ],
@@ -101,8 +93,8 @@ function readEmbeds(embeds) {
   return values;
 }
 
-// 必ず入れるもののほかに、何か決めてあるか
-export const hasDetails = (values) => [...CHOICES, ...TEXTS].some((x) => !x.required && values[x.id]);
+// 本数と3位決定戦のほかに、何か決めてあるか
+export const hasDetails = (values) => [...CHOICES, ...TEXTS].some((x) => values[x.id]);
 
 // AIに渡す形
 const plainRules = (embeds) => embeds.flatMap((e) => [
@@ -127,14 +119,18 @@ export async function readTournamentRules(env, i, t, channels) {
   const embeds = post?.embeds ?? [];
   const values = readEmbeds(embeds);
   // 以前の形は、1つの長い文章。選ぶ項目が無いので、文章は「そのほか」に入れて選び直してもらう
-  const isNew = Boolean(values.disconnect);
+  const fields = embeds.flatMap((e) => e.fields ?? []);
+  const isNew = fields.length > 0;
   if (!isNew) values.other = embeds[0]?.description;
+  // 前の版にだけあった項目。変えるときに消えてしまわないように、文章として渡す
+  const disconnect = fields.find((f) => f.name === '切断したとき');
   return {
     channelId: channel.id,
     postId: post?.id,
     text: plainRules(embeds),
     values,
     isNew,
+    removed: disconnect ? `${disconnect.name}: ${disconnect.value}` : '',
   };
 }
 
