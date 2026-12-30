@@ -4,7 +4,7 @@
 
 import { rpc, findTournament, UserError } from './db.js';
 import {
-  discord, reply, update, editReply, modalValues, user, button, row, select, userSelect, escapeMarkdown,
+  discord, reply, update, thinking, editReply, modalValues, user, button, row, select, userSelect, escapeMarkdown,
   PRIMARY, SUCCESS, DANGER,
 } from './discord.js';
 import { discordTime } from './dates.js';
@@ -13,10 +13,11 @@ import {
 } from './bracket.js';
 import {
   nameOf, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
-  walkoverDeniedMessage, rescheduledMessage, swappedMessage,
+  walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice,
 } from './messages.js';
 import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
+import { channelsOf, listChannels, readTournamentRules, rulesChannelName, rulesModal, saveRules } from './rules.js';
 
 const bold = (text) => `**${escapeMarkdown(text)}**`;
 
@@ -51,7 +52,7 @@ export const buttons = {
       rows.push(finishRow(t));
     }
 
-    const tools = [button('大会を編集', `settings:${id}`)];
+    const tools = [button('大会を編集', `settings:${id}`), button('ルールを変える', `rules:${id}`)];
     if (t.status === 'recruiting') tools.push(button('参加者を外す', `kick:${id}`));
     else if (firstRoundOpen(t)) tools.push(button('組み合わせを変える', `swap:${id}`));
     else tools.push(button('結果を直す', `fix:${id}`));
@@ -66,6 +67,11 @@ export const buttons = {
   },
   edit: async ({ env, i, id }) => editModal(await load(env, i, id)),
   editretry: async ({ env, i, id }) => editModal(await load(env, i, id), previousInput(i)),
+
+  async rules({ env, i, id }) {
+    const [t, channels] = await Promise.all([load(env, i, id), listChannels(env, i.guild_id)]);
+    return rulesModal(t, (await readTournamentRules(env, i, t, channels))?.text);
+  },
 
   // はい・いいえで決まる設定の切り替え
   async toggle({ env, i, id, args: [key, value] }) {
@@ -274,7 +280,7 @@ export const buttons = {
       p_tournament_id: id, p_discord_id: user(i).id,
     });
     if (channelId) {
-      later(discord(env, 'DELETE', `/channels/${channelId}`).catch((err) => {
+      later(deleteChannels(env, i.guild_id, id, channelId).catch((err) => {
         console.error(err);
         return editReply(env, i, {
           content: '大会は中止しましたが、チャンネルを消せませんでした。お手数ですが、手で消してください。',
@@ -285,6 +291,13 @@ export const buttons = {
     return update('大会を中止しました。まもなくチャンネルも消えます。');
   },
 };
+
+// 大会用とルール用のチャンネルを消す
+async function deleteChannels(env, guildId, id, channelId) {
+  const channels = await listChannels(env, guildId);
+  const ids = new Set([channelId, ...channelsOf(env, channels, id).map((c) => c.id)]);
+  await Promise.all([...ids].map((c) => discord(env, 'DELETE', `/channels/${c}`)));
+}
 
 const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える」ときに返す番号
 
@@ -319,17 +332,39 @@ export const modals = {
       if (err instanceof UserError) return inputProblem(err.message, input, `editretry:${id}`);
       throw err;
     }
-    later(afterEdit(env, id, settings));
+    later(afterEdit(env, i.guild_id, id, settings));
     return reply('大会の情報を変えました。');
+  },
+
+  async rules({ env, i, id, later }) {
+    const t = await load(env, i, id);
+    const text = modalValues(i).rules.trim();
+    if (!text) return reply('ルールが空です。');
+    later(saveRules(env, i, t, text).then(async (channelId) => {
+      await quietly(send(env, t, rulesNotice(channelId, true)));
+      return editReply(env, i, `ルールを変えました。 → <#${channelId}>`);
+    }).catch((err) => {
+      console.error(err);
+      // 書いた文章が消えてしまわないように返す
+      return editReply(env, i, {
+        content: 'ルールを変えられませんでした。下の文章をコピーして、少し待ってからもう一度試してください。',
+        embeds: [{ description: text }],
+      });
+    }));
+    return thinking();
   },
 };
 
-async function afterEdit(env, id, settings) {
+async function afterEdit(env, guildId, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
   if (settings.date || settings.entry_deadline) await quietly(send(env, t, rescheduledMessage(t)));
   if (settings.name) {
     await quietly(discord(env, 'PATCH', `/channels/${t.discord.channel_id}`, { name: t.name.slice(0, 90) }));
+    await quietly(listChannels(env, guildId).then((all) => Promise.all(
+      channelsOf(env, all, id).filter((c) => c.id !== t.discord.channel_id)
+        .map((c) => discord(env, 'PATCH', `/channels/${c.id}`, { name: rulesChannelName(t) })),
+    )));
   }
 }
 

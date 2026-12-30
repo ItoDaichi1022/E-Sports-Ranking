@@ -2,6 +2,7 @@
 
 import { reply, button, row, modal, PRIMARY } from './discord.js';
 import { parseJstDate, jstText } from './dates.js';
+import { RULES_FIELD } from './rules.js';
 
 const FIELDS = [
   { id: 'name', label: '大会名', max_length: 80, placeholder: '例: 第1回 IgniteArena杯' },
@@ -20,8 +21,11 @@ const FIELDS = [
   },
 ];
 
+// Discordの入力欄は5つまで。作るときは、あとからでも足せる配信のURLの代わりにルールを聞く
+const CREATE_FIELDS = [...FIELDS.filter((f) => f.id !== 'stream'), { ...RULES_FIELD, required: false }];
+
 export function createModal(values = { deadline: '18:00' }) {
-  return modal('create', '大会を作る', FIELDS.map((f) => ({ ...f, value: values[f.id] })));
+  return modal('create', '大会を作る', CREATE_FIELDS.map((f) => ({ ...f, value: values[f.id] })));
 }
 
 // 締め切ったあとに変えられるのは、大会名と配信のURLだけ（bot_update_tournament と同じ）
@@ -54,7 +58,6 @@ export function readSettings(input, now = new Date()) {
     date: date.toISOString(),
     entry_deadline: deadline.toISOString(),
     capacity: cleanCapacity(input.capacity),
-    stream_url: input.stream,
   };
 }
 
@@ -88,14 +91,18 @@ export function inputProblem(text, input, retryId) {
     embeds: [{
       title: '入力した内容',
       fields: FIELDS.filter((f) => f.id in input).map((f) => ({ name: f.label, value: input[f.id] || '（空）' })),
-    }],
+    }, ...(input.rules?.trim() ? [{ title: RULES_FIELD.label, description: input.rules }] : [])],
     components: [row(button('入力を直す', retryId, PRIMARY))],
   });
 }
 
 // 上の投稿から、入力した内容を取り出す
 export function previousInput(interaction) {
-  return Object.fromEntries((interaction.message.embeds[0]?.fields ?? []).map((shown) => [
-    FIELDS.find((f) => f.label === shown.name).id, shown.value === '（空）' ? '' : shown.value,
-  ]));
+  const [settings, rules] = interaction.message.embeds;
+  return {
+    ...Object.fromEntries((settings?.fields ?? []).map((shown) => [
+      FIELDS.find((f) => f.label === shown.name).id, shown.value === '（空）' ? '' : shown.value,
+    ])),
+    rules: rules?.description ?? '',
+  };
 }

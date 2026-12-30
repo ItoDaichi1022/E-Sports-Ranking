@@ -227,8 +227,22 @@ export const walkoverDeniedMessage = (t, requesterId) => ({
 });
 
 // ---------------------------------------------------------------------------
-// ルールの質問（questions.js）
+// ルール（rules.js）と質問（questions.js）
 // ---------------------------------------------------------------------------
+
+export const rulesMessage = (text) => (text ? {
+  content: '',
+  embeds: [{
+    title: '大会のルール',
+    description: text,
+    color: COLOR,
+    footer: { text: '変えるときは、運営メニューの「ルールを変える」から。AIはこの投稿を読んで質問に答えます' },
+  }],
+} : { content: 'ルールはまだ書かれていません。運営メニューの「ルールを変える」から書けます。', embeds: [] });
+
+export const rulesNotice = (channelId, changed) => (changed
+  ? `📖 **ルールが変わりました。** → <#${channelId}>`
+  : `📖 ルールは <#${channelId}> にあります。分からないことは、このチャンネルで \`/質問\` と打つとAIが答えます。`);
 
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
@@ -241,7 +255,9 @@ export const answerMessage = (question, { answer, quote, channelId }) => ({
 
 const PROBLEMS = {
   unknown: 'ルールからは、はっきりした答えを見つけられませんでした。',
-  norules: 'ルールを読めませんでした。名前に「ルール」が入ったチャンネルに、文字でルールを書いてください。',
+  norules: 'ルールがまだ書かれていません（運営メニューの「ルールを変える」から書けます）。',
+  noaccess: 'ボットに、ルール用チャンネルを見る権限がありません。',
+  empty: 'ルール用チャンネルの文字を読めませんでした（画像の文字は読めません）。',
   quota: '今日AIが答えられる数を使い切りました（毎朝9時に戻ります）。',
   error: 'いまAIが答えられません。',
 };
