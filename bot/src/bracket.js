@@ -72,6 +72,16 @@ export function nextRound(t) {
   return ready ? index : null;
 }
 
+// 1回戦がまだ始まっていないか（組み合わせを変えられるのはこの間だけ）
+export const firstRoundOpen = (t) => t.status === 'running' && !t.rounds.some((r) => r.started_at);
+
+// 運営が結果を入れられる試合。新しい回戦から並べる
+export function fixableMatches(t) {
+  const started = new Set(t.rounds.filter((r) => r.started_at).map((r) => r.round_index));
+  return (t.bracket?.rounds ?? []).flatMap((r, i) => r.matches.filter((m) => !m.isBye
+    && m.player1Id && m.player2Id && (m.confirmed || started.has(i)))).reverse();
+}
+
 export function allDecided(t) {
   return t.status === 'running' && t.bracket.rounds.every((r) => r.matches.every((m) => m.confirmed));
 }

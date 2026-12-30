@@ -1,20 +1,18 @@
-// ボタン・入力欄・コマンドの処理。
+// ボタン・入力欄・コマンドの処理（運営メニューは organizer.js）。
 //
-// ボタンの custom_id は「操作:大会ID」の形（試合IDなどが続くこともある）。ここで受け取る値は利用者が触れるので、
-// できるかどうかの判断はすべてDBの bot_ 関数に任せる（ボタンを隠すのは見た目だけ）。
+// ボタンの custom_id は「操作:大会ID」の形（試合IDなどが続くこともある）。
+// ここで受け取る値は利用者が触れるので、できるかどうかの判断はすべてDBの bot_ 関数に任せる（ボタンを隠すのは見た目だけ）。
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
-  discord, DiscordError, reply, replyPublic, update, thinking, editReply, message,
-  button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY, DANGER,
+  discord, DiscordError, reply, replyPublic, update, thinking, editReply, message, user,
+  button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
-import { parseJstDate, discordTime } from './dates.js';
-import { allDecided, currentMatch, findMatch, nextRound, openMatches, roundLabel, winsNeeded } from './bracket.js';
-import {
-  siteUrl, nameOf, entryMessage, startRoundRows, finishRow, walkoverRow,
-  resultMessage, disputeMessage, walkoverMessage, walkoverDeniedMessage,
-} from './messages.js';
-import { progress, refreshEntryMessage, send } from './progress.js';
+import { currentMatch, findMatch, winsNeeded } from './bracket.js';
+import { siteUrl, entryMessage, disputeMessage, walkoverMessage } from './messages.js';
+import { refreshEntryMessage, announceResult } from './progress.js';
+import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
+import * as organizer from './organizer.js';
 
 const CATEGORY_NAME = '大会';
 const CATEGORY_LIMIT = 50; // Discordの決まり。1つのカテゴリに入るチャンネルの数
@@ -27,8 +25,6 @@ export const COMMANDS = [{
   contexts: [0], // サーバーの中だけ（ダイレクトメッセージでは使えない）
   integration_types: [0],
 }];
-
-const user = (i) => i.member.user;
 
 export async function handle(env, interaction, later) {
   if (!interaction.member) return reply('サーバーの中で使ってください。');
@@ -77,15 +73,15 @@ const commands = {
 // ---------------------------------------------------------------------------
 
 const buttons = {
+  ...organizer.buttons,
+
   async create({ env, i }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, 'create');
     return createModal();
   },
 
   // 入力に間違いがあったとき。前の入力は、間違いを伝えた投稿に残してある
-  retry: ({ i }) => createModal(Object.fromEntries(
-    (i.message.embeds[0]?.fields ?? []).map((f, n) => [CREATE_FIELDS[n].id, f.value === '（空）' ? '' : f.value]),
-  )),
+  retry: ({ i }) => createModal(previousInput(i)),
 
   async enter({ env, i, id, later }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, `enter:${id}`);
@@ -103,81 +99,6 @@ const buttons = {
     const player = await findPlayer(env, user(i).id);
     if (!player) return registerModal(i, '');
     return modal('rename', '名前を変える', [{ ...NAME_FIELD, value: player.display_name }]);
-  },
-
-  async manage({ env, i, id }) {
-    const t = await loadAsOrganizer(env, i, id);
-    const lines = ['**運営メニュー**'];
-    const rows = [];
-
-    // 部品は5行まで。申請が多いときは、返事をしてからもう一度開いてもらう
-    for (const x of t.walkovers.slice(0, 3)) rows.push(walkoverRow(t, x.id, nameOf(t, x.requester_id)));
-    if (rows.length) lines.push('不戦勝の申請が届いています。');
-
-    const next = nextRound(t);
-    if (next !== null && !rows.length) {
-      lines.push(`次は **${roundLabel(t.bracket, next)}** です。`);
-      rows.push(...startRoundRows(t, next));
-    }
-    if (allDecided(t)) {
-      lines.push('全試合が終わっています。');
-      rows.push(finishRow(t));
-    }
-    rows.push(row(button('大会を中止する', `delete:${id}`, DANGER)));
-    return reply({ content: lines.join('\n'), components: rows });
-  },
-
-  async delete({ env, i, id }) {
-    const t = await loadAsOrganizer(env, i, id);
-    return update({
-      content: `**${escapeMarkdown(t.name)}** を中止しますか？\n`
-        + `エントリー（${t.entrants.length}人）とサイトの記録、専用のチャンネルが消えます。**元には戻せません。**`,
-      components: [row(button('中止して消す', `deleteok:${id}`, DANGER))],
-    });
-  },
-
-  async deleteok({ env, i, id, later }) {
-    const channelId = await rpc(env, 'bot_delete_tournament', {
-      p_tournament_id: id, p_discord_id: user(i).id,
-    });
-    if (channelId) {
-      later(discord(env, 'DELETE', `/channels/${channelId}`).catch((err) => {
-        console.error(err);
-        return editReply(env, i, {
-          content: '大会は中止しましたが、チャンネルを消せませんでした。お手数ですが、手で消してください。',
-          components: [],
-        });
-      }));
-    }
-    return update('大会を中止しました。まもなくチャンネルも消えます。');
-  },
-
-  // --- 回戦の開始（運営） ---
-
-  // 配信する試合を選んだ、または「配信なし」を押した。全員に通知が飛ぶので、確認を挟む
-  async pick({ env, i, id, args: [index, choice] }) {
-    const t = await loadAsOrganizer(env, i, id);
-    if (nextRound(t) !== Number(index)) return reply('この回戦は、もう始まっているか、まだ始められません。');
-    const matchId = i.data.values?.[0] ?? choice;
-    const m = findMatch(t.bracket, matchId);
-    const early = new Date(t.date) > new Date() ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : '';
-    return reply({
-      content: `配信: ${m ? `**${escapeMarkdown(nameOf(t, m.player1Id))}** vs **${escapeMarkdown(nameOf(t, m.player2Id))}**` : 'なし'}\n`
-        + `**${roundLabel(t.bracket, Number(index))}** を始めますか？ 出場する${openMatches(t.bracket, Number(index)).length * 2}人に通知が届きます。${early}`,
-      components: [row(button('始める', `start:${id}:${index}:${matchId}`, PRIMARY))],
-    });
-  },
-
-  async start({ env, i, id, args: [index, matchId], later }) {
-    const started = await rpc(env, 'bot_start_round', {
-      p_tournament_id: id,
-      p_round_index: Number(index),
-      p_discord_id: user(i).id,
-      p_streamed: matchId === 'none' ? [] : [matchId],
-    });
-    if (!started) return update('この回戦は、もう始まっています。');
-    later(progress(env, id));
-    return update('始めました。まもなくチャンネルに案内が出ます。');
   },
 
   // --- 結果の報告（選手） ---
@@ -224,53 +145,15 @@ const buttons = {
     });
     return replyPublic(walkoverMessage(t, requestId, me, opponent));
   },
-
-  woyes: (ctx) => resolveWalkover(ctx, true),
-  wono: (ctx) => resolveWalkover(ctx, false),
-
-  // --- 終わり ---
-
-  async finish({ env, i, id, later }) {
-    await rpc(env, 'bot_finish_tournament', { p_tournament_id: id, p_discord_id: user(i).id });
-    later(progress(env, id));
-    return reply('結果を確定しました。まもなく結果発表が出ます。');
-  },
 };
-
-async function loadAsOrganizer(env, i, id) {
-  await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
-  const t = await findTournament(env, id);
-  if (!t) throw new UserError('この大会は、もうありません。');
-  return t;
-}
-
-async function resolveWalkover({ env, i, id, args: [requestId], later }, approve) {
-  const t = await loadAsOrganizer(env, i, id);
-  await rpc(env, 'bot_resolve_walkover', {
-    p_request_id: requestId, p_discord_id: user(i).id, p_approve: approve,
-  });
-  const request = t.walkovers.find((x) => x.id === requestId);
-  if (approve) later(announceResult(env, id, request.match_id));
-  else later(send(env, t, walkoverDeniedMessage(t, request.requester_id)).catch(console.error));
-  return update(`**${escapeMarkdown(nameOf(t, request.requester_id))}** の不戦勝を${approve ? '認めました' : '認めませんでした'}。`);
-}
-
-// 結果をチャンネルに出し、回戦が終わっていれば次へ進める。投稿に失敗しても結果は入っている
-async function announceResult(env, id, matchId) {
-  try {
-    const t = await findTournament(env, id);
-    await send(env, t, resultMessage(env, t, matchId));
-  } catch (err) {
-    console.error(err);
-  }
-  await progress(env, id);
-}
 
 // ---------------------------------------------------------------------------
 // 入力欄の送信
 // ---------------------------------------------------------------------------
 
 const modals = {
+  ...organizer.modals,
+
   // 登録したら、元々やろうとしていた操作に続ける。custom_id は「register:次の操作:大会ID」
   async register({ env, i, later }) {
     const [, next, id] = i.data.custom_id.split(':');
@@ -294,11 +177,11 @@ const modals = {
   create({ env, i, later }) {
     const input = modalValues(i);
     const settings = readSettings(input);
-    if (typeof settings === 'string') return inputProblem(settings, input);
+    if (typeof settings === 'string') return inputProblem(settings, input, 'retry');
     // チャンネル作りは3秒を超えることがあるので、先に「考え中」を返す
     later(createTournament(env, i, settings).then(
       (payload) => editReply(env, i, payload),
-      (err) => editReply(env, i, inputProblem(errorText(err), input).data),
+      (err) => editReply(env, i, inputProblem(errorText(err), input, 'retry').data),
     ));
     return thinking();
   },
@@ -332,55 +215,6 @@ async function enter(env, i, id, later) {
 // 大会の作成
 // ---------------------------------------------------------------------------
 
-const CREATE_FIELDS = [
-  { id: 'name', label: '大会名', max_length: 80, placeholder: '例: 第1回 IgniteArena杯' },
-  { id: 'date', label: '開催日時', description: '日本時間', max_length: 30, placeholder: '例: 1/15 21:00' },
-  {
-    id: 'deadline', label: 'エントリーの締切', description: '時刻だけなら、開催日と同じ日になります',
-    max_length: 30, placeholder: '例: 18:00', value: '18:00',
-  },
-  {
-    id: 'capacity', label: '定員', description: '2〜64人。空欄なら64人', max_length: 3,
-    placeholder: '64', required: false,
-  },
-  {
-    id: 'stream', label: '配信のURL', description: '決まっていれば。ランキングに入るのはYouTubeで配信する大会だけです',
-    max_length: 500, placeholder: 'https://www.youtube.com/…', required: false,
-  },
-];
-
-function createModal(values = {}) {
-  return modal('create', '大会を作る',
-    CREATE_FIELDS.map((f) => ({ ...f, value: values[f.id] ?? f.value })));
-}
-
-// 入力を bot_create_tournament に渡す形にする。読めない入力があれば、直し方の文を返す
-function readSettings(input, now = new Date()) {
-  const date = parseJstDate(input.date, now);
-  if (!date) return '開催日時を読み取れませんでした。「1/15 21:00」のように入力してください。';
-  const deadline = parseJstDate(input.deadline, now, date);
-  if (!deadline) return '締切を読み取れませんでした。「18:00」や「1/15 18:00」のように入力してください。';
-  return {
-    name: input.name,
-    date: date.toISOString(),
-    entry_deadline: deadline.toISOString(),
-    capacity: input.capacity.normalize('NFKC').replace(/人$/, '').trim(),
-    stream_url: input.stream,
-  };
-}
-
-// 間違いを伝える。打ち直しにならないよう、入力した内容を添えて「直す」ボタンを付ける
-function inputProblem(text, input) {
-  return reply({
-    content: `⚠️ ${text}`,
-    embeds: [{
-      title: '入力した内容',
-      fields: CREATE_FIELDS.map((f) => ({ name: f.label, value: input[f.id] || '（空）' })),
-    }],
-    components: [row(button('入力を直す', 'retry', PRIMARY))],
-  });
-}
-
 async function createTournament(env, i, settings) {
   const discordId = user(i).id;
   const id = await rpc(env, 'bot_create_tournament', { p_discord_id: discordId, p_settings: settings });
@@ -412,6 +246,10 @@ async function createChannel(env, guildId, t) {
       && channels.filter((x) => x.parent_id === c.id).length < CATEGORY_LIMIT)
     ?? await discord(env, 'POST', `/guilds/${guildId}/channels`, { name: CATEGORY_NAME, type: 4 });
   return discord(env, 'POST', `/guilds/${guildId}/channels`, {
-    name: t.name.slice(0, 90), type: 0, parent_id: category.id,
+    name: t.name.slice(0, 90),
+    type: 0,
+    parent_id: category.id,
+    // 片づけのとき、ボットが作ったチャンネルだと見分ける印にもなる（cleanup.js）
+    topic: siteUrl(env, t.id),
   });
 }

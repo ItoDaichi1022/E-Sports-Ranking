@@ -41,6 +41,13 @@ function jst(year, month, day, hour, minute) {
   return same ? new Date(d.getTime() - JST) : null;
 }
 
+// 入力欄に入れる形（parseJstDate で読み戻せる）。「2027/1/15 21:00」
+export function jstText(iso) {
+  const d = new Date(new Date(iso).getTime() + JST);
+  return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()} `
+    + `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
 // Discordの日時表示。見る人の端末に合わせて「2027年1月15日金曜日 21:00」のように出る
 export function discordTime(iso, style = 'F') {
   return `<t:${Math.floor(new Date(iso).getTime() / 1000)}:${style}>`;

@@ -1,0 +1,345 @@
+// 運営メニュー。大会の編集・参加者・運営・組み合わせ・回戦の開始・結果の修正・確定・中止。
+//
+// 押せる人の確認はすべてDBの関数がする。メニューは今の状態で使えるものだけを並べる。
+
+import { rpc, findTournament, UserError } from './db.js';
+import {
+  discord, reply, update, editReply, modalValues, user, button, row, select, userSelect, escapeMarkdown,
+  PRIMARY, SUCCESS, DANGER,
+} from './discord.js';
+import { discordTime } from './dates.js';
+import {
+  allDecided, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, roundLabel, winsNeeded,
+} from './bracket.js';
+import {
+  nameOf, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
+  walkoverDeniedMessage, rescheduledMessage, swappedMessage,
+} from './messages.js';
+import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
+import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
+
+const bold = (text) => `**${escapeMarkdown(text)}**`;
+
+async function load(env, i, id) {
+  await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
+  const t = await findTournament(env, id);
+  if (!t) throw new UserError('この大会は、もうありません。');
+  return t;
+}
+
+const quietly = (promise) => promise.catch((err) => console.error(err));
+const playerRows = (customId, placeholder, players) => selectRows(customId, placeholder,
+  players.map((p) => ({ label: p.name, value: p.id })));
+
+export const buttons = {
+  async manage({ env, i, id }) {
+    const t = await load(env, i, id);
+    const lines = ['**運営メニュー**'];
+    const rows = [];
+
+    // 部品は5行まで。申請が多いときは、返事をしてからもう一度開いてもらう
+    for (const x of t.walkovers.slice(0, 3)) rows.push(walkoverRow(t, x.id, nameOf(t, x.requester_id)));
+    if (rows.length) lines.push('不戦勝の申請が届いています。');
+
+    const next = nextRound(t);
+    if (next !== null && !rows.length) {
+      lines.push(`次は **${roundLabel(t.bracket, next)}** です。`);
+      rows.push(...startRoundRows(t, next));
+    }
+    if (allDecided(t)) {
+      lines.push('全試合が終わっています。');
+      rows.push(finishRow(t));
+    }
+
+    const tools = [button('大会を編集', `settings:${id}`)];
+    if (t.status === 'recruiting') tools.push(button('参加者を外す', `kick:${id}`));
+    else if (firstRoundOpen(t)) tools.push(button('組み合わせを変える', `swap:${id}`));
+    else tools.push(button('結果を直す', `fix:${id}`));
+    tools.push(button('運営を変える', `orgs:${id}`), button('大会を中止する', `delete:${id}`, DANGER));
+    return reply({ content: lines.join('\n'), components: [...rows, row(...tools)] });
+  },
+
+  // --- 編集 ---
+
+  async settings({ env, i, id }) {
+    return update(settingsMenu(await load(env, i, id)));
+  },
+  edit: async ({ env, i, id }) => editModal(await load(env, i, id)),
+  editretry: async ({ env, i, id }) => editModal(await load(env, i, id), previousInput(i)),
+
+  // はい・いいえで決まる設定の切り替え
+  async toggle({ env, i, id, args: [key, value] }) {
+    await rpc(env, 'bot_update_tournament', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_settings: { [key]: value === 'true' },
+    });
+    return update(settingsMenu(await findTournament(env, id)));
+  },
+
+  // --- 参加者を外す ---
+
+  async kick({ env, i, id }) {
+    const t = await load(env, i, id);
+    const rows = [
+      ...playerRows(`kick1:${id}`, '外す人を選ぶ', t.entrants),
+      ...playerRows(`unblock:${id}`, '再エントリーの禁止を解く', t.blocked).slice(0, 1),
+    ];
+    return update(rows.length ? { content: 'だれを外しますか？', components: rows } : 'まだ参加者がいません。');
+  },
+  async kick1({ env, i, id }) {
+    const t = await load(env, i, id);
+    const [playerId] = i.data.values;
+    return update({
+      content: `${bold(nameOf(t, playerId))} を外しますか？`,
+      components: [row(
+        button('外す', `kick2:${id}:${playerId}:no`, PRIMARY),
+        button('外して、再エントリーも断る', `kick2:${id}:${playerId}:block`, DANGER),
+      )],
+    });
+  },
+  async kick2({ env, i, id, args: [playerId, block], later }) {
+    const removed = await rpc(env, 'bot_remove_entry', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_player_id: playerId, p_block: block === 'block',
+    });
+    later(refreshEntryMessage(env, id));
+    return update(removed ? '外しました。' : 'もうエントリーしていませんでした。');
+  },
+  async unblock({ env, i, id }) {
+    await rpc(env, 'bot_unblock_entry', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_player_id: i.data.values[0],
+    });
+    return update('禁止を解きました。もう一度エントリーできます。');
+  },
+
+  // --- 運営 ---
+
+  async orgs({ env, i, id }) {
+    const t = await load(env, i, id);
+    return update({
+      content: `いまの運営: ${t.organizers.map((o) => bold(o.name)).join('、')}\n`
+        + '追加した人は、中止を含めて同じ操作ができます。',
+      components: [
+        row(userSelect(`orgadd:${id}`, '運営に追加する人を選ぶ')),
+        // 作った人は外せない
+        ...playerRows(`orgdel:${id}`, '運営から外す人を選ぶ', t.organizers.filter((o) => o.id !== t.creatorId)).slice(0, 1),
+      ],
+    });
+  },
+  async orgadd({ env, i, id }) {
+    const [target] = i.data.values;
+    const added = await rpc(env, 'bot_add_organizer', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_target_discord_id: target,
+    });
+    return update(added ? `<@${target}> を運営に追加しました。` : 'その人は、もう運営です。');
+  },
+  async orgdel({ env, i, id }) {
+    await rpc(env, 'bot_remove_organizer', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_player_id: i.data.values[0],
+    });
+    return update('運営から外しました。');
+  },
+
+  // --- 組み合わせの入れ替え（1回戦が始まるまで） ---
+
+  async swap({ env, i, id }) {
+    const t = await load(env, i, id);
+    return update({
+      content: '入れ替える2人を選びます。**1人目**はだれですか？',
+      components: playerRows(`swap1:${id}`, '1人目を選ぶ', t.entrants),
+    });
+  },
+  async swap1({ env, i, id }) {
+    const t = await load(env, i, id);
+    const [first] = i.data.values;
+    return update({
+      content: `${bold(nameOf(t, first))} と、だれを入れ替えますか？ 選ぶとすぐ入れ替わります。`,
+      components: playerRows(`swap2:${id}:${first}`, '2人目を選ぶ', t.entrants.filter((e) => e.id !== first)),
+    });
+  },
+  async swap2({ env, i, id, args: [first], later }) {
+    const [second] = i.data.values;
+    await rpc(env, 'bot_swap_entrants', {
+      p_tournament_id: id, p_discord_id: user(i).id, p_player_a: first, p_player_b: second,
+    });
+    const t = await findTournament(env, id);
+    later(quietly(send(env, t, swappedMessage(env, t, [first, second]))));
+    return update(`${bold(nameOf(t, first))} と ${bold(nameOf(t, second))} を入れ替えました。`);
+  },
+
+  // --- 回戦の開始 ---
+
+  // 配信する試合を選んだ、または「配信なし」を押した。全員に通知が飛ぶので、確認を挟む
+  async pick({ env, i, id, args: [index, choice] }) {
+    const t = await load(env, i, id);
+    if (nextRound(t) !== Number(index)) return reply('この回戦は、もう始まっているか、まだ始められません。');
+    const matchId = i.data.values?.[0] ?? choice;
+    const m = findMatch(t.bracket, matchId);
+    const early = new Date(t.date) > new Date() ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : '';
+    return reply({
+      content: `配信: ${m ? `${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))}` : 'なし'}\n`
+        + `**${roundLabel(t.bracket, Number(index))}** を始めますか？ 出場する${openMatches(t.bracket, Number(index)).length * 2}人に通知が届きます。${early}`,
+      components: [row(button('始める', `start:${id}:${index}:${matchId}`, PRIMARY))],
+    });
+  },
+  async start({ env, i, id, args: [index, matchId], later }) {
+    const started = await rpc(env, 'bot_start_round', {
+      p_tournament_id: id,
+      p_round_index: Number(index),
+      p_discord_id: user(i).id,
+      p_streamed: matchId === 'none' ? [] : [matchId],
+    });
+    if (!started) return update('この回戦は、もう始まっています。');
+    later(progress(env, id));
+    return update('始めました。まもなくチャンネルに案内が出ます。');
+  },
+
+  // --- 結果の入力と修正 ---
+
+  async fix({ env, i, id }) {
+    const t = await load(env, i, id);
+    const options = fixableMatches(t).map((m) => ({
+      label: `${matchLabel(t.bracket, m)}: ${nameOf(t, m.player1Id)} ${m.confirmed ? scoreText(m) : 'vs'} ${nameOf(t, m.player2Id)}`.slice(0, 100),
+      value: m.id,
+    }));
+    if (!options.length) return update('直せる試合がまだありません。');
+    return update({ content: 'どの試合を直しますか？', components: selectRows(`fix1:${id}`, '試合を選ぶ', options) });
+  },
+  async fix1({ env, i, id }) {
+    const t = await load(env, i, id);
+    const m = findMatch(t.bracket, i.data.values[0]);
+    if (!m) return update('試合が見つかりません。');
+    const wins = winsNeeded(t, m);
+    const choices = (slot) => row(
+      ...Array.from({ length: wins }, (_, lost) => button(
+        `${nameOf(t, m[`player${slot}Id`])} の ${wins}-${lost}`, `set:${id}:${m.id}:${slot}:${lost}`, PRIMARY,
+      )),
+      button('不戦勝', `set:${id}:${m.id}:${slot}:w`),
+    );
+    return update({
+      content: `${matchLabel(t.bracket, m)}: ${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))}\n`
+        + `いまの結果: ${m.confirmed ? `${bold(nameOf(t, m.winnerId))} の勝ち ${scoreText(m)}` : 'まだ'}\n`
+        + '正しい結果を選んでください。1段目が左の人、2段目が右の人の勝ちです。',
+      components: [
+        choices(1), choices(2),
+        ...(m.confirmed ? [row(button('結果を取り消す（試合前に戻す）', `set:${id}:${m.id}:0:w`, DANGER))] : []),
+      ],
+    });
+  },
+  async set({ env, i, id, args: [matchId, slot, lost, sure], later }) {
+    const before = await load(env, i, id);
+    const m = findMatch(before.bracket, matchId);
+    if (!m) return update('試合が見つかりません。');
+    try {
+      await rpc(env, 'bot_set_result', {
+        p_tournament_id: id,
+        p_match_id: matchId,
+        p_discord_id: user(i).id,
+        p_winner_id: slot === '0' ? null : m[`player${slot}Id`],
+        p_loser_games: lost === 'w' ? null : Number(lost),
+        p_allow_clear: sure === 'y',
+      });
+    } catch (err) {
+      if (err.code !== NEEDS_CONFIRM) throw err;
+      return update({
+        content: `⚠️ ${err.message}\n取り消された試合は、もう一度やり直しになります。それでも直しますか？`,
+        components: [row(button('直す', `set:${id}:${matchId}:${slot}:${lost}:y`, DANGER))],
+      });
+    }
+    later(announceFix(env, before, matchId));
+    return update('直しました。まもなくチャンネルに出ます。');
+  },
+
+  // --- 不戦勝の申請への返事 ---
+
+  woyes: (ctx) => resolveWalkover(ctx, true),
+  wono: (ctx) => resolveWalkover(ctx, false),
+
+  // --- 確定と中止 ---
+
+  async finish({ env, i, id, later }) {
+    await rpc(env, 'bot_finish_tournament', { p_tournament_id: id, p_discord_id: user(i).id });
+    later(progress(env, id));
+    return reply('結果を確定しました。まもなく結果発表が出ます。');
+  },
+
+  async delete({ env, i, id }) {
+    const t = await load(env, i, id);
+    return update({
+      content: `${bold(t.name)} を中止しますか？\n`
+        + `エントリー（${t.entrants.length}人）とサイトの記録、専用のチャンネルが消えます。**元には戻せません。**`,
+      components: [row(button('中止して消す', `deleteok:${id}`, DANGER))],
+    });
+  },
+  async deleteok({ env, i, id, later }) {
+    const channelId = await rpc(env, 'bot_delete_tournament', {
+      p_tournament_id: id, p_discord_id: user(i).id,
+    });
+    if (channelId) {
+      later(discord(env, 'DELETE', `/channels/${channelId}`).catch((err) => {
+        console.error(err);
+        return editReply(env, i, {
+          content: '大会は中止しましたが、チャンネルを消せませんでした。お手数ですが、手で消してください。',
+          components: [],
+        });
+      }));
+    }
+    return update('大会を中止しました。まもなくチャンネルも消えます。');
+  },
+};
+
+const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える」ときに返す番号
+
+function settingsMenu(t) {
+  const toggles = [];
+  if (t.status === 'recruiting') {
+    toggles.push(button(t.third_place_match ? '3位決定戦をなしにする' : '3位決定戦をありにする',
+      `toggle:${t.id}:third_place_match:${!t.third_place_match}`));
+  }
+  toggles.push(button(t.ranking_opt_in ? 'ランキングに入れない' : 'ランキングに入れる',
+    `toggle:${t.id}:ranking_opt_in:${!t.ranking_opt_in}`));
+  return {
+    content: `${bold(t.name)}\n3位決定戦: ${t.third_place_match ? 'あり（4人以上のとき）' : 'なし'}\n`
+      + `ランキング: ${t.ranking_opt_in ? '入れる（16人以上で、YouTubeで配信したとき）' : '入れない'}`,
+    components: [row(
+      button(t.status === 'recruiting' ? '大会名・日時・定員・配信を変える' : '大会名・配信を変える', `edit:${t.id}`, PRIMARY),
+      ...toggles,
+    )],
+  };
+}
+
+export const modals = {
+  async edit({ env, i, id, later }) {
+    const input = modalValues(i);
+    const t = await load(env, i, id);
+    const settings = readChanges(t, input);
+    if (typeof settings === 'string') return inputProblem(settings, input, `editretry:${id}`);
+    if (!Object.keys(settings).length) return reply('変わったところはありませんでした。');
+    try {
+      await rpc(env, 'bot_update_tournament', { p_tournament_id: id, p_discord_id: user(i).id, p_settings: settings });
+    } catch (err) {
+      if (err instanceof UserError) return inputProblem(err.message, input, `editretry:${id}`);
+      throw err;
+    }
+    later(afterEdit(env, id, settings));
+    return reply('大会の情報を変えました。');
+  },
+};
+
+async function afterEdit(env, id, settings) {
+  await refreshEntryMessage(env, id);
+  const t = await findTournament(env, id);
+  if (settings.date || settings.entry_deadline) await quietly(send(env, t, rescheduledMessage(t)));
+  if (settings.name) {
+    await quietly(discord(env, 'PATCH', `/channels/${t.discord.channel_id}`, { name: t.name.slice(0, 90) }));
+  }
+}
+
+async function resolveWalkover({ env, i, id, args: [requestId], later }, approve) {
+  const t = await load(env, i, id);
+  await rpc(env, 'bot_resolve_walkover', {
+    p_request_id: requestId, p_discord_id: user(i).id, p_approve: approve,
+  });
+  const request = t.walkovers.find((x) => x.id === requestId);
+  if (approve) later(announceResult(env, id, request.match_id));
+  else later(quietly(send(env, t, walkoverDeniedMessage(t, request.requester_id))));
+  return update(`${bold(nameOf(t, request.requester_id))} の不戦勝を${approve ? '認めました' : '認めませんでした'}。`);
+}

@@ -19,7 +19,8 @@ const mention = (t, id) => (entrant(t, id)?.discordId ? `<@${entrant(t, id).disc
 // 通知を飛ばす相手。書いてあるだけでは飛ばず、ここに入れたIDにだけ届く
 const notifyOnly = (discordIds) => ({ allowed_mentions: { users: [...new Set(discordIds.filter(Boolean))] } });
 const discordIdsOf = (t, playerIds) => playerIds.map((id) => entrant(t, id)?.discordId);
-const organizerMentions = (t) => t.organizers.map((id) => `<@${id}>`).join(' ');
+const organizerIds = (t) => t.organizers.map((o) => o.discordId).filter(Boolean);
+const organizerMentions = (t) => organizerIds(t).map((id) => `<@${id}>`).join(' ');
 
 // ---------------------------------------------------------------------------
 // エントリーの投稿
@@ -61,7 +62,7 @@ export function entryMessage(env, t) {
 export const tooFewMessage = (env, t) => ({
   content: `${organizerMentions(t)} 締切になりましたが、参加者が${t.entrants.length}人のため対戦表を作れませんでした。\n`
     + '開催しない場合は、運営メニューから中止してください。',
-  ...notifyOnly(t.organizers),
+  ...notifyOnly(organizerIds(t)),
   components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
 
@@ -71,6 +72,25 @@ export const bracketMessage = (env, t) => ({
   components: [row(siteButton(env, t))],
 });
 
+export const rescheduledMessage = (t) => ({
+  content: `${t.entrants.map((e) => mention(t, e.id)).join(' ')}\n**日時が変わりました。**\n`
+    + `開催: ${discordTime(t.date)}\nエントリーの締切: ${discordTime(t.entry_deadline)}`,
+  ...notifyOnly(t.entrants.map((e) => e.discordId)),
+});
+
+// 組み合わせの入れ替え。相手が変わった人（入れ替えた2人と、その相手）に知らせる
+export function swappedMessage(env, t, playerIds) {
+  const matches = t.bracket.rounds[0].matches.filter((m) => playerIds.some((id) => [m.player1Id, m.player2Id].includes(id)));
+  const ids = matches.flatMap((m) => [m.player1Id, m.player2Id]).filter(Boolean);
+  return {
+    content: `**組み合わせが変わりました。**\n${matches.map((m) => (m.player1Id && m.player2Id
+      ? `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`
+      : `${mention(t, m.player1Id ?? m.player2Id)} は次の回戦から`)).join('\n')}`,
+    ...notifyOnly(discordIdsOf(t, ids)),
+    components: [row(siteButton(env, t))],
+  };
+}
+
 export const prestartMessage = (env, t) => ({
   content: `${t.entrants.map((e) => mention(t, e.id)).join(' ')}\n`
     + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。`,
@@ -78,22 +98,28 @@ export const prestartMessage = (env, t) => ({
   components: [row(siteButton(env, t))],
 });
 
+// 選択欄。25個を超えるぶんは次の欄に分ける
+export function selectRows(customId, placeholder, options) {
+  const rows = [];
+  for (let i = 0; i < options.length; i += SELECT_LIMIT) {
+    const part = options.length > SELECT_LIMIT ? `（${i + 1}〜${Math.min(i + SELECT_LIMIT, options.length)}）` : '';
+    rows.push(row(select(`${customId}:${i}`, placeholder + part, options.slice(i, i + SELECT_LIMIT))));
+  }
+  return rows;
+}
+
 // 配信台を選んで回戦を始める部品（案内の投稿と、運営メニューの両方で使う）
 export function startRoundRows(t, index) {
   const options = openMatches(t.bracket, index).map((m) => ({
     label: `${m.isThirdPlace ? '3位決定戦: ' : ''}${nameOf(t, m.player1Id)} vs ${nameOf(t, m.player2Id)}`,
     value: m.id,
   }));
-  const rows = [];
-  for (let i = 0; i < options.length; i += SELECT_LIMIT) {
-    rows.push(row(select(`pick:${t.id}:${index}:${i}`, '配信する試合を選んで始める', options.slice(i, i + SELECT_LIMIT))));
-  }
-  return [...rows, row(button('配信なしで始める', `pick:${t.id}:${index}:none`))];
+  return [...selectRows(`pick:${t.id}:${index}`, '配信する試合を選んで始める', options), row(button('配信なしで始める', `pick:${t.id}:${index}:none`))];
 }
 
 export const readyMessage = (env, t, index) => ({
   content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** を始められます。配信する試合を選んでください。`,
-  ...notifyOnly(t.organizers),
+  ...notifyOnly(organizerIds(t)),
   components: startRoundRows(t, index),
 });
 
@@ -142,18 +168,37 @@ export const remindOrganizersMessage = (env, t, matches) => ({
   content: `${organizerMentions(t)} ⏰ 開始から30分たちましたが、まだ結果が出ていない試合があります。\n`
     + matches.map((m) => `${boldName(t, m.player1Id)} vs ${boldName(t, m.player2Id)}${
       t.walkovers.some((x) => x.match_id === m.id) ? '（不戦勝の申請に返事待ち）' : ''}`).join('\n'),
-  ...notifyOnly(t.organizers),
+  ...notifyOnly(organizerIds(t)),
   components: [row(button('運営メニュー', `manage:${t.id}`), siteButton(env, t))],
 });
 
+// スコアは「player1側-player2側」で入っている
+export const scoreText = (m) => (m.isWalkover || !m.score ? '（不戦勝）' : m.score);
+
+// 勝った側を先に書く
+function resultLine(t, m) {
+  const score = m.isWalkover || !m.score ? '（不戦勝）'
+    : ` ${(m.winnerId === m.player1Id ? m.score.split('-') : m.score.split('-').reverse()).join('-')} `;
+  return `${matchLabel(t.bracket, m)}: ${boldName(t, m.winnerId)}${score}${escapeMarkdown(nameOf(t, m.loserId))}`;
+}
+
 export function resultMessage(env, t, matchId) {
   const m = findMatch(t.bracket, matchId);
-  // スコアは「player1側-player2側」で入っている。勝った側を先に書く
-  const score = m.isWalkover ? '（不戦勝）'
-    : ` ${(m.winnerId === m.player1Id ? m.score.split('-') : m.score.split('-').reverse()).join('-')} `;
   return {
-    content: `✅ ${matchLabel(t.bracket, m)}: ${boldName(t, m.winnerId)}${score}${escapeMarkdown(nameOf(t, m.loserId))}`,
+    content: `✅ ${resultLine(t, m)}`,
     components: [row(button('結果が違う', `dispute:${t.id}:${m.id}`))],
+  };
+}
+
+// 運営が結果を直した知らせ。直したことで相手が変わった・やり直しになった試合も並べる
+export function fixMessage(env, t, match, replay) {
+  const pair = (m) => `${matchLabel(t.bracket, m)}: ${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`;
+  const lines = [`✏️ **運営が結果を直しました。** ${match.confirmed ? resultLine(t, match) : `${pair(match)} は試合前に戻りました。`}`];
+  if (replay.length) lines.push('**次の試合を行ってください。**', ...replay.map(pair));
+  return {
+    content: lines.join('\n').slice(0, 2000),
+    ...notifyOnly([match, ...replay].flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
+    components: [replay.length || !match.confirmed ? playerButtons(env, t) : row(siteButton(env, t))],
   };
 }
 
@@ -161,7 +206,7 @@ export const disputeMessage = (t, match, playerId) => ({
   content: `${organizerMentions(t)} ${mention(t, playerId)} から「結果が違う」と連絡がありました。\n`
     + `${matchLabel(t.bracket, match)}: ${boldName(t, match.player1Id)} vs ${boldName(t, match.player2Id)}\n`
     + '2人とも、正しい結果をここに書いてください。',
-  ...notifyOnly([...t.organizers, ...discordIdsOf(t, [match.player1Id, match.player2Id])]),
+  ...notifyOnly([...organizerIds(t), ...discordIdsOf(t, [match.player1Id, match.player2Id])]),
 });
 
 export const walkoverRow = (t, requestId, name) => row(
@@ -172,7 +217,7 @@ export const walkoverRow = (t, requestId, name) => row(
 export const walkoverMessage = (t, requestId, me, opponent) => ({
   content: `${organizerMentions(t)} ${mention(t, me.id)} が不戦勝を申請しました。\n`
     + `${mention(t, opponent.id)} さん、いる場合はすぐにここへ書き込んでください。`,
-  ...notifyOnly([...t.organizers, opponent.discordId]),
+  ...notifyOnly([...organizerIds(t), opponent.discordId]),
   components: [walkoverRow(t, requestId, me.name)],
 });
 
@@ -189,7 +234,7 @@ export const finishRow = (t) => row(button('結果を確定する', `finish:${t.
 
 export const decidedMessage = (env, t) => ({
   content: `${organizerMentions(t)} **全試合が終わりました！** 対戦表を確認して、よければ結果を確定してください。`,
-  ...notifyOnly(t.organizers),
+  ...notifyOnly(organizerIds(t)),
   components: [row(...finishRow(t).components, siteButton(env, t))],
 });
 
@@ -200,7 +245,7 @@ export function finishedMessage(env, t) {
     ['🥇 優勝', at(1)], ['🥈 準優勝', at(2)], ['🥉 3位', third], [third ? '4位' : '🥉 ベスト4', at(4)],
   ].filter(([, who]) => who).map(([label, who]) => `${label}: ${who}`);
   return {
-    content: `**${escapeMarkdown(t.name)} 結果発表**\n${lines.join('\n')}\n\nみなさん、おつかれさまでした！`,
+    content: `**${escapeMarkdown(t.name)} 結果発表**\n${lines.join('\n')}\n\nみなさん、おつかれさまでした！\nこのチャンネルは7日後に消えます。記録はサイトに残ります。`,
     ...notifyOnly(t.entrants.filter((e) => e.placement === 1).map((e) => e.discordId)),
     components: [row(siteButton(env, t, 'サイトで結果を見る'))],
   };

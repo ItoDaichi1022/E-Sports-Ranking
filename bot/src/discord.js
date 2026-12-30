@@ -75,6 +75,8 @@ export async function verifySignature(env, request, body) {
 // 返事
 // ---------------------------------------------------------------------------
 
+export const user = (interaction) => interaction.member.user; // 操作した人
+
 const EPHEMERAL = 64; // 押した本人にだけ見える
 export const NO_MENTIONS = { parse: [] }; // 名前などに @everyone と書かれても通知を飛ばさない
 
@@ -100,6 +102,7 @@ export function button(label, customId, style = 2) {
 }
 export const linkButton = (label, url) => ({ type: 2, style: 5, label, url });
 export const select = (customId, placeholder, options) => ({ type: 3, custom_id: customId, placeholder, options });
+export const userSelect = (customId, placeholder) => ({ type: 5, custom_id: customId, placeholder });
 export const row = (...components) => ({ type: 1, components });
 export const PRIMARY = 1;
 export const SUCCESS = 3;

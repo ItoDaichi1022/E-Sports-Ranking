@@ -8,8 +8,9 @@ import { discord, message } from './discord.js';
 import { allDecided, buildBracket, findMatch, nextRound, openMatches } from './bracket.js';
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
-  remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage,
+  remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
 } from './messages.js';
+import { cleanup } from './cleanup.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
 const PRESTART = 30 * 60 * 1000;
@@ -31,7 +32,9 @@ export async function tick(env, now = new Date()) {
       console.error(t.id, err); // 1つの大会の失敗で、ほかの大会を止めない
     }
   }
-  if (!busy) await remind(env, list);
+  if (busy) return;
+  await remind(env, list);
+  if (now.getUTCMinutes() === 0) await cleanup(env, now); // 片づけは1時間に1回で足りる
 }
 
 export async function progress(env, id) {
@@ -134,6 +137,49 @@ async function post(env, t, notices, build) {
     }
     throw err;
   }
+}
+
+// 結果をチャンネルに出し、回戦が終わっていれば次へ進める。投稿に失敗しても結果は入っている
+export async function announceResult(env, id, matchId) {
+  try {
+    const t = await findTournament(env, id);
+    await send(env, t, resultMessage(env, t, matchId));
+  } catch (err) {
+    console.error(err);
+  }
+  await progress(env, id);
+}
+
+// 運営が結果を直したあと。before は直す前の大会
+export async function announceFix(env, before, matchId) {
+  const { id } = before;
+  try {
+    const t = await findTournament(env, id);
+    const match = findMatch(t.bracket, matchId);
+
+    // 始まっている回戦で、相手が変わった・結果が消えた試合。回戦の案内はもう出たあとなので、ここで知らせる
+    const replay = t.rounds.filter((r) => r.started_at)
+      .flatMap((r) => openMatches(t.bracket, r.round_index))
+      .filter((m) => {
+        const old = findMatch(before.bracket, m.id);
+        return m.id !== matchId
+          && (old.confirmed || old.player1Id !== m.player1Id || old.player2Id !== m.player2Id);
+      });
+
+    // もう一度必要になる案内は、送った記録を消しておく（条件がそろえば、また送られる）
+    const next = nextRound(t);
+    const again = [['dispute', matchId]];
+    if (!allDecided(t)) again.push(['decided', '']);
+    t.bracket.rounds.forEach((_, index) => { if (index !== next) again.push(['ready', String(index)]); });
+    await Promise.all(again.filter(([kind, target]) => t.notices.has(noticeKey(kind, target, ALWAYS)))
+      .map(([kind, target]) => releaseNotice(env, id, kind, target, ALWAYS)));
+
+    await send(env, t, fixMessage(env, t, match, replay));
+    if (t.status === 'finished') await send(env, t, finishedMessage(env, t));
+  } catch (err) {
+    console.error(id, err);
+  }
+  await progress(env, id);
 }
 
 export function send(env, t, payload) {

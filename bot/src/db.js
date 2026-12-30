@@ -50,24 +50,31 @@ export async function findPlayer(env, discordId) {
 // ---------------------------------------------------------------------------
 
 const TOURNAMENT_COLUMNS = 'id,name,date,entry_deadline,capacity,status,stream_url,best_of,final_best_of,'
-  + 'third_place_match,finished_at,brackets(data),bot_notices(kind,target,base_at),'
+  + 'third_place_match,ranking_opt_in,finished_at,brackets(data),bot_notices(kind,target,base_at),'
   + 'tournament_entries(player_id,placement,entered_at,players(display_name,discord_id)),'
-  + 'tournament_organizers(players(discord_id)),'
+  + 'tournament_organizers(player_id,players(display_name,discord_id)),'
   + 'tournament_rounds(round_index,streamed_match_ids,started_at),'
   + 'walkover_requests(id,match_id,requester_id,resolved_at),'
-  + 'creator:players!tournaments_created_by_fkey(discord_id)';
+  + 'bot_entry_blocks(player_id,players!bot_entry_blocks_player_id_fkey(display_name)),'
+  + 'creator:players!tournaments_created_by_fkey(id,discord_id)';
 const LINK_COLUMNS = '(channel_id,entry_message_id,channel_deleted_at)';
 
 function toTournament(row) {
   const {
     brackets, bot_notices: notices, tournament_entries: entries, tournament_organizers: organizers,
-    tournament_rounds: rounds, walkover_requests: walkovers, discord_tournaments: link, creator, ...rest
+    tournament_rounds: rounds, walkover_requests: walkovers, bot_entry_blocks: blocks,
+    discord_tournaments: link, creator, ...rest
   } = row;
   return {
     ...rest,
     discord: link,
     organizerDiscordId: creator?.discord_id ?? null,
-    organizers: organizers.map((o) => o.players.discord_id).filter(Boolean),
+    creatorId: creator?.id ?? null,
+    organizers: organizers.map((o) => ({
+      id: o.player_id, name: o.players.display_name, discordId: o.players.discord_id,
+    })),
+    // 運営が外して、再エントリーも断った人
+    blocked: blocks.map((x) => ({ id: x.player_id, name: x.players.display_name })),
     // エントリーした順
     entrants: entries
       .sort((a, b) => (a.entered_at < b.entered_at ? -1 : 1))
@@ -123,4 +130,10 @@ async function allRows(env, path) {
     rows.push(...page);
     if (page.length < 1000) return rows;
   }
+}
+
+// 渡した大会IDのうち、いまもある大会
+export async function existingTournaments(env, ids) {
+  const rows = await request(env, `tournaments?id=in.(${ids.join(',')})&select=id`);
+  return new Set(rows.map((r) => r.id));
 }
