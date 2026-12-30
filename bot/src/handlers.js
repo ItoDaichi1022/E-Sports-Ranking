@@ -14,10 +14,10 @@ import {
   roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
-import { createModal, inputEmbed, readSettings, previousInput } from './settings.js';
-import { sheet, readSheet, settingsOf, wordsModal, NEW } from './sheet.js';
+import { readSettings } from './settings.js';
+import { sheet, readSheet, settingsOf, partModal, NEW } from './sheet.js';
 import { setRoomId } from './rooms.js';
-import { postRules, rulesText, hasTexts } from './rules.js';
+import { postRules, rulesText, hasDetails } from './rules.js';
 import { reviewRules } from './review.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
@@ -75,7 +75,7 @@ const commands = {
         title: '大会を開く',
         description: '下のボタンから、だれでも大会を開けます。\n'
           + '専用のチャンネルとエントリーのボタンが自動でできます。\n'
-          + '試合の本数などは選ぶだけ。ステージや賞品は、項目ごとに書けます。\n'
+          + '日程・試合の形式・ステージなど、種類ごとに選んだり書いたりするだけです。\n'
           + '参加者の質問には、AIがそれを読んで答えます。\n\n'
           + '1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
         color: 0xff6a2b,
@@ -106,28 +106,20 @@ const buttons = {
 
   async create({ env, i }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, 'create');
-    return createModal();
+    return reply(sheet({ id: NEW, values: {} }));
   },
 
-  // 入力に間違いがあったとき。前の入力は、間違いを伝えた投稿に残してある
-  retry: ({ i }) => createModal(previousInput(i), true),
+  // --- 大会の内容を決める画面（sheet.js） ---
 
-  // --- 大会の決まりの画面（sheet.js） ---
-
-  choose({ i, id, args: [key] }) {
-    const now = readSheet(i);
-    return update(sheet({ id, ...now, choices: { ...now.choices, [key]: i.data.values[0] } }));
-  },
-  words: ({ i, id }) => wordsModal(id, readSheet(i).texts),
+  part: ({ i, id, args: [key] }) => partModal(id, key, readSheet(i).values),
 
   make({ env, i, later }) {
-    const now = readSheet(i);
-    const settings = readSettings(previousInput(i)); // 直しているあいだに日時が過ぎることもある
-    if (typeof settings === 'string') return update(sheet({ id: NEW, ...now, warning: settings }));
-    later(createTournament(env, i, { ...settings, ...settingsOf(now.choices) },
-      { disconnect: now.choices.disconnect, texts: now.texts }, later).then(
+    const { values } = readSheet(i);
+    const settings = readSettings(values); // 直しているあいだに日時が過ぎることもある
+    if (typeof settings === 'string') return update(sheet({ id: NEW, values, warning: settings }));
+    later(createTournament(env, i, { ...settings, ...settingsOf(values) }, values, later).then(
       (payload) => editReply(env, i, { embeds: [], ...payload }),
-      (err) => editReply(env, i, sheet({ id: NEW, ...now, warning: errorText(err) })),
+      (err) => editReply(env, i, sheet({ id: NEW, values, warning: errorText(err) })),
     ));
     return update('大会を作っています…（10秒ほどかかります）'); // 2度押しできないように、画面ごと置き換える
   },
@@ -251,13 +243,7 @@ const modals = {
     const [, next, id] = i.data.custom_id.split(':');
     await rpc(env, 'bot_register_player', { p_discord_id: user(i).id, p_name: modalValues(i).name });
     if (next === 'enter') return enter(env, i, id, later);
-    // 入力欄の送信に、続けて別の入力欄は出せない（Discordの決まり）。ボタンを挟む
-    if (next === 'create') {
-      return reply({
-        content: '選手登録ができました。続けて大会を作れます。',
-        components: [row(button('大会を作る', 'create', PRIMARY))],
-      });
-    }
+    if (next === 'create') return reply(sheet({ id: NEW, values: {} }));
     return reply('選手登録ができました。');
   },
 
@@ -293,18 +279,11 @@ const modals = {
     return replyPublic(roomIdMessage(t, match, room));
   },
 
-  // 日時などを入れたら、大会の決まりの画面へ。直しに戻ったときは、選んだものを残したまま画面を書き換える
-  create({ i, id }) {
-    const input = modalValues(i);
-    const settings = readSettings(input);
-    const now = id === 'again' ? readSheet(i) : { choices: {}, texts: {} };
-    const payload = sheet({ id: NEW, ...now, input: [inputEmbed(input)], warning: typeof settings === 'string' ? settings : '' });
-    return id === 'again' ? update(payload) : reply(payload);
-  },
-
-  words({ i, id }) {
-    const texts = Object.fromEntries(Object.entries(modalValues(i)).map(([key, value]) => [key, value.trim()]));
-    return update(sheet({ id, ...readSheet(i), texts }));
+  // 大会の内容の1つの種類。ほかの種類で入れたものは残して、画面を書き換える
+  part({ i, id }) {
+    const { values, locked } = readSheet(i);
+    for (const [key, value] of Object.entries(modalValues(i))) values[key] = value.trim();
+    return update(sheet({ id, values, locked }));
   },
 };
 
@@ -380,7 +359,7 @@ async function createTournament(env, i, settings, rules, later) {
     for (const r of await Promise.allSettled(undo)) if (r.status === 'rejected') console.error(r.reason);
     throw err;
   }
-  later(quietly(findTournament(env, id).then((t) => hasTexts(rules.texts) && reviewRules(env, t, rulesText(t, rules)))));
+  later(quietly(findTournament(env, id).then((t) => hasDetails(rules) && reviewRules(env, t, rulesText(t, rules)))));
   return {
     content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`

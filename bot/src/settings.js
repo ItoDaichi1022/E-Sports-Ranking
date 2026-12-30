@@ -1,9 +1,9 @@
-// 大会の設定の入力欄（作成と編集で共通）。
+// 大会名・日時などの入力欄（作成と編集で共通）。作るときの画面は sheet.js。
 
 import { reply, button, row, modal, PRIMARY } from './discord.js';
 import { parseJstDate, jstText } from './dates.js';
 
-const FIELDS = [
+export const FIELDS = [
   { id: 'name', label: '大会名', max_length: 80, placeholder: '例: 第1回 IgniteArena杯' },
   { id: 'date', label: '開催日時', description: '日本時間', max_length: 30, placeholder: '例: 1/15 21:00' },
   {
@@ -19,11 +19,6 @@ const FIELDS = [
     max_length: 500, placeholder: 'https://www.youtube.com/…', required: false,
   },
 ];
-
-// 大会を作る画面。again は、次の画面（sheet.js）から直しに戻ったとき
-export function createModal(values = { deadline: '18:00' }, again = false) {
-  return modal(again ? 'create:again' : 'create', '大会を作る', FIELDS.map((f) => ({ ...f, value: values[f.id] })));
-}
 
 // 締め切ったあとに変えられるのは、大会名と配信のURLだけ（bot_update_tournament と同じ）
 const editable = (t) => FIELDS.filter((f) => t.status === 'recruiting' || ['name', 'stream'].includes(f.id));
@@ -54,7 +49,7 @@ export function readSettings(input, now = new Date()) {
     name: input.name,
     date: date.toISOString(),
     entry_deadline: deadline.toISOString(),
-    capacity: cleanCapacity(input.capacity),
+    capacity: cleanCapacity(input.capacity ?? ''),
     stream_url: input.stream ?? '',
   };
 }
@@ -83,7 +78,7 @@ export function readChanges(t, input, now = new Date()) {
 }
 
 // 入力した内容。打ち直しにならないように、投稿に残しておく
-export const inputEmbed = (input) => ({
+const inputEmbed = (input) => ({
   title: '入力した内容',
   fields: FIELDS.filter((f) => f.id in input).map((f) => ({ name: f.label, value: input[f.id] || '（空）' })),
 });

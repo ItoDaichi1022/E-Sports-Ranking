@@ -116,17 +116,25 @@ export const PRIMARY = 1;
 export const SUCCESS = 3;
 export const DANGER = 4;
 
+// 入力画面。options（[値, 表示] の並び）がある項目は選択欄、無い項目は文字の入力欄になる
 export function modal(customId, title, fields) {
   return {
     type: 9,
     data: {
       custom_id: customId,
       title,
-      components: fields.map(({ id, label, description, value, ...rest }) => ({
+      components: fields.map(({ id, label, description, value, options, ...rest }) => ({
         type: 18,
         label,
         ...(description ? { description } : {}),
-        component: { type: 4, custom_id: id, style: 1, ...(value ? { value } : {}), ...rest },
+        component: options
+          ? {
+            ...select(id, '選んでください', options.map(([key, text]) => ({
+              value: key, label: text, ...(key === value ? { default: true } : {}),
+            }))),
+            ...rest,
+          }
+          : { type: 4, custom_id: id, style: 1, ...(value ? { value } : {}), ...rest },
       })),
     },
   };
@@ -134,7 +142,7 @@ export function modal(customId, title, fields) {
 
 export function modalValues(interaction) {
   return Object.fromEntries(
-    interaction.data.components.map(({ component }) => [component.custom_id, component.value ?? '']),
+    interaction.data.components.map(({ component }) => [component.custom_id, component.value ?? component.values?.[0] ?? '']),
   );
 }
 

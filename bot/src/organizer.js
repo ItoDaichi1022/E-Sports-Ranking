@@ -87,20 +87,19 @@ export const buttons = {
     return reply(sheet({
       id,
       locked,
-      texts: now?.texts ?? {},
-      choices: {
+      values: {
+        ...now?.values,
         best_of: String(t.best_of),
         final_best_of: String(t.final_best_of),
         // 以前の形の大会では「なし」が初期値のままかもしれないので、選び直してもらう
         ...(t.third_place_match || locked || now?.isNew ? { third_place_match: String(t.third_place_match) } : {}),
-        disconnect: now?.disconnect,
       },
     }));
   },
   async saverules({ env, i, id, later }) {
     const before = await load(env, i, id);
     const now = readSheet(i);
-    const settings = settingsOf(now.choices);
+    const settings = settingsOf(now.values);
     const changed = Object.keys(settings).filter((key) => settings[key] !== before[key]);
     if (!now.locked && changed.length) {
       try {
@@ -507,12 +506,11 @@ export const modals = {
 
 // ルールの投稿を書き換えて、参加者に知らせる
 async function applyRules(env, i, id, now) {
-  const rules = { disconnect: now.choices.disconnect, texts: now.texts };
   let t;
   let channelId;
   try {
     t = await findTournament(env, id);
-    channelId = await saveRules(env, i, t, rules);
+    channelId = await saveRules(env, i, t, now.values);
   } catch (err) {
     console.error(err);
     // 書いた文章が消えてしまわないように、画面を戻す
@@ -524,7 +522,7 @@ async function applyRules(env, i, id, now) {
   await editReply(env, i, {
     content: `ルールを変えました。 → <#${channelId}>\nAIが点検して、迷いそうなところを「運営連絡」に出します。`, embeds: [], components: [],
   });
-  await quietly(reviewRules(env, t, rulesText(t, rules)));
+  await quietly(reviewRules(env, t, rulesText(t, now.values)));
 }
 
 async function afterEdit(env, i, id, settings) {

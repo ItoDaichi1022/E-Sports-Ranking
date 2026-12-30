@@ -11,7 +11,7 @@ import { ALWAYS, addNotices, forgetNotices, noticeKey } from './db.js';
 import { discord, loadApp, message } from './discord.js';
 import { runAI, settingsText, isWritten } from './ai.js';
 import { listChannels, placesOf, rolesOf } from './channels.js';
-import { hasTexts, readTournamentRules } from './rules.js';
+import { hasDetails, readTournamentRules } from './rules.js';
 import { send } from './progress.js';
 import { answerMessage, unansweredMessage, askOrganizersMessage, cut } from './messages.js';
 
@@ -147,9 +147,9 @@ function isQuestion(p, appId) {
 async function readRules(env, t, channels, appId) {
   try {
     const own = await readTournamentRules(env, { application_id: appId }, t, channels);
-    const written = own?.text && (!own.isNew || hasTexts(own.texts));
+    const written = own?.text && (!own.isNew || hasDetails(own.values));
     if (written) return own;
-    // 文章が1つも書かれていなければ、サーバー共通のルールも読む
+    // 必ず決めるもののほかに何も書かれていなければ、サーバー共通のルールも読む
     const common = await readCommonRules(env, channels[0].guild_id, channels);
     if (own?.text) return { ...own, ...common, text: [own.text, common.text].filter(Boolean).join('\n') };
     // ルールが無くても、日時やボタンの使い方なら答えられる
