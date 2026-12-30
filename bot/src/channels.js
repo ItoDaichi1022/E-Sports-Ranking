@@ -3,7 +3,7 @@
 // 1つの大会につき、カテゴリ1つと、その中に役割ごとのチャンネルを作る。どれがどの役割かは
 // DBに持たず、トピック（大会のURL＋説明）で見分ける。トピックを付けられない運営用の通話は、
 // 「同じカテゴリの、みんなには見えない通話チャンネル」で見分ける。
-// 参加者に付けるロールも大会ごとに作り、IDは「全体連絡」のトピックに書いておく。
+// 参加者に付けるロールも大会ごとに作り、IDは「選手連絡」のトピックに書いておく。
 // 役割のチャンネルが無い大会（以前の形、手で消された）では、大会のチャンネルに出す。
 
 import { discord } from './discord.js';
@@ -27,17 +27,19 @@ const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
 // members: 参加者のロールを持つ人に許すこと。
 // topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う
 const ROLES = {
+  // だれでも見られるお知らせ。参加者だけに関わることは notice に出す
+  news: { name: 'お知らせ', topic: '大会のお知らせ', deny: SEND_MESSAGES, organizers: SEND_MESSAGES },
   entry: { name: 'エントリー', topic: 'エントリーの受付', deny: SEND_MESSAGES },
+  notice: {
+    name: '選手連絡', topic: '締切・開始・催促のお知らせ',
+    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL,
+  },
   // 試合ごとの部屋（rooms.js）も、この中にできる
   result: {
-    name: '結果報告', topic: '試合結果の報告',
+    name: '試合・結果', topic: '試合結果の報告',
     deny: VIEW_CHANNEL | SEND_MESSAGES,
     organizers: VIEW_CHANNEL | MANAGE_THREADS | SEND_IN_THREADS,
     members: VIEW_CHANNEL | SEND_IN_THREADS,
-  },
-  notice: {
-    name: '全体連絡', topic: '締切・開始・催促のお知らせ',
-    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL,
   },
   question: { name: '質問・意見', topic: '質問と意見' },
   staff: { name: '運営用', type: VOICE, deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL },
@@ -128,6 +130,7 @@ export const memberRoleOf = (channels) => channels.map((c) => c.topic?.match(/ <
 // 役割 → 投稿先のID。無い役割は、大会のチャンネル。memberRole は参加者のロールのID
 export function placesOf(env, channels, t) {
   const roles = rolesOf(env, channels, t);
+  roles.news ??= roles.notice; // 「お知らせ」ができる前の大会
   return {
     ...Object.fromEntries(ROLE_KEYS.map((role) => [role, roles[role]?.id ?? t.discord.channel_id])),
     memberRole: roles.notice && memberRoleOf([roles.notice]),

@@ -13,7 +13,7 @@ import {
 } from './bracket.js';
 import {
   nameOf, chosenText, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
-  walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice,
+  walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice, streamUrlMessage,
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
@@ -218,7 +218,7 @@ export const buttons = {
     if (!chosenStream(t, Number(index))) return reply('配信台は決まっていません。');
     later(announceStream(env, t, Number(index), null).catch((err) => streamFailed(env, i, err)));
     return reply({
-      content: '配信台をなしに戻しました。2人には「全体連絡」で知らせます。',
+      content: '配信台をなしに戻しました。2人には「選手連絡」で知らせます。',
       components: [row(button('配信なしで始める', `pick:${id}:${index}:none`))],
     });
   },
@@ -390,7 +390,7 @@ export const modals = {
     if (m === chosenStream(t, index) && room === roomIdOf(t, m)) return reply('もう、そのように決まっています。');
     later(announceStream(env, t, index, m, room).catch((err) => streamFailed(env, i, err)));
     return reply({
-      content: `配信台を ${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))} に決めました。「全体連絡」に出します。`
+      content: `配信台を ${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))} に決めました。「選手連絡」に出します。`
         + `${room ? '' : '\nルームIDは、同じ試合をもう一度選ぶと入れられます。'}`,
       components: [row(button('この配信台で始める', `pick:${id}:${index}:${m.id}`, PRIMARY))],
     });
@@ -417,7 +417,7 @@ export const modals = {
     const text = modalValues(i).rules.trim();
     if (!text) return reply('ルールが空です。');
     later(saveRules(env, i, t, text).then(async (channelId) => {
-      await quietly(send(env, t, 'notice', rulesNotice(channelId)));
+      await quietly(send(env, t, 'news', rulesNotice(channelId)));
       return editReply(env, i, `ルールを変えました。 → <#${channelId}>`);
     }).catch((err) => {
       console.error(err);
@@ -435,8 +435,9 @@ async function afterEdit(env, i, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
   if (settings.date || settings.entry_deadline) {
-    await quietly(findPlaces(env, t).then((at) => send(env, t, 'notice', rescheduledMessage(t, at))));
+    await quietly(findPlaces(env, t).then((at) => send(env, t, 'news', rescheduledMessage(t, at))));
   }
+  if (settings.stream_url?.trim() && t.status !== 'finished') await quietly(send(env, t, 'news', streamUrlMessage(t)));
   if (settings.name) await quietly(renameChannels(env, i.guild_id, t));
 }
 

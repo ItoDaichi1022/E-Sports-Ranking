@@ -22,7 +22,7 @@ const PRESTART = 30 * 60 * 1000;
 
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
-  bracket: 'notice', prestart: 'notice', round: 'notice', remind_players: 'notice', stream: 'notice', finished: 'result',
+  bracket: 'news', prestart: 'notice', round: 'notice', remind_players: 'notice', stream: 'notice', finished: 'news',
   too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff',
 };
 
@@ -176,7 +176,7 @@ async function post(env, t, notices, build) {
   }
 }
 
-// 配信台を決める・ルームIDを変える（match が null なら、なしに戻す）。「全体連絡」に出す
+// 配信台を決める・ルームIDを変える（match が null なら、なしに戻す）。「選手連絡」に出す
 export async function announceStream(env, t, index, match, room = '') {
   const old = chosenStream(t, index);
   const dropped = old && old !== match ? old : null;
@@ -191,7 +191,7 @@ const forgetStream = (env, t, match) => Promise.all([
   releaseNotice(env, t.id, 'stream', match.id, ALWAYS), setRoomId(env, t, match, ''),
 ]);
 
-// 試合の部屋に出す。部屋が無ければ「全体連絡」に出す
+// 試合の部屋に出す。部屋が無ければ「選手連絡」に出す
 export async function sendToRoom(env, t, match, payload) {
   const thread = threadOf(t, match);
   return thread ? discord(env, 'POST', `/channels/${thread}/messages`, message(payload)) : send(env, t, 'notice', payload);
@@ -241,7 +241,7 @@ export async function announceFix(env, before, matchId) {
       if (roomIdOf(t, m)) await setRoomId(env, t, m, '');
       if (threadOf(t, m)) await sendToRoom(env, t, m, matchRoomMessage(t, m, ''));
     }
-    if (t.status === 'finished') await send(env, t, 'result', finishedMessage(env, t));
+    if (t.status === 'finished') await send(env, t, 'news', finishedMessage(env, t));
   } catch (err) {
     console.error(id, err);
   }

@@ -5,12 +5,12 @@
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
-  discord, DiscordError, reply, replyPublic, update, thinking, editReply, message, user,
+  discord, DiscordError, reply, replyPublic, update, thinking, thinkingPublic, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
 import { currentMatch, findMatch, openMatches, roomIdOf, winsNeeded } from './bracket.js';
 import {
-  siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, walkoverMessage, walkoverStaffMessage,
+  siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
   roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
@@ -159,17 +159,20 @@ const buttons = {
 
   async dispute({ env, i, id, args: [matchId], later }) {
     const [t, at] = await findWithPlaces(env, i, id);
-    const match = findMatch(t?.bracket, matchId);
-    const me = t?.entrants.find((e) => e.discordId === user(i).id);
-    if (!me || !match || ![match.player1Id, match.player2Id].includes(me.id)) {
-      return reply('この試合の選手だけが押せます。');
-    }
+    const { match, me } = playerOf(t, i, matchId);
     const first = await rpc(env, 'bot_claim_notice', {
       p_tournament_id: id, p_kind: 'dispute', p_target: matchId,
     });
     if (!first) return reply('もう運営に伝えてあります。');
     later(quietly(send(env, t, 'staff', disputeStaffMessage(t, match, me.id, at))));
     return replyPublic(disputeMessage(t, match, me.id, at));
+  },
+
+  async call({ env, i, id, args: [matchId] }) {
+    playerOf(await findTournament(env, id), i, matchId);
+    return modal(`call:${id}:${matchId}`, '運営を呼ぶ', [{
+      id: 'text', label: 'どうしましたか？', style: 2, max_length: 500, placeholder: '例: 相手が切断して戻ってきません',
+    }]);
   },
 
   // --- 不戦勝 ---
@@ -184,6 +187,16 @@ const buttons = {
     return replyPublic(walkoverMessage(t, match, me, opponent, at));
   },
 };
+
+// 押した人がその試合の選手かを確かめて、試合と本人を返す
+function playerOf(t, i, matchId) {
+  const match = findMatch(t?.bracket, matchId);
+  const me = t?.entrants.find((e) => e.discordId === user(i).id);
+  if (!me || !match || ![match.player1Id, match.player2Id].includes(me.id)) {
+    throw new UserError('この試合の選手だけが押せます。');
+  }
+  return { match, me };
+}
 
 // ルームIDを入れてよい人（その試合の選手か運営）かを確かめて、試合を返す
 async function findRoomMatch(env, i, id, matchId) {
@@ -224,6 +237,22 @@ const modals = {
   async rename({ env, i }) {
     await rpc(env, 'bot_rename_player', { p_discord_id: user(i).id, p_name: modalValues(i).name });
     return reply('名前を変えました。サイトの表示にも反映されます。');
+  },
+
+  // 運営に届いたのを確かめてから、部屋に「呼びました」と出す
+  async call({ env, i, id, args: [matchId], later }) {
+    const [t, at] = await findWithPlaces(env, i, id);
+    const { match, me } = playerOf(t, i, matchId);
+    const text = modalValues(i).text.trim();
+    if (!text) return reply('困っていることを書いてください。');
+    later(send(env, t, 'staff', callStaffMessage(t, match, me.id, text, at)).then(
+      () => editReply(env, i, callMessage(t, me.id, text)),
+      (err) => {
+        console.error(err);
+        return editReply(env, i, `運営に知らせられませんでした。少し待ってからもう一度押すか、<#${at.question}> に書いてください。`);
+      },
+    ));
+    return thinkingPublic();
   },
 
   // ルームID。2人に知らせ、結果を報告するボタンを出す
@@ -302,6 +331,7 @@ async function createTournament(env, i, settings, rules) {
       at[role] = channel.id;
     }
     const intros = introMessages(env, t, at);
+    await discord(env, 'POST', `/channels/${at.entry}/messages`, message(howToMessage));
     await postRules(env, at.entry, rules); // エントリーのボタンのすぐ上に来るように、先に出す
     const [post] = await Promise.all([
       discord(env, 'POST', `/channels/${at.entry}/messages`, message({

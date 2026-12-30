@@ -101,11 +101,35 @@ export function swappedMessage(env, t, playerIds) {
   };
 }
 
+// エントリーのチャンネルのいちばん上に置く。参加していない人には見えないチャンネルもあるので、リンクにしない
+export const howToMessage = {
+  embeds: [{
+    title: '大会の進め方',
+    color: COLOR,
+    description: [
+      '1. 下の「エントリーする」を押します。締切までは取り消せます',
+      '2. 締切になると対戦表ができ、「お知らせ」に出ます',
+      '3. 開始の30分前と、試合が始まるときに、「選手連絡」でお知らせします',
+      '4. 試合が始まると、「試合・結果」の中に**対戦する2人だけの部屋**ができます。どちらかがゲームで部屋を作り、**ルームIDを入力**します',
+      '5. 終わったら、**勝者**が同じ部屋で結果を入力します',
+      '6. その回戦の全試合が終わると、次の回戦に進みます',
+      '',
+      '試合中に困ったら、試合の部屋の「運営を呼ぶ」を押してください。それ以外は「質問・意見」へどうぞ。',
+    ].join('\n'),
+  }],
+};
+
+export const streamUrlMessage = (t) => ({ content: `📺 **配信のURL**\n${t.stream_url}` });
+
 // チャンネルを作ったときに、使い方として置いておく投稿
 export const introMessages = (env, t, at) => ({
+  news: {
+    content: '大会のお知らせを出すチャンネルです。対戦表・日時やルールの変更・配信のURL・結果発表は、ここに出ます。',
+    components: [row(siteButton(env, t, 'サイトで見る'))],
+  },
   result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
     + 'ルームIDの共有と結果の報告は、そこでします。',
-  notice: `締切・試合の開始・催促などを、ここでお知らせします。**通知が届くようにしておいてください。**\n`
+  notice: `参加者への連絡です。試合の開始・配信台・催促を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
     + `ルール: <#${at.entry}>　質問: <#${at.question}>`,
   question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
   staff: {
@@ -156,7 +180,7 @@ export const chosenText = (t, index) => {
 // early は開始時刻より前（1回戦の組み合わせが決まった直後）
 export const readyMessage = (env, t, index, early) => ({
   content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** ${early
-    ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選んでルームIDを入れると、「全体連絡」に出ます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
+    ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選んでルームIDを入れると、「選手連絡」に出ます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
     : `を始められます。${chosenText(t, index)}`}`,
   ...notifyOnly(organizerIds(t)),
   components: startRoundRows(t, index),
@@ -180,6 +204,7 @@ export const streamMessage = (t, match, room, old) => ({
 
 // 試合の部屋（rooms.js）に出す投稿。ルームIDが入って初めて、報告のボタンが出る
 const enterRoom = (t, m, label, style) => button(label, `room:${t.id}:${m.id}`, style);
+const callStaff = (t, m) => button('運営を呼ぶ', `call:${t.id}:${m.id}`);
 const absent = (t, m) => button('相手が来ない', `absent:${t.id}:${m.id}`);
 const pair = (t, m) => ({
   text: `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`,
@@ -190,7 +215,7 @@ export const roomIdMessage = (t, m, room) => ({
   content: `${pair(t, m).text}\n**${roomText(room)}**\n試合が終わったら、**勝者**が結果を入力してください。`,
   ...pair(t, m).notify,
   components: [row(
-    button('結果を入力（勝者が報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'),
+    button('結果を入力（勝者が報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'), callStaff(t, m),
   )],
 });
 
@@ -198,7 +223,7 @@ export const matchRoomMessage = (t, m, room) => (room ? roomIdMessage(t, m, room
   content: `${pair(t, m).text}\nどちらかがゲームで部屋を作り、**ルームIDを入力**してください。入力すると相手に伝わり、結果を報告するボタンが出ます。\n`
     + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
   ...pair(t, m).notify,
-  components: [row(enterRoom(t, m, 'ルームIDを入力', PRIMARY), absent(t, m))],
+  components: [row(enterRoom(t, m, 'ルームIDを入力', PRIMARY), absent(t, m), callStaff(t, m))],
 });
 
 export const noRoomsMessage = (env, t) => ({
@@ -262,7 +287,7 @@ function resultLine(t, m) {
 export const resultMessage = (t, m) => ({ content: `✅ ${resultLine(t, m)}` });
 export const resultRoomMessage = (t, m) => ({
   content: `✅ ${resultLine(t, m)}\n違っていたら、下のボタンで運営に知らせてください。`,
-  components: [row(button('結果が違う', `dispute:${t.id}:${m.id}`))],
+  components: [row(button('結果が違う', `dispute:${t.id}:${m.id}`), callStaff(t, m))],
 });
 
 // 運営が結果を直した知らせ。直したことで相手が変わった・やり直しになった試合も並べる
@@ -288,6 +313,18 @@ export const disputeStaffMessage = (t, match, playerId, at) => ({
   content: `${organizerMentions(t)} ${boldName(t, playerId)} から「結果が違う」と連絡がありました。\n`
     + `${matchLabel(t.bracket, match)}: ${boldName(t, match.player1Id)} vs ${boldName(t, match.player2Id)}\n`
     + `2人には、正しい結果を ${talkPlace(t, match, at)} に書くよう伝えました。直すときは、運営メニューの「結果を直す」から。`,
+  ...notifyOnly(organizerIds(t)),
+  components: [row(button('運営メニュー', `manage:${t.id}`))],
+});
+
+// 「運営を呼ぶ」。試合の部屋への投稿と、運営への投稿
+const quoted = (text) => text.split('\n').map((line) => `> ${escapeMarkdown(line)}`).join('\n');
+export const callMessage = (t, playerId, text) => ({
+  content: `${mention(t, playerId)} が運営を呼びました。運営がこの部屋に来るまで、少し待ってください。\n${quoted(text)}`,
+});
+export const callStaffMessage = (t, match, playerId, text, at) => ({
+  content: `${organizerMentions(t)} 🆘 ${boldName(t, playerId)} が運営を呼んでいます。 → ${talkPlace(t, match, at)}\n`
+    + `${matchLabel(t.bracket, match)}: ${pairText(t, match)}\n${quoted(text)}`,
   ...notifyOnly(organizerIds(t)),
   components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
