@@ -30,30 +30,6 @@ function leafRowHeight() {
   return isNarrowScreen() ? LEAF_ROW_HEIGHT_NARROW_PX : LEAF_ROW_HEIGHT_PX;
 }
 
-// 対戦表の見せ方。
-//
-//   tree    横に伸びる本来の対戦表。勝ち上がりの枝がそのまま見える
-//   rounds  回戦ごとに1列で積む一覧。1試合ずつ大きく読める
-//
-// 既定はどの画面でも tree。表を見に来た人がいちばん見たいのは勝ち上がりの枝なので、
-// 画面が狭いというだけで形を組み替えない。狭さには倍率で応じる（地図と同じで、
-// 全体を眺めてから寄る。js/bracketZoom.js）。
-//
-// rounds は「いまの回戦の対戦カードだけを大きく読みたい」ときのための形として残す。
-// 対戦カードそのもの（名前・シード・ゲームカウント・地模様）は tree と同じものを
-// 並べるので、見た目の作りは変わらない ── 並べ方だけを変えている。
-//
-// 選択はページを開いているあいだ覚えておく。回戦が進むたびに描き直されるので、
-// そのつど既定へ戻ると、選んだ形が勝手に元へ戻ってしまう。
-let viewModeChoice = null;
-
-function effectiveViewMode() {
-  return viewModeChoice ?? 'tree';
-}
-
-// 回戦ごと表示で開いている回戦。大会が変わったら選び直す。
-let openRound = { tournamentId: null, index: 0 };
-
 let lastRenderArgs = null;
 
 // いま画面に出ている対戦表の拡大縮小（js/bracketZoom.js）と、その倍率・位置。
@@ -258,8 +234,7 @@ function findOwnMatch(tournament, bracket) {
 // 対戦表は縦にも横にも長く、回戦が進むほど自分の枠は端に寄っていく。表の中から
 // 自分を探させる代わりに、相手と、始まっているかどうかをここに出しておく。
 //
-// CSS で position: fixed にしているが、対戦表のページ（#view-bracket）の中に
-// 置いてあるので、他のページへ移れば hidden と一緒に消える。
+// 表と縦に並べて、表の下に置く（重ねると対戦カードが隠れる。css の .own-match-bar）。
 function ownMatchBar(tournament, tournamentId, bracket) {
   const own = findOwnMatch(tournament, bracket);
   if (!own) return null;
@@ -406,7 +381,7 @@ function roundStatus(tournamentId, roundIndex, round) {
 
   const started = isRoundStarted(tournamentId, roundIndex);
   const status = document.createElement('span');
-  const { finished } = roundProgress(round);
+  const finished = isRoundFinished(round);
   status.className = 'round-status' + (started && !finished ? ' started' : '');
   status.textContent = finished ? '終了' : started ? '進行中' : '開始待ち';
   wrap.appendChild(status);
@@ -421,235 +396,14 @@ function roundStatus(tournamentId, roundIndex, round) {
   return wrap;
 }
 
-// ---- 回戦ごとの一覧（狭い画面の既定） ----
-//
-// 対戦表を1回戦ずつに切り分けて、縦に積むだけの形。横スクロールが要らず、
-// 枝を描くための空白も生まれないので、20枠の大会でも指1本で端まで読める。
-//
-// 勝ち上がりの枝は見えなくなるが、その代わりに回戦の札（タブ）で行き来できる。
-// 「いま自分はどこにいるか」は画面下端の「あなたの対戦」が受け持っているので、
-// この一覧が担うのは「この回戦で誰と誰が当たっているか」だけでよい。
-
-// 回戦の呼び名。表の中の見出し（.round-header）は R1 / SF / F と短くしてあるが、
-// こちらは選ぶための札なので、そのまま日本語で言う。
-function roundLabel(bracket, roundIndex) {
-  const fromEnd = bracket.totalRounds - roundIndex;
-  if (fromEnd === 1) return '決勝';
-  if (fromEnd === 2) return '準決勝';
-  if (fromEnd === 3) return '準々決勝';
-  return `${roundIndex + 1}回戦`;
+// その回戦の対戦が全部終わったか。不戦勝（BYE）は生成時点で確定済みなので数えない。
+function isRoundFinished(round) {
+  return round.matches.every((m) => m.isBye || m.confirmed);
 }
 
-// その回戦の進み具合。数えるのは実際に行われる対戦だけで、不戦勝は別に添える
-// （BYEは生成時点で確定済みなので、混ぜると「16試合中12試合が確定」のような、
-// 何も起きていないのに終わりかけに見える数字になる）。
-function roundProgress(round) {
-  const byes = round.matches.filter((m) => m.isBye).length;
-  const played = round.matches.filter((m) => !m.isBye);
-  const done = played.filter((m) => m.confirmed).length;
-  return { byes, total: played.length, done, finished: done === played.length };
-}
-
-// 最初に開く回戦。まだ終わっていない回戦のうち、いちばん早いもの＝いま動いている回戦。
-// 全部終わっていれば決勝（最後の回戦）を出す。
-function currentRoundIndex(bracket) {
-  const i = bracket.rounds.findIndex((round) => !roundProgress(round).finished);
-  return i === -1 ? bracket.rounds.length - 1 : i;
-}
-
-// いま開いている回戦。大会が変わったとき（と、まだ何も選んでいないとき）は
-// 進行中の回戦から始める。人が札を押して選んだ回戦は、描き直しをまたいで残す。
-function openRoundIndex(tournamentId, bracket) {
-  if (openRound.tournamentId !== tournamentId) {
-    openRound = { tournamentId, index: currentRoundIndex(bracket) };
-  }
-  return Math.min(openRound.index, bracket.rounds.length - 1);
-}
-
-// 回戦を選ぶ札。どの回戦がどこまで進んだかが、開かなくても分かるようにする。
-function roundTabs(tournamentId, bracket, activeIndex) {
-  const tabs = document.createElement('div');
-  tabs.className = 'bracket-round-tabs';
-
-  bracket.rounds.forEach((round, i) => {
-    const { done, total, finished } = roundProgress(round);
-
-    const tab = document.createElement('button');
-    tab.type = 'button';
-    tab.className = 'bracket-round-tab';
-    if (i === activeIndex) tab.classList.add('is-active');
-    if (finished) tab.classList.add('is-done');
-    tab.setAttribute('aria-pressed', String(i === activeIndex));
-
-    const name = document.createElement('span');
-    name.className = 'bracket-round-tab-name';
-    name.textContent = round.name;
-
-    const count = document.createElement('span');
-    count.className = 'bracket-round-tab-count';
-    count.textContent = total === 0 ? '—' : `${done}/${total}`;
-
-    tab.append(name, count);
-    tab.addEventListener('click', () => {
-      openRound = { tournamentId, index: i };
-      redraw();
-    });
-    tabs.appendChild(tab);
-  });
-
-  return tabs;
-}
-
-// 前後の回戦への送り。札は上にあるので、読み終えた下からも戻れるようにする。
-function roundStepper(tournamentId, bracket, activeIndex) {
-  const nav = document.createElement('div');
-  nav.className = 'bracket-round-nav';
-
-  const step = (delta, text) => {
-    const i = activeIndex + delta;
-    if (i < 0 || i >= bracket.rounds.length) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-secondary';
-    btn.textContent = text.replace('%s', roundLabel(bracket, i));
-    btn.addEventListener('click', () => {
-      openRound = { tournamentId, index: i };
-      redraw();
-      // 送った先の先頭から読ませる。押した場所（一覧の下）のままだと、
-      // 切り替わったことに気づかないまま途中の対戦を見ることになる。
-      lastRenderArgs?.containerEl.querySelector('.bracket-rounds')
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    });
-    nav.appendChild(btn);
-  };
-
-  step(-1, '← %s');
-  step(1, '%s →');
-  return nav;
-}
-
-function renderRoundList(ctx, containerEl) {
-  const { tournament, tournamentId, bracket, seedOf } = ctx;
-
-  const wrap = document.createElement('div');
-  wrap.className = 'bracket-rounds';
-
-  const activeIndex = openRoundIndex(tournamentId, bracket);
-  const round = bracket.rounds[activeIndex];
-  const { byes, total, done } = roundProgress(round);
-
-  wrap.appendChild(roundTabs(tournamentId, bracket, activeIndex));
-
-  const head = document.createElement('div');
-  head.className = 'bracket-round-head';
-
-  const title = document.createElement('h2');
-  title.className = 'bracket-round-name';
-  title.textContent = roundLabel(bracket, activeIndex);
-
-  const note = document.createElement('p');
-  note.className = 'bracket-round-note';
-  note.textContent = total === 0
-    ? `不戦勝 ${byes}枠`
-    : `${total}試合中 ${done}試合が確定${byes > 0 ? `・不戦勝 ${byes}枠` : ''}`;
-
-  head.append(title, note);
-  wrap.appendChild(head);
-
-  // 開始と配信台の表示は表と同じもの。列の高さをそろえる必要が無いので、
-  // ここでは横に並べる（.bracket-rounds の中だけ形が変わる。css/style.css）。
-  wrap.appendChild(roundStatus(tournamentId, activeIndex, round));
-
-  const roundInProgress = isRoundInProgress(tournamentId, activeIndex, round);
-
-  const list = document.createElement('div');
-  list.className = 'bracket-round-list';
-
-  round.matches.forEach((match) => {
-    const item = document.createElement('div');
-    item.className = 'bracket-round-item';
-
-    // 三位決定戦は決勝と同じ回戦に混ざっている。表では独立した列に出して
-    // 見分けているので、こちらでは名前を添えて同じことをする。
-    if (match.isThirdPlace) {
-      const label = document.createElement('span');
-      label.className = 'bracket-round-item-label';
-      label.textContent = '3位決定戦';
-      item.appendChild(label);
-    }
-
-    item.appendChild(renderMatchBox(
-      tournament, tournamentId, activeIndex, match, seedOf, roundInProgress,
-    ));
-    list.appendChild(item);
-  });
-
-  wrap.appendChild(list);
-  wrap.appendChild(roundStepper(tournamentId, bracket, activeIndex));
-  containerEl.appendChild(wrap);
-}
-
-// ---- 見せ方の切り替え ----
-//
-// 既定はトーナメント表（枝ごと）。ただし「いまの回戦で誰と誰が当たっているか」だけを
-// 大きく読みたいことはあるので、回戦ごとの一覧にも切り替えられるようにしておく。
-function viewModeToggle(mode) {
-  const wrap = document.createElement('div');
-  wrap.className = 'bracket-view-toggle';
-  wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', '対戦表の見せ方');
-
-  const add = (value, text, title) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'bracket-view-btn' + (mode === value ? ' is-active' : '');
-    btn.textContent = text;
-    btn.title = title;
-    btn.setAttribute('aria-pressed', String(mode === value));
-    btn.addEventListener('click', () => {
-      if (viewModeChoice === value) return;
-      viewModeChoice = value;
-      redraw();
-    });
-    wrap.appendChild(btn);
-  };
-
-  // 既定（トーナメント表）を左に置く。押す前にどちらが今の形かが分かるように、
-  // 並びと選ばれている印を揃えておく。
-  add('tree', 'トーナメント表', '勝ち上がりの枝ごと見ます。つまむと拡大・縮小できます');
-  add('rounds', '回戦ごと', '選んだ回戦の対戦カードだけを縦に並べます');
-  return wrap;
-}
-
-// ---- 拡大縮小の操作 ----
-//
-// つまむ・Ctrl＋ホイールを知らなくても倍率を変えられるように、表の右下に置く。
-// 出すのは3つだけ ── 引く・寄る・全体。地図と同じ並びなので、押す前に分かる。
-function zoomControls(zoom) {
-  const wrap = document.createElement('div');
-  wrap.className = 'bracket-zoom';
-  wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', '対戦表の拡大・縮小');
-
-  const add = (text, label, onClick) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'bracket-zoom-btn';
-    btn.textContent = text;
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
-    btn.addEventListener('click', onClick);
-    wrap.appendChild(btn);
-  };
-
-  add('−', '縮小', () => zoom.zoomBy(1 / 1.4));
-  add('＋', '拡大', () => zoom.zoomBy(1.4));
-  add('全体', '表全体が入る大きさにする', () => zoom.fit());
-  return wrap;
-}
-
-// 操作の説明を1行だけ添える。つまめること自体に気づかないと、大きな表は
-// 「端まで送れない読みにくい表」のままになる。
+// 操作の説明を、開いたときだけ表の下端に数秒出す（消えるのは css のアニメーション）。
+// つまめることに気づかないと、大きな表は「端まで送れない読みにくい表」のままになる。
+// 出したままにはしない ── 対戦カードに重なる。
 // 指の画面とマウスの画面で言うことが違うので、両方を書いて css で出し分ける。
 function zoomHint() {
   const hint = document.createElement('p');
@@ -700,13 +454,7 @@ export function renderBracket(tournamentId, containerEl) {
     if (bar) containerEl.appendChild(bar);
   }
 
-  const ctx = { tournament, tournamentId, bracket, seedOf };
-
-  const mode = effectiveViewMode();
-  containerEl.appendChild(viewModeToggle(mode));
-
-  if (mode === 'rounds') renderRoundList(ctx, containerEl);
-  else renderTree(ctx, containerEl, savedView);
+  renderTree({ tournament, tournamentId, bracket, seedOf }, containerEl, savedView);
 }
 
 // 本来の対戦表。左から右へ、勝ち上がりの枝ごと1枚に描く。
@@ -716,9 +464,6 @@ export function renderBracket(tournamentId, containerEl) {
 // なので、列の幅も枠の高さもどの画面でも同じ値でよい。
 function renderTree(ctx, containerEl, savedView) {
   const { tournament, tournamentId, bracket, seedOf } = ctx;
-
-  const frame = document.createElement('div');
-  frame.className = 'bracket-frame';
 
   const stage = document.createElement('div');
   stage.className = 'bracket-stage';
@@ -812,8 +557,7 @@ function renderTree(ctx, containerEl, savedView) {
 
   sizer.appendChild(wrapper);
   stage.appendChild(sizer);
-  frame.appendChild(stage);
-  containerEl.appendChild(frame);
+  containerEl.appendChild(stage);
 
   // 接続線は倍率をかける前（等倍）に描く。線の座標は getBoundingClientRect で
   // 測っていて、先に縮めると測り取る位置がその分ずれてしまう。
@@ -829,6 +573,5 @@ function renderTree(ctx, containerEl, savedView) {
     savedView,
   });
 
-  frame.appendChild(zoomControls(activeZoom));
-  containerEl.appendChild(zoomHint());
+  if (!savedView) containerEl.appendChild(zoomHint());
 }

@@ -13,9 +13,8 @@
 //           変えないので、スクロールできる範囲はこれで作る
 //   canvas  対戦表そのもの（.bracket）。transform: scale で縮む
 //
-// 指1本を自前で処理しないのは、端まで送ったときにページのスクロールへ続いてほしい
-// ため（自前で受け止めると、表の中に指が捕まってページを動かせなくなる）。
-// こちらが受け持つのは2本指のつまみ、Ctrl＋ホイール、ボタン、余白のダブルクリック。
+// 指1本はブラウザに任せる（離したあとの滑りや端での止まり方が、端末のいつもの動きになる）。
+// こちらが受け持つのは2本指のつまみ、Ctrl＋ホイール、余白のダブルクリック。
 
 // 寄れる上限。対戦カードは元々読める大きさなので、大きくするのは細かいところを
 // 確かめたいときだけ。上げすぎると迷子になる。
@@ -27,7 +26,7 @@ const MIN_SCALE = 0.15;
 
 // 開いた時点で全体を出すかどうかの境目。全体が入る倍率がこれ以上なら、最初から
 // 表全体を見せる（8枠までの大会はたいていここに入る）。これより小さくなる大きな表は
-// 等倍で開いて、全体は「全体」ボタンかつまみに任せる ── いきなり読めない大きさで
+// 等倍で開いて、全体はつまみに任せる ── いきなり読めない大きさで
 // 出しても、何が書いてあるか分からない。
 const FIT_ON_OPEN = 0.75;
 
@@ -107,7 +106,8 @@ export function attachBracketZoom({ stage, sizer, canvas, contentW, contentH, sa
   }
 
   function fit() {
-    zoomTo(fitScale(), viewW() / 2, viewH() / 2);
+    // 小さな表を画面いっぱいまで引き伸ばすことはしない
+    zoomTo(Math.min(1, fitScale()), viewW() / 2, viewH() / 2);
   }
 
   // ---- 2本指でつまむ ----
@@ -213,9 +213,10 @@ export function attachBracketZoom({ stage, sizer, canvas, contentW, contentH, sa
     fit();
   }
 
+  // 画面の向きや窓の大きさが変わったら、余白（中央寄せ）を取り直す
+  new ResizeObserver(applySize).observe(stage);
+
   return {
     view: () => ({ scale, left: stage.scrollLeft, top: stage.scrollTop }),
-    zoomBy: (factor) => zoomTo(scale * factor, viewW() / 2, viewH() / 2),
-    fit,
   };
 }

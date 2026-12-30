@@ -21,39 +21,127 @@
    後から来るこのファイルに負けて効かなくなる。
    ============================================================================ */
 
+/* ---- 画面いっぱいの対戦表 ----
+
+   このページだけは縦に流れる読み物ではなく、画面そのものが対戦表になる。
+   サイトのヘッダー・大会名の細い帯・表を縦に積み、残りの高さを全部表に渡す。
+   ページはスクロールさせず、動くのは表だけにする（二重に動くと指が迷う）。 */
+body:has(#view-bracket:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+}
+
+body:has(#view-bracket:not([hidden])) > header { flex: none; margin: 0; }
+body:has(#view-bracket:not([hidden])) > .site-footer,
+body:has(#view-bracket:not([hidden])) > .scroll-top-btn { display: none; }
+
+body:has(#view-bracket:not([hidden])) > main {
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+}
+
+#view-bracket {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+}
+
+.bracket-bar {
+  /* 開いた案内を、下の表より手前に出す */
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg);
+}
+
+.bracket-bar .back-link { flex: none; margin: 0; }
+
+.bracket-heading { flex: 1; min-width: 0; }
+
+/* 長い大会名は1行で切る。表の高さを削ってまで全部は出さない（詳細ページで読める） */
+.bracket-heading h1,
+.bracket-heading .meta-line {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bracket-heading h1 { font-size: 1rem; line-height: 1.4; }
+.bracket-heading .meta-line { font-size: 0.72rem; line-height: 1.4; }
+
+.bracket-more { flex: none; }
+
+.bracket-more summary {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bracket-more-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 1rem;
+  width: min(26rem, 100vw - 2rem);
+  max-height: 60vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.bracket-more-panel > * { margin: 0; }
+.bracket-more-panel > :not(:empty) ~ :not([hidden]) { margin-top: 1rem; }
+
+.bracket-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bracket-container > .empty-hint { margin: 1.5rem 1rem; }
+
 /* ---- トーナメント表の枠組み（js/bracketView.js の renderTree）----
 
-   .bracket-frame  表と拡大縮小ボタンを重ねるための入れ物
    .bracket-stage  実際にスクロールする箱。指1本の送りはブラウザ本来のスクロール
    .bracket-sizer  倍率をかけた大きさを持つだけの箱。transform はレイアウト上の
                    大きさを変えないので、スクロールできる範囲はこれで作る
    .bracket        対戦表そのもの。transform: scale で縮む1枚の板
 
    仕組みの説明は js/bracketZoom.js に書いてある。 */
-.bracket-frame {
-  position: relative;
-  margin-bottom: 0.4rem;
-}
-
 .bracket-stage {
   position: relative;
-  width: 100%;
-  /* 画面いっぱいには広げない。上下にページを残しておくと、表の中に指が捕まった
-     ときでもページを動かせるし、戻る導線も画面から消えない。 */
-  max-height: 72vh;
-  max-height: 72dvh;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  /* 指1本の送りはブラウザに任せる（端まで来ればページのスクロールへ続く）。
-     2本指のつまみだけを js が受け取る ── pinch-zoom を許していないので、
-     ページごと拡大されることはない。 */
+  /* 指1本の送りはブラウザに任せ、2本指のつまみだけを js が受け取る
+     ── pinch-zoom を許していないので、ページごと拡大されることはない。 */
   touch-action: pan-x pan-y;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r);
-  /* 対戦カード（--surface-2）より一段暗い面。表がどこまでかが分かる */
-  background: var(--surface);
   cursor: grab;
-  /* 横に振り切っても、ブラウザの「戻る」が働かないようにする */
-  overscroll-behavior-x: contain;
+  /* 端まで送っても、ブラウザの「戻る」や引っ張って更新が働かないようにする */
+  overscroll-behavior: contain;
 }
 
 .bracket-stage.is-panning {
@@ -168,49 +256,32 @@
 
 .match-slot { min-width: 0; }
 
-/* ---- 拡大縮小の操作（js/bracketView.js の zoomControls）----
-
-   表の右下に重ねる。表そのものからは場所を取らず、どこまで送っても同じところに
-   出ている（stage の外＝frame の上に置いてあるので、一緒にスクロールしない）。 */
-.bracket-zoom {
-  position: absolute;
-  right: 0.6rem;
-  bottom: 0.6rem;
-  display: flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.5);
-}
-
-.bracket-zoom-btn {
-  min-width: 2.2rem;
-  min-height: 2.2rem;
-  padding: 0 0.55rem;
-  border: none;
-  border-radius: var(--r-pill);
-  background: none;
-  box-shadow: none;
-  color: var(--text-dim);
-  font-size: 0.9rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.bracket-zoom-btn:hover:not(:disabled) {
-  filter: none;
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-/* 操作の説明。指の画面とマウスの画面で言うことが違うので、両方書いて出し分ける */
+/* 操作の説明。開いたときだけ数秒出して消える。
+   指の画面とマウスの画面で言うことが違うので、両方書いて出し分ける */
 .bracket-zoom-hint {
-  margin: 0 0 1rem;
-  color: var(--text-faint);
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--text-dim);
   font-size: 0.75rem;
-  text-align: right;
+  text-align: center;
+  pointer-events: none;
+  animation: bracket-hint 5s forwards;
+}
+
+/* 「あなたの対戦」があるときは、その上へ逃がす */
+.own-match-bar ~ .bracket-zoom-hint { bottom: 4.5rem; }
+
+@keyframes bracket-hint {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
 }
 
 .bracket-zoom-hint .for-touch { display: none; }
@@ -218,187 +289,6 @@
 @media (pointer: coarse) {
   .bracket-zoom-hint .for-touch { display: inline; }
   .bracket-zoom-hint .for-mouse { display: none; }
-}
-
-/* ---- 対戦表の見せ方の切り替え（js/bracketView.js の viewModeToggle）----
-
-   「全体」＝ここまでの対戦表（.bracket）、「回戦ごと」＝下の .bracket-rounds。
-   狭い画面では回戦ごとが既定になる。押す機会は多くないので、2つ並べた小さな
-   切り替えを表の右上に置くだけにして、表そのものから場所を取らない。 */
-.bracket-view-toggle {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  margin-left: auto;
-  width: fit-content;
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-}
-
-.bracket-view-btn {
-  min-height: 0;
-  padding: 0.3rem 0.85rem;
-  border: none;
-  border-radius: var(--r-pill);
-  background: none;
-  box-shadow: none;
-  color: var(--text-faint);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.bracket-view-btn:hover:not(:disabled) {
-  filter: none;
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-.bracket-view-btn.is-active {
-  background: var(--accent-soft);
-  color: var(--accent-bright);
-}
-
-/* ---- 回戦ごとの一覧 ----
-
-   狭い画面の既定。対戦カードそのもの（.match-box）は全体表示とまったく同じものを
-   並べていて、変えているのは並べ方だけ ── 横スクロールをやめ、枝を描くための
-   空白を捨てる。20枠の大会でも、指1本で端まで読める高さに収まる。 */
-.bracket-rounds {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
-  padding: 0.75rem 0 0;
-}
-
-/* 回戦の札。数が多い大会では横に溢れるので、ここだけ横に流す
-   （表全体を流すのとは違い、送るのは札の帯だけで済む）。 */
-.bracket-round-tabs {
-  display: flex;
-  gap: 0.4rem;
-  overflow-x: auto;
-  padding-bottom: 0.2rem;
-  scrollbar-width: thin;
-}
-
-.bracket-round-tab {
-  flex: none;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-height: 0;
-  padding: 0.35rem 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  box-shadow: none;
-  color: var(--text-dim);
-}
-
-.bracket-round-tab:hover:not(:disabled) {
-  filter: none;
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-.bracket-round-tab-name {
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.bracket-round-tab-count {
-  font-size: 0.66rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
-}
-
-/* 終わった回戦は引く。まだ動いている回戦を探すとき、目が滑る先を減らす。 */
-.bracket-round-tab.is-done { color: var(--text-faint); }
-
-.bracket-round-tab.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-bright);
-}
-
-.bracket-round-tab.is-active .bracket-round-tab-count { color: var(--accent-bright); }
-
-.bracket-round-head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.bracket-round-name {
-  margin: 0;
-  font-size: 1.05rem;
-}
-
-.bracket-round-note {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 回戦の開始と配信台。表の中では列の高さをそろえるために縦積み・高さ固定に
-   してあるが、ここには揃える隣の列が無いので、横に並べて場所を詰める。 */
-.bracket-rounds .round-controls {
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  min-height: 0;
-  margin-bottom: 0;
-  font-size: 0.76rem;
-}
-
-/* 広い画面で「回戦ごと」を選んだときは、余った幅に対戦カードを並べる。
-   狭い画面（カード1枚ぶんの幅しかない）では自然に1列になる。 */
-.bracket-round-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 0.75rem;
-}
-
-.bracket-round-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-/* 3位決定戦の見出し。表では独立した列に置いて見分けているので、
-   一覧では名前を添えて同じことをする。 */
-.bracket-round-item-label {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-faint);
-}
-
-/* 前後の回戦への送り。一覧を読み終えた場所からそのまま次へ行けるように、
-   札（上）と同じ操作を下にも置く。 */
-.bracket-round-nav {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-/* 幅を等分するのは、最初と最後の回戦では片方しか出ないため。位置で覚えると
-   ボタンが1つになった瞬間に押し間違えるので、どちらも同じ大きさに広げて
-   文字を読ませる（指で押す画面なので、大きいほうが当てやすくもある）。 */
-.bracket-round-nav button {
-  flex: 1;
-  min-height: 0;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.8rem;
 }
 
 .bracket-lines {
@@ -722,17 +612,12 @@
 /* ---- あなたの対戦（画面下端に貼り付ける帯） ----
 
    対戦表のどこを見ていても同じ位置に、相手と始まっているかどうかを出しておく。
-   置き場所は #view-bracket の中なので、他のページへ移れば hidden で一緒に消える。 */
+   重ねずに表の下へ並べる（重ねると、いちばん下の対戦カードが隠れる）。 */
 
 .own-match-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  /* 本文より手前、開いたメニュー（z-index:30）より奥。 */
-  z-index: 25;
+  order: 1;
+  flex: none;
   border-top: 1px solid var(--accent);
-  /* 本文の上に重なるので、透けない面にする（下の文字が透けると両方読めない） */
   background: var(--surface-2);
   box-shadow: 0 -6px 20px -10px rgba(0, 0, 0, 0.9), 0 0 22px -12px var(--glow);
   /* iPhoneのホームバーやAndroidのジェスチャーバーに文字がかからないようにする */
@@ -741,7 +626,7 @@
      ので、動きを付けると他人の操作でいちいち下から生えてくることになる。 */
 }
 
-/* 帯は画面幅いっぱい、中身は本文（main）と同じ幅に収める */
+/* 帯は画面幅いっぱい、中身はほかのページの本文と同じ幅に収める */
 .own-match-panel {
   display: flex;
   align-items: center;
@@ -750,15 +635,6 @@
   max-width: 1080px;
   margin: 0 auto;
   padding: 0.6rem 1.5rem;
-}
-
-/* 固定バーのぶん、ページの末尾に余白を作る（最後の要素が帯の下に隠れないように）。
-   バーが出るのは出場者が対戦表を見ているときだけなので、そのときだけ広げる。 */
-body:has(#view-bracket:not([hidden]) .own-match-bar) { padding-bottom: 8rem; }
-
-/* 「上へ戻る」の丸ボタンも、帯に重ならない高さへ逃がす */
-body:has(#view-bracket:not([hidden]) .own-match-bar) button.scroll-top-btn {
-  bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .own-match-label {
@@ -827,28 +703,6 @@ body:has(#view-bracket:not([hidden]) .own-match-bar) button.scroll-top-btn {
     min-height: 3.6rem;
     margin-bottom: 0.4rem;
   }
-
-  /* 表の箱は少し低くする。表の中で指を動かしている間はページが動かないので、
-     箱の外（上下）に、ページを送るために触れる場所を残しておく。 */
-  .bracket-stage {
-    max-height: 66vh;
-    max-height: 66dvh;
-  }
-
-  /* 拡大縮小のボタンは指で押す大きさに。表の右下は対戦カードと重なる場所なので、
-     押し間違えないだけの間合いも取る。 */
-  .bracket-zoom {
-    right: 0.5rem;
-    bottom: 0.5rem;
-    gap: 0.3rem;
-  }
-
-  .bracket-zoom-btn {
-    min-width: 2.6rem;
-    min-height: 2.6rem;
-  }
-
-  .bracket-zoom-hint { text-align: left; }
 }
 
 /* ---------------------------------------------------------------------------

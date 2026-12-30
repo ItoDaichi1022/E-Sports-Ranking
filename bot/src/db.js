@@ -88,6 +88,7 @@ function toTournament(row) {
   };
 }
 
+export const ALWAYS = '-infinity'; // 大会で1度きりの案内（やり直しの基準になる時刻が無い）
 export const noticeKey = (kind, target, baseAt) => `${kind}|${target}|${baseAt}`;
 
 // 無ければ null

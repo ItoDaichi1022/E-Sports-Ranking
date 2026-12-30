@@ -130,6 +130,8 @@ const bracketMetaEl = $('bracket-meta');
 const bracketOwnHintEl = $('bracket-own-hint');
 const bracketScoreboardEl = $('bracket-scoreboard');
 const bracketContainer = $('bracket-container');
+const bracketMoreEl = $('bracket-more');
+const bracketMoreLabelEl = $('bracket-more-label');
 const tournamentDeleteBtn = $('tournament-delete-btn');
 const tournamentReportBtn = $('tournament-report-btn');
 // 削除と通報をしまってある歯車。3つで1組（外枠・押す場所・中身）
@@ -2055,6 +2057,18 @@ function renderScoreboardLinks(tournamentId) {
   );
 }
 
+// 対戦表の上の帯の右にある「最終順位」「案内」。中身が1つも無ければボタンごと出さない。
+function syncBracketMore(tournamentId) {
+  const hasResult = resultSectionEl.childElementCount > 0;
+  bracketMoreEl.hidden = !hasResult && bracketOwnHintEl.hidden && bracketScoreboardEl.hidden;
+  bracketMoreLabelEl.textContent = resultSectionEl.querySelector('.standings-table') ? '最終順位' : '案内';
+  // 別の大会を開いたときに開きっぱなしにしない
+  if (bracketMoreEl.dataset.tournamentId !== tournamentId) bracketMoreEl.open = false;
+  bracketMoreEl.dataset.tournamentId = tournamentId;
+}
+// 表に触ったら閉じる（開いたままだと、見たい対戦カードに重なる）
+bracketContainer.addEventListener('pointerdown', () => { bracketMoreEl.open = false; });
+
 // 対戦表のページ。大会詳細から分けて、対戦表だけに集中できるようにする。
 //
 // 対戦表の中身はこのページに来て初めて取りに行く（loadAll は持ってこない）。
@@ -2073,6 +2087,7 @@ async function renderBracketPage(tournamentId) {
       bracketScoreboardEl.hidden = true;
       bracketContainer.innerHTML = '';
       resultSectionEl.innerHTML = '';
+      syncBracketMore(tournamentId);
       return;
     }
     bracketTitleEl.textContent = '大会が見つかりません';
@@ -2081,6 +2096,7 @@ async function renderBracketPage(tournamentId) {
     bracketScoreboardEl.hidden = true;
     bracketContainer.innerHTML = '<p class="empty-hint">この大会は存在しないか、削除されています。</p>';
     resultSectionEl.innerHTML = '';
+    syncBracketMore(tournamentId);
     bracketBackLink.href = pathFor('tournaments');
     bracketBackLink.textContent = '← 大会一覧へ';
     return;
@@ -2112,7 +2128,7 @@ async function renderBracketPage(tournamentId) {
 
   // 戻り先は大会詳細。ここへは詳細から来るため。
   bracketBackLink.href = pathFor('tournament', tournamentId);
-  bracketBackLink.textContent = '← 大会の詳細へ';
+  bracketBackLink.textContent = '← 大会へ';
 
   if (!state.brackets[tournamentId] && state.bracketIds.has(tournamentId)) {
     bracketContainer.innerHTML = '<p class="empty-hint">対戦表を読み込んでいます…</p>';
@@ -2135,6 +2151,7 @@ async function renderBracketPage(tournamentId) {
   renderScoreboardLinks(tournamentId);
   renderBracket(tournamentId, bracketContainer);
   renderResultSection(tournament);
+  syncBracketMore(tournamentId);
 }
 
 // 表が全部埋まったあとの欄。確定済みなら最終順位を、確定前なら待っていることを出す。

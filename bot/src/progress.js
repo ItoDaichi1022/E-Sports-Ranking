@@ -3,13 +3,13 @@
 // 1分ごとの定期処理と、結果が入った直後の両方から呼ばれる。どちらも「いまの状態を見て、
 // まだ送っていない案内を送る」だけなので、重なっても、途中で失敗しても、次の回で追いつく。
 
-import { rpc, findTournament, activeTournaments, releaseNotice, noticeKey } from './db.js';
+import { rpc, findTournament, activeTournaments, releaseNotice, noticeKey, ALWAYS } from './db.js';
 import { discord, message } from './discord.js';
-import { allDecided, buildBracket, findMatch, nextRound, openMatches } from './bracket.js';
+import { allDecided, buildBracket, chosenStream, findMatch, nextRound, openMatches } from './bracket.js';
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
-  reportMessage, hasPlayerButtons, withoutPlayerButtons,
+  reportMessage, streamMessage, hasPlayerButtons, withoutPlayerButtons,
 } from './messages.js';
 import { findPlaces } from './channels.js';
 import { cleanup } from './cleanup.js';
@@ -19,10 +19,9 @@ const PRESTART = 30 * 60 * 1000;
 
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
-  bracket: 'notice', prestart: 'notice', round: 'notice', remind_players: 'notice', finished: 'result',
+  bracket: 'notice', prestart: 'notice', round: 'notice', remind_players: 'notice', stream: 'notice', finished: 'result',
   too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff',
 };
-const ALWAYS = '-infinity'; // 大会で1度きりの案内（やり直しの基準になる時刻が無い）
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
 // 超えると途中で止まるので、1回に進める量を抑えて残りは次の1分に回す
@@ -79,8 +78,12 @@ async function advance(env, t, now) {
     }
   }
   const next = nextRound(t);
-  if (next !== null && now >= date) {
-    const sent = await notify(env, t, 'ready', String(next), ALWAYS, () => readyMessage(env, t, next));
+  if (next !== null) {
+    // 回戦の組み合わせが埋まったら、すぐ運営に配信台を選んでもらう。
+    // 1回戦は開始時刻より前に埋まるので、時刻になったら始めるボタンをもう一度出す
+    const early = next === 0 && now < date;
+    const baseAt = next === 0 && !early ? t.date : ALWAYS;
+    const sent = await notify(env, t, 'ready', String(next), baseAt, () => readyMessage(env, t, next, early));
     if (sent && next > 0) await hideReportButtons(env, t);
     did = sent || did;
   }
@@ -180,6 +183,15 @@ async function post(env, t, notices, build) {
     }
     throw err;
   }
+}
+
+// 1回戦の配信台を、始める前に決める（matchId が null なら、なしに戻す）。選ばれた2人に知らせる
+export async function announceStream(env, t, matchId) {
+  const old = chosenStream(t, 0);
+  const build = () => streamMessage(t, findMatch(t.bracket, matchId), old);
+  if (matchId) await post(env, t, [['stream', matchId, ALWAYS]], build);
+  else await send(env, t, 'notice', build());
+  if (old) await releaseNotice(env, t.id, 'stream', old.id, ALWAYS);
 }
 
 // 結果をチャンネルに出し、回戦が終わっていれば次へ進める。投稿に失敗しても結果は入っている

@@ -6,7 +6,7 @@
 import { createBracket } from '../../js/bracket.js';
 import { computeRankings } from '../../js/ranking.js';
 import { state } from '../../js/state.js';
-import { loadRankingData, UserError } from './db.js';
+import { loadRankingData, noticeKey, ALWAYS, UserError } from './db.js';
 
 // 締切時点のエントリーから { seeds, bracket } を作る。
 // ランキングの上位から順にシードにし、載っていない人はエントリー順で後ろに並べる。
@@ -70,6 +70,10 @@ export function nextRound(t) {
   const ready = t.bracket.rounds[index].matches.every((m) => m.confirmed || (m.player1Id && m.player2Id));
   return ready ? index : null;
 }
+
+// 回戦を始める前に決めてある配信台の試合。本人たちに知らせた記録（bot_notices）がそのまま目印になる
+export const chosenStream = (t, index) => openMatches(t.bracket, index)
+  .find((m) => t.notices.has(noticeKey('stream', m.id, ALWAYS))) ?? null;
 
 // 1回戦がまだ始まっていないか（組み合わせを変えられるのはこの間だけ）
 export const firstRoundOpen = (t) => t.status === 'running' && !t.rounds.some((r) => r.started_at);

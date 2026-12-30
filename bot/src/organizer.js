@@ -9,18 +9,21 @@ import {
 } from './discord.js';
 import { discordTime } from './dates.js';
 import {
-  allDecided, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, roundLabel, winsNeeded,
+  allDecided, chosenStream, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, roundLabel, winsNeeded,
 } from './bracket.js';
 import {
-  nameOf, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
+  nameOf, chosenText, startRoundRows, selectRows, finishRow, walkoverRow, scoreText,
   walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice,
 } from './messages.js';
-import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
+import { progress, refreshEntryMessage, send, announceResult, announceFix, announceStream } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
 import { readTournamentRules, rulesModal, saveRules } from './rules.js';
 import {
   channelsOf, emptiedCategories, findPlaces, listChannels, memberRoleOf, renameChannels, setMember, setOrganizerAccess,
 } from './channels.js';
+
+const CHOOSE = '配信台だけ決める';
+const UNCHOOSE = '配信台をなしに戻す';
 
 const bold = (text) => `**${escapeMarkdown(text)}**`;
 
@@ -47,7 +50,7 @@ export const buttons = {
 
     const next = nextRound(t);
     if (next !== null && !rows.length) {
-      lines.push(`次は **${roundLabel(t.bracket, next)}** です。`);
+      lines.push(`次は **${roundLabel(t.bracket, next)}** です。${chosenText(t, next)}`);
       rows.push(...startRoundRows(t, next));
     }
     if (allDecided(t)) {
@@ -191,12 +194,32 @@ export const buttons = {
     if (nextRound(t) !== Number(index)) return reply('この回戦は、もう始まっているか、まだ始められません。');
     const matchId = i.data.values?.[0] ?? choice;
     const m = findMatch(t.bracket, matchId);
-    const early = new Date(t.date) > new Date() ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : '';
+    const early = new Date(t.date) > new Date();
+    // 1回戦は、始める前に配信台だけ決めておける（今と同じなら決めるものは無い）
+    const canChoose = early && index === '0' && (m ?? null) !== chosenStream(t, 0);
+    const start = button(early ? '今すぐ始める' : '始める', `start:${id}:${index}:${matchId}`, canChoose ? undefined : PRIMARY);
     return reply({
       content: `配信: ${m ? `${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))}` : 'なし'}\n`
-        + `**${roundLabel(t.bracket, Number(index))}** を始めますか？ 出場する${openMatches(t.bracket, Number(index)).length * 2}人に通知が届きます。${early}`,
-      components: [row(button('始める', `start:${id}:${index}:${matchId}`, PRIMARY))],
+        + `**${roundLabel(t.bracket, Number(index))}** を始めますか？ 出場する${openMatches(t.bracket, Number(index)).length * 2}人に通知が届きます。${early ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : ''}${
+          canChoose ? `\nまだ始めないなら「${m ? CHOOSE : UNCHOOSE}」を押してください。` : ''}`,
+      components: [row(
+        ...(canChoose ? [button(m ? CHOOSE : UNCHOOSE, `stream:${id}:${matchId}`, PRIMARY)] : []),
+        start,
+      )],
     });
+  },
+  async stream({ env, i, id, args: [choice], later }) {
+    const t = await load(env, i, id);
+    if (!firstRoundOpen(t)) return update('1回戦は、もう始まっています。');
+    const m = findMatch(t.bracket, choice);
+    if ((m ?? null) === chosenStream(t, 0)) return update('もう、そのように決まっています。');
+    later(announceStream(env, t, m?.id ?? null).catch((err) => {
+      console.error(err);
+      return editReply(env, i, { content: '配信台のお知らせを出せませんでした。少し待ってから、もう一度選んでください。', components: [] });
+    }));
+    return update(m
+      ? `配信台を ${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))} に決めました。まもなく2人に知らせます。\n開始時刻になったら、始めるボタンを出します。`
+      : '配信台をなしに戻しました。まもなく2人に知らせます。');
   },
   async start({ env, i, id, args: [index, matchId], later }) {
     const started = await rpc(env, 'bot_start_round', {

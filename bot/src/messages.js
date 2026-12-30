@@ -2,13 +2,14 @@
 
 import { button, linkButton, row, select, escapeMarkdown, PRIMARY, SUCCESS, DANGER } from './discord.js';
 import { discordTime } from './dates.js';
-import { findMatch, matchLabel, openMatches, roundLabel, winsNeeded } from './bracket.js';
+import { chosenStream, findMatch, matchLabel, openMatches, roundLabel, winsNeeded } from './bracket.js';
 
 const COLOR = 0xff6a2b;
 const SELECT_LIMIT = 25; // Discordの決まり。1つの選択欄に入る数
 
 export const siteUrl = (env, id) => `${env.SITE_URL}/tournaments/${id}/`;
-const siteButton = (env, t, label = '対戦表を見る') => linkButton(label, siteUrl(env, t.id));
+const siteButton = (env, t, label) => linkButton(label, siteUrl(env, t.id)); // 大会の詳細
+const bracketButton = (env, t) => linkButton('対戦表を見る', `${siteUrl(env, t.id)}bracket/`);
 
 const entrant = (t, id) => t.entrants.find((e) => e.id === id);
 export const nameOf = (t, id) => entrant(t, id)?.name ?? '不明な選手';
@@ -74,7 +75,7 @@ export const bracketMessage = (env, t, at) => ({
   content: `${everyone(t, at).text}\nエントリーを締め切りました（${t.entrants.length}人）。**対戦表ができました！**\n`
     + `開始は ${discordTime(t.date)} です。`,
   ...everyone(t, at).notify,
-  components: [row(siteButton(env, t))],
+  components: [row(bracketButton(env, t))],
 });
 
 export const rescheduledMessage = (t, at) => ({
@@ -87,12 +88,13 @@ export const rescheduledMessage = (t, at) => ({
 export function swappedMessage(env, t, playerIds) {
   const matches = t.bracket.rounds[0].matches.filter((m) => playerIds.some((id) => [m.player1Id, m.player2Id].includes(id)));
   const ids = matches.flatMap((m) => [m.player1Id, m.player2Id]).filter(Boolean);
+  const stream = chosenStream(t, 0);
   return {
     content: `**組み合わせが変わりました。**\n${matches.map((m) => (m.player1Id && m.player2Id
-      ? `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`
+      ? `${m === stream ? '📺 配信台: ' : ''}${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`
       : `${mention(t, m.player1Id ?? m.player2Id)} は次の回戦から`)).join('\n')}`,
     ...notifyOnly(discordIdsOf(t, ids)),
-    components: [row(siteButton(env, t))],
+    components: [row(bracketButton(env, t))],
   };
 }
 
@@ -114,7 +116,7 @@ export const prestartMessage = (env, t, at) => ({
   content: `${everyone(t, at).text}\n`
     + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。`,
   ...everyone(t, at).notify,
-  components: [row(siteButton(env, t))],
+  components: [row(bracketButton(env, t))],
 });
 
 // 選択欄。25個を超えるぶんは次の欄に分ける
@@ -133,13 +135,39 @@ export function startRoundRows(t, index) {
     label: `${m.isThirdPlace ? '3位決定戦: ' : ''}${nameOf(t, m.player1Id)} vs ${nameOf(t, m.player2Id)}`,
     value: m.id,
   }));
-  return [...selectRows(`pick:${t.id}:${index}`, '配信する試合を選んで始める', options), row(button('配信なしで始める', `pick:${t.id}:${index}:none`))];
+  const chosen = chosenStream(t, index);
+  return [
+    ...selectRows(`pick:${t.id}:${index}`, chosen ? '配信台を選び直す' : '配信する試合を選ぶ', options),
+    row(
+      ...(chosen ? [button('決めた配信台で始める', `pick:${t.id}:${index}:${chosen.id}`, PRIMARY)] : []),
+      button('配信なしで始める', `pick:${t.id}:${index}:none`),
+    ),
+  ];
 }
 
-export const readyMessage = (env, t, index) => ({
-  content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** を始められます。配信する試合を選んでください。`,
+const pairText = (t, m) => `${boldName(t, m.player1Id)} vs ${boldName(t, m.player2Id)}`;
+export const chosenText = (t, index) => {
+  const m = chosenStream(t, index);
+  return m ? `配信台は ${pairText(t, m)} に決まっています。` : '配信する試合を選んでください。';
+};
+
+// early は開始時刻より前（1回戦の組み合わせが決まった直後）
+export const readyMessage = (env, t, index, early) => ({
+  content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** ${early
+    ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選ぶと、その2人に知らせます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
+    : `を始められます。${chosenText(t, index)}`}`,
   ...notifyOnly(organizerIds(t)),
   components: startRoundRows(t, index),
+});
+
+// 開始前に配信台を決めた・変えた知らせ。match が null なら、配信台をなしに戻した
+export const streamMessage = (t, match, old) => ({
+  content: [
+    ...(match ? [`📺 **配信台が決まりました（${matchLabel(t.bracket, match)}）**\n${mention(t, match.player1Id)} vs ${mention(t, match.player2Id)}`,
+      '部屋は運営が作ります。**「開始します」のお知らせが出るまで、試合を始めずに待っていてください。**'] : []),
+    ...(old ? [`${mention(t, old.player1Id)} vs ${mention(t, old.player2Id)} は、配信台ではなくなりました。`] : []),
+  ].join('\n'),
+  ...notifyOnly([match, old].filter(Boolean).flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
 });
 
 // ---------------------------------------------------------------------------
@@ -149,11 +177,11 @@ export const readyMessage = (env, t, index) => ({
 const playerButtons = (env, t) => row(
   button('勝った（結果を報告）', `win:${t.id}`, SUCCESS),
   button('相手が来ない', `absent:${t.id}`),
-  siteButton(env, t),
+  bracketButton(env, t),
 );
 export const hasPlayerButtons = (post, t) => (post.components ?? [])
   .some((r) => r.components?.some((b) => b.custom_id === `win:${t.id}`));
-export const withoutPlayerButtons = (env, t) => ({ components: [row(siteButton(env, t))] });
+export const withoutPlayerButtons = (env, t) => ({ components: [row(bracketButton(env, t))] });
 
 // 結果報告のチャンネルに、回戦が始まったときに出すボタン
 export const reportMessage = (env, t, round) => ({
@@ -199,7 +227,7 @@ export const remindOrganizersMessage = (env, t, matches) => ({
     + matches.map((m) => `${boldName(t, m.player1Id)} vs ${boldName(t, m.player2Id)}${
       t.walkovers.some((x) => x.match_id === m.id) ? '（不戦勝の申請に返事待ち）' : ''}`).join('\n'),
   ...notifyOnly(organizerIds(t)),
-  components: [row(button('運営メニュー', `manage:${t.id}`), siteButton(env, t))],
+  components: [row(button('運営メニュー', `manage:${t.id}`), bracketButton(env, t))],
 });
 
 // スコアは「player1側-player2側」で入っている
@@ -228,7 +256,7 @@ export function fixMessage(env, t, match, replay) {
   return {
     content: lines.join('\n').slice(0, 2000),
     ...notifyOnly([match, ...replay].flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
-    components: [replay.length || !match.confirmed ? playerButtons(env, t) : row(siteButton(env, t))],
+    components: [replay.length || !match.confirmed ? playerButtons(env, t) : row(bracketButton(env, t))],
   };
 }
 
@@ -325,7 +353,7 @@ export const finishRow = (t) => row(button('結果を確定する', `finish:${t.
 export const decidedMessage = (env, t) => ({
   content: `${organizerMentions(t)} **全試合が終わりました！** 対戦表を確認して、よければ結果を確定してください。`,
   ...notifyOnly(organizerIds(t)),
-  components: [row(...finishRow(t).components, siteButton(env, t))],
+  components: [row(...finishRow(t).components, bracketButton(env, t))],
 });
 
 export function finishedMessage(env, t) {
