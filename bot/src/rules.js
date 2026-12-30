@@ -69,7 +69,7 @@ function ruleEmbeds(t, values) {
   return [
     {
       fields: [
-        { name: '試合の本数（決勝のほか）', value: winsText(t.best_of) },
+        { name: '試合の本数（決勝以外）', value: winsText(t.best_of) },
         { name: '決勝の本数', value: winsText(t.final_best_of) },
         { name: '3位決定戦', value: t.third_place_match ? 'あり（参加者が4人以上のとき）' : 'なし' },
         ...['stage_first', 'stage_next', 'stage', 'character', 'change'].flatMap(field),

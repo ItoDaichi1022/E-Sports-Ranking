@@ -26,7 +26,7 @@ const PARTS = [
   {
     key: 'format', label: '試合の形式',
     items: [
-      { id: 'best_of', label: '試合の本数（決勝のほか）', options: bestOf([1, 3, 5]), required: true },
+      { id: 'best_of', label: '試合の本数（決勝以外）', options: bestOf([1, 3, 5]), required: true },
       { id: 'final_best_of', label: '決勝の本数', options: bestOf([1, 3, 5, 7]), required: true },
       { id: 'third_place_match', label: '3位決定戦', options: [['true', 'する'], ['false', 'しない']], required: true },
     ],
