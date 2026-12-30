@@ -18,31 +18,38 @@ const SEND_MESSAGES = 1n << 11n;
 const EMBED_LINKS = 1n << 14n;
 const READ_HISTORY = 1n << 16n;
 const MANAGE_THREADS = 1n << 34n; // 呼ばれていない部屋（スレッド）も開ける
+const PUBLIC_THREADS = 1n << 35n;
 const PRIVATE_THREADS = 1n << 36n;
 const SEND_IN_THREADS = 1n << 38n;
 const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
   | MANAGE_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
+
+// 読むだけのチャンネルで禁じること。Discordでは、書き込みを禁じても、投稿からスレッドを作って
+// 書き込める（別の権限）ので、一緒に禁じる
+const WRITING = SEND_MESSAGES | PUBLIC_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
 
 // deny: みんなに禁じること。organizers: そのうち運営に許すこと。
 // members: 参加者のロールを持つ人に許すこと。
 // topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う。guide はその後ろに付ける説明
 const ROLES = {
   // だれでも見られるお知らせ。参加者だけに関わることは notice に出す
-  news: { name: 'お知らせ', topic: '大会のお知らせ', deny: SEND_MESSAGES, organizers: SEND_MESSAGES },
-  rules: { name: 'ルール＆配信URL', topic: 'ルールと配信のURL', deny: SEND_MESSAGES },
-  entry: { name: 'エントリー', topic: 'エントリーの受付', deny: SEND_MESSAGES },
+  news: { name: 'お知らせ', topic: '大会のお知らせ', deny: WRITING, organizers: SEND_MESSAGES },
+  rules: { name: 'ルール＆配信URL', topic: 'ルールと配信のURL', deny: WRITING },
+  entry: { name: 'エントリー', topic: 'エントリーの受付', deny: WRITING },
   notice: {
     name: '選手連絡', topic: '締切・開始・催促のお知らせ',
-    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL,
+    deny: VIEW_CHANNEL | WRITING, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL,
   },
-  // 試合ごとの部屋（rooms.js）も、この中にできる
+  // 試合ごとの部屋（rooms.js）も、この中にできる。部屋の中で書けるように、参加者には
+  // スレッドへの書き込みだけを許す（スレッドは作れないので、書けるのは呼ばれた部屋だけ）
   result: {
     name: '試合・結果', topic: '試合結果の報告',
-    deny: VIEW_CHANNEL | SEND_MESSAGES,
+    deny: VIEW_CHANNEL | WRITING,
     organizers: VIEW_CHANNEL | MANAGE_THREADS | SEND_IN_THREADS,
     members: VIEW_CHANNEL | SEND_IN_THREADS,
   },
   question: { name: '質問・意見', topic: '質問と意見', guide: '（ここにそのまま書くと、1〜2分でAIが答えます）' },
+  chat: { name: '雑談', topic: '雑談', guide: '（だれでも自由に書けます）' },
   staff: {
     name: '運営連絡', topic: '運営への連絡', deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL | SEND_MESSAGES,
   },

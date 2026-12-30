@@ -7,7 +7,7 @@ import {
 } from './channels.js';
 
 const GONE = [10003, 10011]; // Discordのエラー番号（チャンネル・ロールがもう無い）
-// 1回に片づける大会の数。残りは次の回。1つで10個消すので、外とやりとりできる50回に収まる数にする
+// 1回に片づける大会の数。残りは次の回。1つで11個消すので、外とやりとりできる50回に収まる数にする
 const MAX_TOURNAMENTS = 2;
 const HOUR = 60 * 60 * 1000;
 const DISCORD_EPOCH = 1420070400000;
@@ -36,7 +36,7 @@ async function removeOrphans(env, now, channels) {
   const found = [...new Set(old.map((c) => tournamentIdOf(env, c)).filter(Boolean))];
   if (!found.length) return;
   const alive = await existingTournaments(env, found);
-  for (const id of found.filter((x) => !alive.has(x)).slice(0, MAX_TOURNAMENTS)) {
+  for (const id of found.filter((x) => !alive.has(x)).slice(0, 1)) {
     await removeAll(env, channels, channelsOf(env, old.concat(channels.filter((c) => c.type === 4)), id).map((c) => c.id));
   }
 }
