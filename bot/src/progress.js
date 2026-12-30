@@ -5,13 +5,16 @@
 
 import { rpc, findTournament, activeTournaments, releaseNotice, noticeKey, ALWAYS } from './db.js';
 import { discord, message } from './discord.js';
-import { allDecided, buildBracket, chosenStream, findMatch, nextRound, openMatches } from './bracket.js';
+import {
+  allDecided, buildBracket, chosenStream, findMatch, nextRound, openMatches, roomIdOf, threadOf,
+} from './bracket.js';
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
-  reportMessage, streamMessage, hasPlayerButtons, withoutPlayerButtons,
+  streamMessage, noRoomsMessage, matchRoomMessage, resultRoomMessage,
 } from './messages.js';
 import { findPlaces } from './channels.js';
+import { openRooms, setRoomId, MAX_ROOMS } from './rooms.js';
 import { cleanup } from './cleanup.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
@@ -20,7 +23,7 @@ const PRESTART = 30 * 60 * 1000;
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
   bracket: 'notice', prestart: 'notice', round: 'notice', remind_players: 'notice', stream: 'notice', finished: 'result',
-  too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff',
+  too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff',
 };
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
@@ -34,7 +37,9 @@ export async function tick(env, now = new Date()) {
   for (const t of list) {
     if (busy >= MAX_BUSY) return;
     try {
-      if (await advance(env, t, now)) busy += 1;
+      const quota = { rooms: busy ? 0 : MAX_ROOMS };
+      if (await advance(env, t, now, quota)) busy += 1;
+      if (quota.used) return; // 部屋を作った回は、それだけで終える
     } catch (err) {
       console.error(t.id, err); // 1つの大会の失敗で、ほかの大会を止めない
     }
@@ -44,17 +49,17 @@ export async function tick(env, now = new Date()) {
   if (now.getUTCMinutes() === 0) await cleanup(env, now); // 片づけは1時間に1回で足りる
 }
 
-export async function progress(env, id) {
+export async function progress(env, id, rooms = MAX_ROOMS) {
   try {
     const t = await findTournament(env, id);
-    if (t?.discord && !t.discord.channel_deleted_at) await advance(env, t, new Date());
+    if (t?.discord && !t.discord.channel_deleted_at) await advance(env, t, new Date(), { rooms });
   } catch (err) {
     console.error(id, err); // 次の定期処理でやり直される
   }
 }
 
-// 何か進めたら true
-async function advance(env, t, now) {
+// 何か進めたら true。quota.rooms は、この回に作ってよい部屋の数
+async function advance(env, t, now, quota) {
   if (t.status === 'recruiting') return new Date(t.entry_deadline) <= now && close(env, t);
   if (t.status === 'finished') return notify(env, t, 'finished', '', t.finished_at, finishedMessage);
   if (!t.bracket) return false;
@@ -73,8 +78,7 @@ async function advance(env, t, now) {
     if (openMatches(t.bracket, round.round_index).length) {
       const sent = await notify(env, t, 'round', String(round.round_index), round.started_at,
         (_env, _t, at) => roundMessage(env, t, round, at));
-      if (sent) await showReportButtons(env, t, round);
-      did = sent || did;
+      did = await makeRooms(env, t, round, quota) || sent || did;
     }
   }
   const next = nextRound(t);
@@ -84,41 +88,28 @@ async function advance(env, t, now) {
     const early = next === 0 && now < date;
     const baseAt = next === 0 && !early ? t.date : ALWAYS;
     const sent = await notify(env, t, 'ready', String(next), baseAt, () => readyMessage(env, t, next, early));
-    if (sent && next > 0) await hideReportButtons(env, t);
     did = sent || did;
   }
   if (allDecided(t)) {
-    const sent = await notify(env, t, 'decided', '', ALWAYS, decidedMessage);
-    if (sent) await hideReportButtons(env, t);
-    did = sent || did;
+    did = await notify(env, t, 'decided', '', ALWAYS, decidedMessage) || did;
   }
   return did;
 }
 
-// 報告のボタンは、試合をしている間だけ出しておく。回戦が始まったら結果報告のチャンネルに出し、
-// 全試合が終わったら外す。失敗しても大会は進められるので（始まりの案内にも同じボタンがある。
-// 残ったボタンを押しても、試合が無ければ断られる）、止めない
-async function showReportButtons(env, t, round) {
+// 試合ごとの部屋を作る。権限が足りなければ運営に知らせ、直るまで数分おきに試す
+async function makeRooms(env, t, round, quota) {
+  if (!quota.rooms) return false;
   try {
-    const at = await findPlaces(env, t);
-    // 1つのチャンネルだけの大会（以前の形）では、すぐ上の案内にボタンがある
-    if (at.result !== at.notice) await send(env, t, 'result', reportMessage(env, t, round));
+    const made = await openRooms(env, t, round, quota.rooms);
+    quota.rooms -= made;
+    if (made) quota.used = true;
+    return made > 0;
   } catch (err) {
     console.error(t.id, err);
-  }
-}
-
-async function hideReportButtons(env, t) {
-  try {
-    const at = await findPlaces(env, t);
-    await Promise.all([...new Set([at.result, at.notice])].map(async (channelId) => {
-      const path = `/channels/${channelId}/messages`;
-      const posts = await discord(env, 'GET', `${path}?limit=100`);
-      await Promise.all(posts.filter((p) => hasPlayerButtons(p, t))
-        .map((p) => discord(env, 'PATCH', `${path}/${p.id}`, withoutPlayerButtons(env, t))));
-    }));
-  } catch (err) {
-    console.error(t.id, err);
+    quota.rooms = 0;
+    quota.used = true;
+    if (err.status === 403) await notify(env, t, 'no_rooms', '', ALWAYS, noRoomsMessage);
+    return true;
   }
 }
 
@@ -185,20 +176,34 @@ async function post(env, t, notices, build) {
   }
 }
 
-// 1回戦の配信台を、始める前に決める（matchId が null なら、なしに戻す）。選ばれた2人に知らせる
-export async function announceStream(env, t, matchId) {
-  const old = chosenStream(t, 0);
-  const build = () => streamMessage(t, findMatch(t.bracket, matchId), old);
-  if (matchId) await post(env, t, [['stream', matchId, ALWAYS]], build);
+// 配信台を決める・ルームIDを変える（match が null なら、なしに戻す）。「全体連絡」に出す
+export async function announceStream(env, t, index, match, room = '') {
+  const old = chosenStream(t, index);
+  const dropped = old && old !== match ? old : null;
+  const build = () => streamMessage(t, match, room, dropped);
+  if (match && match !== old) await post(env, t, [['stream', match.id, ALWAYS]], build);
   else await send(env, t, 'notice', build());
-  if (old) await releaseNotice(env, t.id, 'stream', old.id, ALWAYS);
+  if (match) await setRoomId(env, t, match, room);
+  if (dropped) await forgetStream(env, t, dropped);
+}
+
+const forgetStream = (env, t, match) => Promise.all([
+  releaseNotice(env, t.id, 'stream', match.id, ALWAYS), setRoomId(env, t, match, ''),
+]);
+
+// 試合の部屋に出す。部屋が無ければ「全体連絡」に出す
+export async function sendToRoom(env, t, match, payload) {
+  const thread = threadOf(t, match);
+  return thread ? discord(env, 'POST', `/channels/${thread}/messages`, message(payload)) : send(env, t, 'notice', payload);
 }
 
 // 結果をチャンネルに出し、回戦が終わっていれば次へ進める。投稿に失敗しても結果は入っている
 export async function announceResult(env, id, matchId) {
   try {
     const t = await findTournament(env, id);
-    await send(env, t, 'result', resultMessage(env, t, matchId));
+    const match = findMatch(t.bracket, matchId);
+    await send(env, t, 'result', resultMessage(t, match));
+    if (threadOf(t, match)) await sendToRoom(env, t, match, resultRoomMessage(t, match));
   } catch (err) {
     console.error(err);
   }
@@ -223,18 +228,36 @@ export async function announceFix(env, before, matchId) {
 
     // もう一度必要になる案内は、送った記録を消しておく（条件がそろえば、また送られる）
     const next = nextRound(t);
+    const moved = await dropMovedStream(env, before, t);
     const again = [['dispute', matchId]];
     if (!allDecided(t)) again.push(['decided', '']);
-    t.bracket.rounds.forEach((_, index) => { if (index !== next) again.push(['ready', String(index)]); });
+    t.bracket.rounds.forEach((_, index) => { if (index !== next || moved) again.push(['ready', String(index)]); });
     await Promise.all(again.filter(([kind, target]) => t.notices.has(noticeKey(kind, target, ALWAYS)))
       .map(([kind, target]) => releaseNotice(env, id, kind, target, ALWAYS)));
 
     await send(env, t, 'result', fixMessage(env, t, match, replay));
+    // やり直しになった試合。ルームIDは聞き直す。相手が変わった試合の部屋は、このあと新しくできる
+    for (const m of [match, ...replay].filter((x) => !x.confirmed)) {
+      if (roomIdOf(t, m)) await setRoomId(env, t, m, '');
+      if (threadOf(t, m)) await sendToRoom(env, t, m, matchRoomMessage(t, m, ''));
+    }
     if (t.status === 'finished') await send(env, t, 'result', finishedMessage(env, t));
   } catch (err) {
     console.error(id, err);
   }
-  await progress(env, id);
+  await progress(env, id, 4); // 直すのに何度もやりとりしたので、作る部屋は少なめにする
+}
+
+// 次の回戦の配信台を決めたあとで、その試合の相手が変わった。決め直してもらう
+async function dropMovedStream(env, before, t) {
+  const index = nextRound(before);
+  const old = index === null ? null : chosenStream(before, index);
+  if (!old) return false;
+  const now = findMatch(t.bracket, old.id);
+  if (now.player1Id === old.player1Id && now.player2Id === old.player2Id) return false;
+  await forgetStream(env, t, old);
+  await send(env, t, 'notice', streamMessage(t, null, '', old));
+  return true;
 }
 
 export async function send(env, t, role, payload) {

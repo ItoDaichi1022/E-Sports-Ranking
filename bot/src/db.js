@@ -2,6 +2,7 @@
 //
 // 書き込みは必ず bot_ で始まる関数（supabase/migration-028〜030.sql）を通す。
 // この鍵はRLSを素通りするので、テーブルへ直接書くと確認が一切かからない。
+// 例外は、ボットだけが使う案内の記録（bot_notices）。
 
 // そのままDiscordに出してよいエラー（関数が返す日本語の文）
 export class UserError extends Error {
@@ -11,9 +12,10 @@ export class UserError extends Error {
   }
 }
 
-async function request(env, path, init = {}) {
+async function request(env, path, { prefer, ...init } = {}) {
   const key = env.SUPABASE_SECRET_KEY;
   const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (prefer) headers.Prefer = prefer;
   // 以前の形式（JWT）の鍵だけは Authorization も要る。sb_secret_ の鍵は apikey だけでよい
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
 
@@ -91,6 +93,12 @@ function toTournament(row) {
 export const ALWAYS = '-infinity'; // 大会で1度きりの案内（やり直しの基準になる時刻が無い）
 export const noticeKey = (kind, target, baseAt) => `${kind}|${target}|${baseAt}`;
 
+// その種類の案内の target のうち「prefix:〜」の形のものの、〜の部分
+export function noticeTargets(t, kind, prefix) {
+  const start = `${kind}|${prefix}:`;
+  return [...t.notices].filter((key) => key.startsWith(start)).map((key) => key.slice(start.length, key.lastIndexOf('|')));
+}
+
 // 無ければ null
 export async function findTournament(env, id) {
   const rows = await request(env, `tournaments?id=eq.${encodeURIComponent(id)}`
@@ -112,6 +120,16 @@ export function releaseNotice(env, tournamentId, kind, target, baseAt) {
   const eq = (v) => `eq.${encodeURIComponent(v)}`;
   return request(env, `bot_notices?tournament_id=${eq(tournamentId)}&kind=${eq(kind)}`
     + `&target=${eq(target)}&base_at=${eq(baseAt)}`, { method: 'DELETE' });
+}
+
+// 案内の記録をまとめて入れる（1回のやりとりで済む）。新しく入った target だけを返す
+export async function addNotices(env, tournamentId, kind, targets, baseAt) {
+  const rows = await request(env, 'bot_notices?on_conflict=tournament_id,kind,target,base_at&select=target', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=representation',
+    body: JSON.stringify(targets.map((target) => ({ tournament_id: tournamentId, kind, target, base_at: baseAt }))),
+  });
+  return rows.map((x) => x.target);
 }
 
 // ランキングの計算に使う、全大会と全試合

@@ -6,7 +6,7 @@
 import { createBracket } from '../../js/bracket.js';
 import { computeRankings } from '../../js/ranking.js';
 import { state } from '../../js/state.js';
-import { loadRankingData, noticeKey, ALWAYS, UserError } from './db.js';
+import { loadRankingData, noticeKey, noticeTargets, ALWAYS, UserError } from './db.js';
 
 // 締切時点のエントリーから { seeds, bracket } を作る。
 // ランキングの上位から順にシードにし、載っていない人はエントリー順で後ろに並べる。
@@ -41,9 +41,11 @@ export function roundLabel(bracket, index) {
   return { 1: '決勝', 2: '準決勝', 3: '準々決勝' }[fromEnd] ?? `${index + 1}回戦`;
 }
 
+export const roundIndexOf = (bracket, match) => bracket.rounds.findIndex((r) => r.matches.includes(match));
+
 export function matchLabel(bracket, match) {
   if (match.isThirdPlace) return '3位決定戦';
-  return roundLabel(bracket, bracket.rounds.findIndex((r) => r.matches.includes(match)));
+  return roundLabel(bracket, roundIndexOf(bracket, match));
 }
 
 export function findMatch(bracket, matchId) {
@@ -75,6 +77,11 @@ export function nextRound(t) {
 export const chosenStream = (t, index) => openMatches(t.bracket, index)
   .find((m) => t.notices.has(noticeKey('stream', m.id, ALWAYS))) ?? null;
 
+// 試合の部屋（スレッド）のIDと、入力されたルームID（rooms.js が残す）
+export const pairKey = (m) => `${m.id}:${m.player1Id}:${m.player2Id}`;
+export const threadOf = (t, m) => noticeTargets(t, 'thread_id', pairKey(m))[0] ?? null;
+export const roomIdOf = (t, m) => noticeTargets(t, 'room', m.id)[0] ?? '';
+
 // 1回戦がまだ始まっていないか（組み合わせを変えられるのはこの間だけ）
 export const firstRoundOpen = (t) => t.status === 'running' && !t.rounds.some((r) => r.started_at);
 
@@ -90,13 +97,14 @@ export function allDecided(t) {
 }
 
 // 押した人が、いま対戦している試合。{ match, me, opponent }
-export function currentMatch(t, discordId) {
+// matchId は、押したボタンの試合（前の回戦の部屋に残ったボタンで、次の試合を報告させないため）
+export function currentMatch(t, discordId, matchId) {
   const me = t?.entrants.find((e) => e.discordId === discordId);
   if (!me) throw new UserError('この大会の参加者ではありません。');
   for (const { round_index: index, started_at: startedAt } of t.rounds) {
     const match = startedAt && t.bracket
       && openMatches(t.bracket, index).find((m) => m.player1Id === me.id || m.player2Id === me.id);
-    if (match) {
+    if (match && (!matchId || match.id === matchId)) {
       const opponentId = match.player1Id === me.id ? match.player2Id : match.player1Id;
       return { match, me, opponent: t.entrants.find((e) => e.id === opponentId) };
     }

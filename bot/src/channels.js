@@ -13,28 +13,31 @@ const MARK = '🏆 '; // カテゴリにはトピックを付けられないの�
 const VOICE = 2;
 const CATEGORY = 4;
 
-const VIEW_CHANNEL = 1 << 10;
-const SEND_MESSAGES = 1 << 11;
-const EMBED_LINKS = 1 << 14;
-const READ_HISTORY = 1 << 16;
-const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY;
+const VIEW_CHANNEL = 1n << 10n;
+const SEND_MESSAGES = 1n << 11n;
+const EMBED_LINKS = 1n << 14n;
+const READ_HISTORY = 1n << 16n;
+const MANAGE_THREADS = 1n << 34n; // 呼ばれていない部屋（スレッド）も開ける
+const PRIVATE_THREADS = 1n << 36n;
+const SEND_IN_THREADS = 1n << 38n;
+const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
+  | MANAGE_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
 
 // deny: みんなに禁じること。organizers: そのうち運営に許すこと。
-// members: 参加者のロールを持つ人だけが見られる。
+// members: 参加者のロールを持つ人に許すこと。
 // topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う
 const ROLES = {
   entry: { name: 'エントリー', topic: 'エントリーの受付', deny: SEND_MESSAGES },
-  room: {
-    name: 'ルームID', topic: '対戦相手とルームIDを伝え合う場所',
-    deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL, members: true,
-  },
+  // 試合ごとの部屋（rooms.js）も、この中にできる
   result: {
     name: '結果報告', topic: '試合結果の報告',
-    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL, members: true,
+    deny: VIEW_CHANNEL | SEND_MESSAGES,
+    organizers: VIEW_CHANNEL | MANAGE_THREADS | SEND_IN_THREADS,
+    members: VIEW_CHANNEL | SEND_IN_THREADS,
   },
   notice: {
     name: '全体連絡', topic: '締切・開始・催促のお知らせ',
-    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: true,
+    deny: VIEW_CHANNEL | SEND_MESSAGES, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL,
   },
   question: { name: '質問・意見', topic: '質問と意見' },
   staff: { name: '運営用', type: VOICE, deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL },
@@ -74,7 +77,7 @@ export function createChannel(env, i, t, role, category, memberRoleId) {
       permission_overwrites: [
         { id: i.guild_id, type: 0, deny: String(deny) }, // @everyone はサーバーと同じID
         allow(i.application_id, BOT_NEEDS),
-        ...(members ? [{ id: memberRoleId, type: 0, allow: String(VIEW_CHANNEL) }] : []),
+        ...(members ? [{ id: memberRoleId, type: 0, allow: String(members) }] : []),
         ...(organizers ? t.organizers.filter((o) => o.discordId).map((o) => allow(o.discordId, organizers)) : []),
       ],
     } : {}),
@@ -95,7 +98,7 @@ export function tournamentIdOf(env, channel) {
 }
 
 const isStaff = (c) => c.type === VOICE
-  && (c.permission_overwrites ?? []).some((o) => o.type === 0 && (BigInt(o.deny ?? 0) & BigInt(VIEW_CHANNEL)));
+  && (c.permission_overwrites ?? []).some((o) => o.type === 0 && (BigInt(o.deny ?? 0) & VIEW_CHANNEL));
 
 // その大会のためにボットが作ったチャンネル
 export function channelsOf(env, channels, tournamentId) {

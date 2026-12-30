@@ -2,7 +2,9 @@
 
 import { button, linkButton, row, select, escapeMarkdown, PRIMARY, SUCCESS, DANGER } from './discord.js';
 import { discordTime } from './dates.js';
-import { chosenStream, findMatch, matchLabel, openMatches, roundLabel, winsNeeded } from './bracket.js';
+import {
+  chosenStream, matchLabel, openMatches, roomIdOf, roundLabel, threadOf, winsNeeded,
+} from './bracket.js';
 
 const COLOR = 0xff6a2b;
 const SELECT_LIMIT = 25; // Discordの決まり。1つの選択欄に入る数
@@ -91,7 +93,8 @@ export function swappedMessage(env, t, playerIds) {
   const stream = chosenStream(t, 0);
   return {
     content: `**組み合わせが変わりました。**\n${matches.map((m) => (m.player1Id && m.player2Id
-      ? `${m === stream ? '📺 配信台: ' : ''}${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`
+      ? `${m === stream ? '📺 配信台: ' : ''}${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}${
+        m === stream && roomIdOf(t, m) ? `　${roomText(roomIdOf(t, m))}` : ''}`
       : `${mention(t, m.player1Id ?? m.player2Id)} は次の回戦から`)).join('\n')}`,
     ...notifyOnly(discordIdsOf(t, ids)),
     components: [row(bracketButton(env, t))],
@@ -100,11 +103,10 @@ export function swappedMessage(env, t, playerIds) {
 
 // チャンネルを作ったときに、使い方として置いておく投稿
 export const introMessages = (env, t, at) => ({
-  room: '対戦相手と**ルームIDを伝え合う**チャンネルです。\n'
-    + 'どちらかが部屋を作り、相手をメンションして書いてください。　例: `@相手 ルームID:1234`',
-  result: '試合の結果を報告するチャンネルです。\n**試合が始まると、ここに報告のボタンが出ます。**',
+  result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
+    + 'ルームIDの共有と結果の報告は、そこでします。',
   notice: `締切・試合の開始・催促などを、ここでお知らせします。**通知が届くようにしておいてください。**\n`
-    + `ルール: <#${at.entry}>　ルームID: <#${at.room}>　質問: <#${at.question}>`,
+    + `ルール: <#${at.entry}>　質問: <#${at.question}>`,
   question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
   staff: {
     content: '**運営だけに見える**通話チャンネルです。不戦勝の申請や「結果が違う」の連絡は、このチャットに届きます。',
@@ -137,35 +139,37 @@ export function startRoundRows(t, index) {
   }));
   const chosen = chosenStream(t, index);
   return [
-    ...selectRows(`pick:${t.id}:${index}`, chosen ? '配信台を選び直す' : '配信する試合を選ぶ', options),
-    row(
-      ...(chosen ? [button('決めた配信台で始める', `pick:${t.id}:${index}:${chosen.id}`, PRIMARY)] : []),
-      button('配信なしで始める', `pick:${t.id}:${index}:none`),
-    ),
+    ...selectRows(`pick:${t.id}:${index}`, chosen ? '配信台・ルームIDを変える' : '配信する試合を選ぶ', options),
+    row(...(chosen ? [
+      button('決めた配信台で始める', `pick:${t.id}:${index}:${chosen.id}`, PRIMARY),
+      button('配信台をなしに戻す', `unstream:${t.id}:${index}`),
+    ] : [button('配信なしで始める', `pick:${t.id}:${index}:none`)])),
   ];
 }
 
 const pairText = (t, m) => `${boldName(t, m.player1Id)} vs ${boldName(t, m.player2Id)}`;
 export const chosenText = (t, index) => {
   const m = chosenStream(t, index);
-  return m ? `配信台は ${pairText(t, m)} に決まっています。` : '配信する試合を選んでください。';
+  return m ? `配信台は ${pairText(t, m)} に決まっています（${roomIdOf(t, m) ? roomText(roomIdOf(t, m)) : 'ルームIDはまだ'}）。` : '配信する試合を選んでください。';
 };
 
 // early は開始時刻より前（1回戦の組み合わせが決まった直後）
 export const readyMessage = (env, t, index, early) => ({
   content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** ${early
-    ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選ぶと、その2人に知らせます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
+    ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選んでルームIDを入れると、「全体連絡」に出ます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
     : `を始められます。${chosenText(t, index)}`}`,
   ...notifyOnly(organizerIds(t)),
   components: startRoundRows(t, index),
 });
 
-// 開始前に配信台を決めた・変えた知らせ。match が null なら、配信台をなしに戻した
-export const streamMessage = (t, match, old) => ({
+const roomText = (room) => `ルームID：${escapeMarkdown(room)}`;
+
+// 配信台のお知らせ。old は、配信台ではなくなった試合
+export const streamMessage = (t, match, room, old) => ({
   content: [
-    ...(match ? [`📺 **配信台が決まりました（${matchLabel(t.bracket, match)}）**\n${mention(t, match.player1Id)} vs ${mention(t, match.player2Id)}`,
-      '部屋は運営が作ります。**「開始します」のお知らせが出るまで、試合を始めずに待っていてください。**'] : []),
-    ...(old ? [`${mention(t, old.player1Id)} vs ${mention(t, old.player2Id)} は、配信台ではなくなりました。`] : []),
+    ...(match ? [`${mention(t, match.player1Id)} ＆ ${mention(t, match.player2Id)}　配信台です`,
+      room ? roomText(room) : 'ルームID：決まりしだい、ここでお知らせします'] : []),
+    ...(old ? [`${mention(t, old.player1Id)} ＆ ${mention(t, old.player2Id)}　配信台ではなくなりました`] : []),
   ].join('\n'),
   ...notifyOnly([match, old].filter(Boolean).flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
 });
@@ -174,21 +178,35 @@ export const streamMessage = (t, match, old) => ({
 // 試合
 // ---------------------------------------------------------------------------
 
-const playerButtons = (env, t) => row(
-  button('勝った（結果を報告）', `win:${t.id}`, SUCCESS),
-  button('相手が来ない', `absent:${t.id}`),
-  bracketButton(env, t),
-);
-export const hasPlayerButtons = (post, t) => (post.components ?? [])
-  .some((r) => r.components?.some((b) => b.custom_id === `win:${t.id}`));
-export const withoutPlayerButtons = (env, t) => ({ components: [row(bracketButton(env, t))] });
+// 試合の部屋（rooms.js）に出す投稿。ルームIDが入って初めて、報告のボタンが出る
+const enterRoom = (t, m, label, style) => button(label, `room:${t.id}:${m.id}`, style);
+const absent = (t, m) => button('相手が来ない', `absent:${t.id}:${m.id}`);
+const pair = (t, m) => ({
+  text: `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`,
+  notify: notifyOnly(discordIdsOf(t, [m.player1Id, m.player2Id])),
+});
 
-// 結果報告のチャンネルに、回戦が始まったときに出すボタン
-export const reportMessage = (env, t, round) => ({
-  content: `**${roundLabel(t.bracket, round.round_index)}の結果報告**\n`
-    + '試合が終わったら、**勝った人**が「勝った」を押してください。相手の承認はいりません。\n'
+export const roomIdMessage = (t, m, room) => ({
+  content: `${pair(t, m).text}\n**${roomText(room)}**\n試合が終わったら、**勝った人**が「勝った」を押してください。`,
+  ...pair(t, m).notify,
+  components: [row(
+    button('勝った（結果を報告）', `win:${t.id}:${m.id}`, SUCCESS), absent(t, m), enterRoom(t, m, 'ルームIDを変える'),
+  )],
+});
+
+export const matchRoomMessage = (t, m, room) => (room ? roomIdMessage(t, m, room) : {
+  content: `${pair(t, m).text}\nどちらかがゲームで部屋を作り、**ルームIDを入力**してください。入力すると相手に伝わり、結果を報告するボタンが出ます。\n`
     + '10分待っても相手が来ないときは「相手が来ない」を押してください。',
-  components: [playerButtons(env, t)],
+  ...pair(t, m).notify,
+  components: [row(enterRoom(t, m, 'ルームIDを入力', PRIMARY), absent(t, m))],
+});
+
+export const noRoomsMessage = (env, t) => ({
+  content: `${organizerMentions(t)} ⚠️ **試合ごとの部屋を作れませんでした。** ボットの権限が足りません。\n`
+    + 'サーバーの管理者に、ボットの準備のページで「ボットをサーバーに入れる」をもう一度押してもらってください。直ると、数分で部屋ができます。\n'
+    + '急ぐときは、運営メニューの「結果を直す」から結果を入れられます。',
+  ...notifyOnly(organizerIds(t)),
+  components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
 
 export function roundMessage(env, t, round, at) {
@@ -205,27 +223,28 @@ export function roundMessage(env, t, round, at) {
       color: COLOR,
       description: [
         `**BO${wins * 2 - 1}（${wins}本先取）**です${matches.some((m) => m.isThirdPlace) ? `。3位決定戦はBO${t.best_of}` : ''}。`,
-        `1. どちらかが部屋を作り、<#${at.room}> で相手に伝えます`,
-        ...(matches.some(streamed) ? ['　 📺 の試合の部屋は、運営が作ります'] : []),
-        `2. 終わったら、**勝った人**が「勝った」を押します（<#${at.result}> でも押せます）`,
-        '3. 10分待っても相手が来ないときは「相手が来ない」を押します',
+        `1. <#${at.result}> の中に、**2人だけの部屋**ができます。届いた通知から開いてください`,
+        '2. どちらかがルームIDを入力すると、相手に伝わります',
+        '3. 終わったら、**勝った人**が同じ部屋で結果を報告します',
       ].join('\n'),
     }],
-    components: [playerButtons(env, t)],
+    components: [row(bracketButton(env, t))],
   };
 }
 
+const roomLink = (t, m) => (threadOf(t, m) ? ` → <#${threadOf(t, m)}>` : '');
+
 export const remindPlayersMessage = (env, t, matches) => ({
-  content: '⏰ **開始から20分たちました。** 終わっていたら、勝った人が結果を報告してください。\n'
-    + matches.map((m) => `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`).join('\n'),
+  content: '⏰ **開始から20分たちました。** 終わっていたら、勝った人が、試合の部屋で結果を報告してください。\n'
+    + matches.map((m) => `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}${roomLink(t, m)}`).join('\n'),
   ...notifyOnly(matches.flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
-  components: [playerButtons(env, t)],
+  components: [row(bracketButton(env, t))],
 });
 
 export const remindOrganizersMessage = (env, t, matches) => ({
   content: `${organizerMentions(t)} ⏰ 開始から30分たちましたが、まだ結果が出ていない試合があります。\n`
     + matches.map((m) => `${boldName(t, m.player1Id)} vs ${boldName(t, m.player2Id)}${
-      t.walkovers.some((x) => x.match_id === m.id) ? '（不戦勝の申請に返事待ち）' : ''}`).join('\n'),
+      t.walkovers.some((x) => x.match_id === m.id) ? '（不戦勝の申請に返事待ち）' : ''}${roomLink(t, m)}`).join('\n').slice(0, 1900),
   ...notifyOnly(organizerIds(t)),
   components: [row(button('運営メニュー', `manage:${t.id}`), bracketButton(env, t))],
 });
@@ -240,36 +259,35 @@ function resultLine(t, m) {
   return `${matchLabel(t.bracket, m)}: ${boldName(t, m.winnerId)}${score}${escapeMarkdown(nameOf(t, m.loserId))}`;
 }
 
-export function resultMessage(env, t, matchId) {
-  const m = findMatch(t.bracket, matchId);
-  return {
-    content: `✅ ${resultLine(t, m)}`,
-    components: [row(button('結果が違う', `dispute:${t.id}:${m.id}`))],
-  };
-}
+export const resultMessage = (t, m) => ({ content: `✅ ${resultLine(t, m)}` });
+export const resultRoomMessage = (t, m) => ({
+  content: `✅ ${resultLine(t, m)}\n違っていたら、下のボタンで運営に知らせてください。`,
+  components: [row(button('結果が違う', `dispute:${t.id}:${m.id}`))],
+});
 
 // 運営が結果を直した知らせ。直したことで相手が変わった・やり直しになった試合も並べる
 export function fixMessage(env, t, match, replay) {
-  const pair = (m) => `${matchLabel(t.bracket, m)}: ${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`;
-  const lines = [`✏️ **運営が結果を直しました。** ${match.confirmed ? resultLine(t, match) : `${pair(match)} は試合前に戻りました。`}`];
-  if (replay.length) lines.push('**次の試合を行ってください。**', ...replay.map(pair));
+  const line = (m) => `${matchLabel(t.bracket, m)}: ${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`;
+  const lines = [`✏️ **運営が結果を直しました。** ${match.confirmed ? resultLine(t, match) : `${line(match)} は試合前に戻りました。`}`];
+  if (replay.length) lines.push('**次の試合を行ってください。**', ...replay.map(line));
   return {
     content: lines.join('\n').slice(0, 2000),
     ...notifyOnly([match, ...replay].flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
-    components: [replay.length || !match.confirmed ? playerButtons(env, t) : row(bracketButton(env, t))],
+    components: [row(bracketButton(env, t))],
   };
 }
 
-// 「結果が違う」。選手2人への投稿と、運営への投稿
+// 「結果が違う」。選手2人への投稿と、運営への投稿。書き込む場所は、試合の部屋（無ければ質問用）
+const talkPlace = (t, m, at) => `<#${threadOf(t, m) ?? at.question}>`;
 export const disputeMessage = (t, match, playerId, at) => ({
   content: `${mention(t, playerId)} から「結果が違う」と連絡がありました。運営に伝えました。\n`
-    + `${mention(t, match.player1Id)} ${mention(t, match.player2Id)} 2人とも、正しい結果を <#${at.question}> に書いてください。`,
+    + `${mention(t, match.player1Id)} ${mention(t, match.player2Id)} 2人とも、正しい結果を ${talkPlace(t, match, at)} に書いてください。`,
   ...notifyOnly(discordIdsOf(t, [match.player1Id, match.player2Id])),
 });
 export const disputeStaffMessage = (t, match, playerId, at) => ({
   content: `${organizerMentions(t)} ${boldName(t, playerId)} から「結果が違う」と連絡がありました。\n`
     + `${matchLabel(t.bracket, match)}: ${boldName(t, match.player1Id)} vs ${boldName(t, match.player2Id)}\n`
-    + `2人には、正しい結果を <#${at.question}> に書くよう伝えました。直すときは、運営メニューの「結果を直す」から。`,
+    + `2人には、正しい結果を ${talkPlace(t, match, at)} に書くよう伝えました。直すときは、運営メニューの「結果を直す」から。`,
   ...notifyOnly(organizerIds(t)),
   components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
@@ -280,14 +298,14 @@ export const walkoverRow = (t, requestId, name) => row(
 );
 
 // 不戦勝の申請。相手への呼びかけと、運営への投稿（返事のボタンつき）
-export const walkoverMessage = (t, me, opponent, at) => ({
+export const walkoverMessage = (t, match, me, opponent, at) => ({
   content: `${mention(t, me.id)} が不戦勝を申請しました。\n`
-    + `${mention(t, opponent.id)} さん、いる場合はすぐに <#${at.room}> へ書き込んでください。`,
+    + `${mention(t, opponent.id)} さん、いる場合はすぐに ${talkPlace(t, match, at)} へ書き込んでください。`,
   ...notifyOnly([opponent.discordId]),
 });
-export const walkoverStaffMessage = (t, requestId, me, opponent, at) => ({
+export const walkoverStaffMessage = (t, match, requestId, me, opponent, at) => ({
   content: `${organizerMentions(t)} ${boldName(t, me.id)} が不戦勝を申請しました（相手: ${boldName(t, opponent.id)}）。\n`
-    + `相手が <#${at.room}> に来ていないか、確かめてから選んでください。`,
+    + `相手が ${talkPlace(t, match, at)} に来ていないか、確かめてから選んでください。`,
   ...notifyOnly(organizerIds(t)),
   components: [walkoverRow(t, requestId, me.name)],
 });

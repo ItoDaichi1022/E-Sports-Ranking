@@ -5,15 +5,18 @@
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
-  discord, DiscordError, reply, replyPublic, update, thinking, editReply, message, user,
+  discord, DiscordError, reply, replyPublic, update, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY,
 } from './discord.js';
-import { currentMatch, findMatch, winsNeeded } from './bracket.js';
+import { currentMatch, findMatch, openMatches, roomIdOf, winsNeeded } from './bracket.js';
 import {
   siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, walkoverMessage, walkoverStaffMessage,
+  roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
-import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
+import { createModal, createPanel, createSettings, previousInput } from './settings.js';
+import { applyChoice, newDates } from './when.js';
+import { setRoomId } from './rooms.js';
 import { ask, QUESTION_MAX } from './questions.js';
 import { postRules } from './rules.js';
 import {
@@ -59,7 +62,7 @@ function errorText(err) {
   if (err instanceof UserError) return err.message;
   console.error(err);
   if (err instanceof DiscordError && err.status === 403) {
-    return 'ボットの権限が足りません。サーバーの管理者に「チャンネルの管理」と「ロールの管理」の権限を確認してもらってください。';
+    return 'ボットの権限が足りません。サーバーの管理者に、ボットの準備のページで「ボットをサーバーに入れる」をもう一度押してもらってください。';
   }
   return 'うまくいきませんでした。少し待ってから、もう一度試してください。';
 }
@@ -105,8 +108,23 @@ const buttons = {
     return createModal();
   },
 
-  // 入力に間違いがあったとき。前の入力は、間違いを伝えた投稿に残してある
-  retry: ({ i }) => createModal(previousInput(i)),
+  // 入力を直しに戻る。前の入力は、日時を選ぶ投稿に残してある
+  retry: ({ i, args }) => createModal(previousInput(i), args.join(':')),
+
+  // 日時を選ぶ画面。最後のボタンで大会を作る
+  async when(ctx) {
+    const { env, i, id, args, later } = ctx;
+    if (id) return organizer.changeDates(ctx);
+    const input = previousInput(i);
+    const state = applyChoice(args, i.data.values?.[0]);
+    if (args[0] !== 'done') return update(createPanel(state, input));
+    // チャンネル作りは3秒を超えることがあるので、先に返事をする
+    later(createTournament(env, i, createSettings(input, state), input.rules.trim()).then(
+      (payload) => editReply(env, i, { embeds: [], ...payload }),
+      (err) => editReply(env, i, createPanel(state, input, errorText(err))),
+    ));
+    return update('大会を作っています…');
+  },
 
   async enter({ env, i, id, later }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, `enter:${id}`);
@@ -127,11 +145,18 @@ const buttons = {
     return modal('rename', '名前を変える', [{ ...NAME_FIELD, value: player.display_name }]);
   },
 
-  // --- 結果の報告（選手） ---
+  // --- 試合の部屋（選手） ---
 
-  async win({ env, i, id }) {
+  async room({ env, i, id, args: [matchId] }) {
+    const { t, match } = await findRoomMatch(env, i, id, matchId);
+    return modal(`room:${id}:${matchId}`, 'ルームIDを入力', [{
+      id: 'room', label: 'ルームID', value: roomIdOf(t, match), max_length: 50, placeholder: '例: 1234',
+    }]);
+  },
+
+  async win({ env, i, id, args: [matchId] }) {
     const t = await findTournament(env, id);
-    const { match, opponent } = currentMatch(t, user(i).id);
+    const { match, opponent } = currentMatch(t, user(i).id, matchId);
     const wins = winsNeeded(t, match);
     return reply({
       content: `相手: **${escapeMarkdown(opponent.name)}**\n**あなたが勝った**スコアを選んでください。押すとすぐ確定します。`,
@@ -165,16 +190,30 @@ const buttons = {
 
   // --- 不戦勝 ---
 
-  async absent({ env, i, id, later }) {
+  async absent({ env, i, id, args: [matchId], later }) {
     const [t, at] = await findWithPlaces(env, i, id);
-    const { match, me, opponent } = currentMatch(t, user(i).id);
+    const { match, me, opponent } = currentMatch(t, user(i).id, matchId);
     const requestId = await rpc(env, 'bot_request_walkover', {
       p_tournament_id: id, p_match_id: match.id, p_discord_id: user(i).id,
     });
-    later(quietly(send(env, t, 'staff', walkoverStaffMessage(t, requestId, me, opponent, at))));
-    return replyPublic(walkoverMessage(t, me, opponent, at));
+    later(quietly(send(env, t, 'staff', walkoverStaffMessage(t, match, requestId, me, opponent, at))));
+    return replyPublic(walkoverMessage(t, match, me, opponent, at));
   },
 };
+
+// ルームIDを入れてよい人（その試合の選手か運営）かを確かめて、試合を返す
+async function findRoomMatch(env, i, id, matchId) {
+  const t = await findTournament(env, id);
+  const match = findMatch(t?.bracket, matchId);
+  const mine = t?.entrants.find((e) => e.discordId === user(i).id)?.id;
+  if (!match || !([match.player1Id, match.player2Id].includes(mine) || t.organizers.some((o) => o.discordId === user(i).id))) {
+    throw new UserError('この試合の選手と運営だけが押せます。');
+  }
+  if (!t.rounds.some((r) => r.started_at && openMatches(t.bracket, r.round_index).includes(match))) {
+    throw new UserError('この試合は、もう結果が出ています。');
+  }
+  return { t, match };
+}
 
 // ---------------------------------------------------------------------------
 // 入力欄の送信
@@ -203,16 +242,21 @@ const modals = {
     return reply('名前を変えました。サイトの表示にも反映されます。');
   },
 
-  create({ env, i, later }) {
-    const input = modalValues(i);
-    const settings = readSettings(input);
-    if (typeof settings === 'string') return inputProblem(settings, input, 'retry');
-    // チャンネル作りは3秒を超えることがあるので、先に「考え中」を返す
-    later(createTournament(env, i, settings, input.rules.trim()).then(
-      (payload) => editReply(env, i, payload),
-      (err) => editReply(env, i, inputProblem(errorText(err), input, 'retry').data),
-    ));
-    return thinking();
+  // ルームID。2人に知らせ、結果を報告するボタンを出す
+  async room({ env, i, id, args: [matchId], later }) {
+    const { t, match } = await findRoomMatch(env, i, id, matchId);
+    const room = modalValues(i).room.trim();
+    if (!room) return reply('ルームIDが空です。');
+    await setRoomId(env, t, match, room);
+    // 古いほうの投稿のボタンは外す（どれを押せばよいか迷わないように）
+    if (i.message) later(quietly(discord(env, 'PATCH', `/channels/${i.channel_id}/messages/${i.message.id}`, { components: [] })));
+    return replyPublic(roomIdMessage(t, match, room));
+  },
+
+  // 名前などを入れたら、日時を選ぶ画面へ。args は、直しに戻る前に選んであった日時
+  create({ i, args: [start, deadline = ''] }) {
+    const state = start ? { ...newDates(), start, deadline } : newDates();
+    return (start ? update : reply)(createPanel(state, modalValues(i)));
   },
 };
 
