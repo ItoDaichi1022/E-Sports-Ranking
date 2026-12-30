@@ -7,7 +7,8 @@
 import { findTournamentByChannel } from './db.js';
 import { discord, message, reply, thinkingPublic, editReply, user } from './discord.js';
 import { jstText } from './dates.js';
-import { listChannels, readTournamentRules } from './rules.js';
+import { listChannels } from './channels.js';
+import { readTournamentRules } from './rules.js';
 import { answerMessage, unansweredMessage, askOrganizersMessage } from './messages.js';
 
 export const QUESTION_MAX = 200;

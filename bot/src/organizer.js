@@ -17,7 +17,10 @@ import {
 } from './messages.js';
 import { progress, refreshEntryMessage, send, announceResult, announceFix } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
-import { channelsOf, listChannels, readTournamentRules, rulesChannelName, rulesModal, saveRules } from './rules.js';
+import { readTournamentRules, rulesModal, saveRules } from './rules.js';
+import {
+  categoriesOf, categoryName, channelName, channelsOf, emptiedCategories, listChannels, rulesChannelName,
+} from './channels.js';
 
 const bold = (text) => `**${escapeMarkdown(text)}**`;
 
@@ -292,11 +295,13 @@ export const buttons = {
   },
 };
 
-// 大会用とルール用のチャンネルを消す
+// 大会用とルール用のチャンネルを消し、空になったカテゴリも消す
 async function deleteChannels(env, guildId, id, channelId) {
   const channels = await listChannels(env, guildId);
-  const ids = new Set([channelId, ...channelsOf(env, channels, id).map((c) => c.id)]);
-  await Promise.all([...ids].map((c) => discord(env, 'DELETE', `/channels/${c}`)));
+  const ids = [...new Set([channelId, ...channelsOf(env, channels, id).map((c) => c.id)])];
+  const remove = (list) => Promise.all(list.map((c) => discord(env, 'DELETE', `/channels/${c}`)));
+  await remove(ids);
+  await remove(emptiedCategories(channels, ids).map((c) => c.id));
 }
 
 const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える」ときに返す番号
@@ -359,13 +364,17 @@ async function afterEdit(env, guildId, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
   if (settings.date || settings.entry_deadline) await quietly(send(env, t, rescheduledMessage(t)));
-  if (settings.name) {
-    await quietly(discord(env, 'PATCH', `/channels/${t.discord.channel_id}`, { name: t.name.slice(0, 90) }));
-    await quietly(listChannels(env, guildId).then((all) => Promise.all(
-      channelsOf(env, all, id).filter((c) => c.id !== t.discord.channel_id)
-        .map((c) => discord(env, 'PATCH', `/channels/${c.id}`, { name: rulesChannelName(t) })),
-    )));
-  }
+  if (settings.name) await quietly(renameChannels(env, guildId, t));
+}
+
+async function renameChannels(env, guildId, t) {
+  const mainId = t.discord.channel_id;
+  const channels = await listChannels(env, guildId);
+  const rename = (c, name) => quietly(discord(env, 'PATCH', `/channels/${c.id}`, { name }));
+  await Promise.all([
+    ...channelsOf(env, channels, t.id).map((c) => rename(c, c.id === mainId ? channelName(t) : rulesChannelName(t))),
+    ...categoriesOf(channels, [mainId]).map((c) => rename(c, categoryName(t))),
+  ]);
 }
 
 async function resolveWalkover({ env, i, id, args: [requestId], later }, approve) {

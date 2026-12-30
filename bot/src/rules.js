@@ -2,10 +2,10 @@
 //
 // ルールは大会を作るときに入力してもらい、ボットが投稿する。人の投稿を読むには特別な許可が
 // 要るが、自分の投稿ならいつでも読める。文章はDiscordにだけ置く（Supabaseには入れない）。
-// 大会のチャンネルと同じトピック（大会のURL）を付け、それを目印に探す・片づける。
 
 import { discord, message, modal } from './discord.js';
 import { siteUrl, rulesMessage } from './messages.js';
+import { channelsOf, listChannels, rulesChannelName } from './channels.js';
 
 const VIEW_CHANNEL = 1 << 10;
 const SEND_MESSAGES = 1 << 11;
@@ -22,13 +22,6 @@ export const RULES_FIELD = {
 };
 
 export const rulesModal = (t, text) => modal(`rules:${t.id}`, 'ルールを変える', [{ ...RULES_FIELD, value: text }]);
-
-export const listChannels = (env, guildId) => discord(env, 'GET', `/guilds/${guildId}/channels`);
-
-// その大会のためにボットが作ったチャンネル（大会用とルール用）
-export const channelsOf = (env, channels, tournamentId) => channels.filter((c) => c.topic === siteUrl(env, tournamentId));
-
-export const rulesChannelName = (t) => `ルール-${t.name}`.slice(0, 90);
 
 export function createRulesChannel(env, i, t, category) {
   // 書き込めるのはボットだけにする。カテゴリに見える人の設定があるときは、

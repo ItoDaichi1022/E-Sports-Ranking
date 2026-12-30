@@ -13,12 +13,9 @@ import { siteUrl, entryMessage, disputeMessage, walkoverMessage, rulesNotice } f
 import { refreshEntryMessage, announceResult } from './progress.js';
 import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { ask, QUESTION_MAX } from './questions.js';
-import { listChannels, createRulesChannel, postRules } from './rules.js';
+import { createRulesChannel, postRules } from './rules.js';
+import { channelName, createCategory } from './channels.js';
 import * as organizer from './organizer.js';
-
-const CATEGORY_NAME = '大会';
-const CATEGORY_LIMIT = 50; // Discordの決まり。1つのカテゴリに入るチャンネルの数
-const CHANNELS_EACH = 2; // 1つの大会で作る数（大会用とルール用）
 
 export const COMMANDS = [{
   name: 'パネル',
@@ -232,13 +229,13 @@ async function enter(env, i, id, later) {
 async function createTournament(env, i, settings, rules) {
   const discordId = user(i).id;
   const id = await rpc(env, 'bot_create_tournament', { p_discord_id: discordId, p_settings: settings });
-  const made = []; // 作ったチャンネル
+  const made = []; // 作ったカテゴリとチャンネル
   try {
     const t = await findTournament(env, id);
-    const category = await findCategory(env, i.guild_id);
-    made.push(await createChannel(env, i.guild_id, t, category));
-    made.push(await createRulesChannel(env, i, t, category));
-    const [channel, rulesChannel] = made;
+    made.push(await createCategory(env, i.guild_id, t));
+    made.push(await createChannel(env, i.guild_id, t, made[0]));
+    made.push(await createRulesChannel(env, i, t, made[0]));
+    const [, channel, rulesChannel] = made;
     await postRules(env, rulesChannel.id, rules);
     const post = await discord(env, 'POST', `/channels/${channel.id}/messages`,
       message(entryMessage(env, { ...t, status: 'recruiting' })));
@@ -254,25 +251,18 @@ async function createTournament(env, i, settings, rules) {
     throw err;
   }
   return {
-    content: `大会を作りました！ → <#${made[0].id}>\nルール: <#${made[1].id}>\n`
+    content: `大会を作りました！ → <#${made[1].id}>\nルール: <#${made[2].id}>\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };
 }
 
-async function findCategory(env, guildId) {
-  const channels = await listChannels(env, guildId);
-  return channels.find((c) => c.type === 4 && c.name === CATEGORY_NAME
-      && channels.filter((x) => x.parent_id === c.id).length + CHANNELS_EACH <= CATEGORY_LIMIT)
-    ?? discord(env, 'POST', `/guilds/${guildId}/channels`, { name: CATEGORY_NAME, type: 4 });
-}
-
 function createChannel(env, guildId, t, category) {
   return discord(env, 'POST', `/guilds/${guildId}/channels`, {
-    name: t.name.slice(0, 90),
+    name: channelName(t),
     type: 0,
     parent_id: category.id,
-    // ボットが作ったチャンネルだと見分ける印にもなる（rules.js・cleanup.js）
+    // ボットが作ったチャンネルだと見分ける印にもなる（channels.js）
     topic: siteUrl(env, t.id),
   });
 }
