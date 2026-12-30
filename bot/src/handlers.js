@@ -10,7 +10,7 @@ import {
 } from './discord.js';
 import { currentMatch, findMatch, openMatches, roomIdOf, soloStart, winsNeeded } from './bracket.js';
 import {
-  siteUrl, entryMessage, introMessages, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
+  siteUrl, entryMessage, introMessages, streamUrlMessage, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
   roomIdMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
@@ -341,11 +341,12 @@ async function createTournament(env, i, settings, rules, later) {
     }
     const intros = introMessages(env, t, at);
     await discord(env, 'POST', `/channels/${at.entry}/messages`, message(howToMessage(at)));
-    await postRules(env, at.entry, t, rules); // エントリーのボタンのすぐ上に来るように、先に出す
+    await postRules(env, at.rules, t, rules);
+    await discord(env, 'POST', `/channels/${at.rules}/messages`, message(streamUrlMessage(t)));
     const [post] = await Promise.all([
       discord(env, 'POST', `/channels/${at.entry}/messages`, message({
         content: 'エントリーすると、対戦や連絡のチャンネルが見えるようになります。',
-        ...entryMessage(env, { ...t, status: 'recruiting' }),
+        ...entryMessage(env, { ...t, status: 'recruiting' }, at),
       })),
       ...Object.keys(intros).map((role) => discord(env, 'POST', `/channels/${at[role]}/messages`, message(intros[role]))),
     ]);
@@ -361,7 +362,7 @@ async function createTournament(env, i, settings, rules, later) {
   }
   later(quietly(findTournament(env, id).then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
   return {
-    content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
+    content: `大会を作りました！ → <#${at.entry}>\nルールと配信のURL: <#${at.rules}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],

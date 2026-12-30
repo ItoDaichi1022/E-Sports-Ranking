@@ -33,7 +33,7 @@ const organizerMentions = (t) => organizerIds(t).map((id) => `<@${id}>`).join(' 
 // エントリーの投稿
 // ---------------------------------------------------------------------------
 
-export function entryMessage(env, t) {
+export function entryMessage(env, t, at) {
   const open = t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
   return {
     embeds: [{
@@ -48,7 +48,9 @@ export function entryMessage(env, t) {
         },
         { name: 'エントリー', value: `${t.entrants.length} / ${t.capacity ?? 64}人`, inline: true },
         { name: '形式', value: `1対1・BO${t.best_of}（決勝はBO${t.final_best_of}）`, inline: true },
-        ...(t.stream_url ? [{ name: '配信', value: t.stream_url }] : []),
+        // 「ルール＆配信URL」のチャンネルが無い大会（以前の形）では、URLをここに載せる
+        ...(at.rules !== at.entry ? [{ name: 'ルール・配信', value: `<#${at.rules}>` }]
+          : t.stream_url ? [{ name: '配信', value: t.stream_url }] : []),
         ...(t.organizerDiscordId ? [{ name: '主催', value: `<@${t.organizerDiscordId}>` }] : []),
       ],
     }],
@@ -107,7 +109,7 @@ export const howToMessage = (at) => ({
     title: '大会の進め方',
     color: COLOR,
     description: [
-      '1. 下の「エントリーする」を押します。締切までは取り消せます',
+      `1. <#${at.rules}> を読んでから、下の「エントリーする」を押します。締切までは取り消せます`,
       '2. 締切になると対戦表ができ、「お知らせ」に出ます',
       '3. 開始の30分前と、試合が始まるときに、「選手連絡」でお知らせします',
       '4. 試合が始まると、「試合・結果」の中に**対戦する2人だけの部屋**ができます。どちらかがゲームで部屋を作り、**ルームIDを入力**します',
@@ -120,7 +122,9 @@ export const howToMessage = (at) => ({
   }],
 });
 
-export const streamUrlMessage = (t) => ({ content: `📺 **配信のURL**\n${t.stream_url}` });
+const STREAM_TITLE = '📺 **配信のURL**';
+export const streamUrlMessage = (t) => ({ content: `${STREAM_TITLE}\n${t.stream_url || 'まだ決まっていません。決まったら、ここに出ます。'}` });
+export const isStreamUrlMessage = (post) => post.content.startsWith(STREAM_TITLE);
 
 // チャンネルを作ったときに、使い方として置いておく投稿
 export const introMessages = (env, t, at) => ({
@@ -131,7 +135,7 @@ export const introMessages = (env, t, at) => ({
   result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
     + 'ルームIDの共有と結果の報告は、そこでします。',
   notice: `参加者への連絡です。試合の開始と配信台を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
-    + `ルール: <#${at.entry}>　わからないこと: <#${at.question}> に書くと、AIが答えます`,
+    + `ルール: <#${at.rules}>　わからないこと: <#${at.question}> に書くと、AIが答えます`,
   question: {
     embeds: [{
       title: '質問は、ここにそのまま書いてください',
@@ -146,7 +150,7 @@ export const introMessages = (env, t, at) => ({
         '・AIが答えられないことは、運営に伝わります。運営がここで答えるので、待っていてください',
         '・AIの返事に続けて聞くときは、その返事に「返信」してください',
         '・意見や感想も、自由に書いてください',
-        `・ルールの全文は <#${at.entry}> にあります`,
+        `・ルールの全文は <#${at.rules}> にあります`,
         '・試合中に急ぐときは、試合の部屋の「運営を呼ぶ」を押してください',
       ].join('\n'),
     }],

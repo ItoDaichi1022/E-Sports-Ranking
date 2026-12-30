@@ -20,7 +20,7 @@ import {
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
-import { readTournamentRules, rulesText, saveRules, writtenText } from './rules.js';
+import { readTournamentRules, rulesText, saveRules, saveStreamUrl, writtenText } from './rules.js';
 import { sheet, readSheet, settingsOf } from './sheet.js';
 import { reviewRules } from './review.js';
 import {
@@ -533,6 +533,7 @@ async function afterEdit(env, i, id, settings) {
   if (settings.date || settings.entry_deadline) {
     await quietly(findPlaces(env, t).then((at) => send(env, t, 'news', rescheduledMessage(t, at))));
   }
+  if (settings.stream_url !== undefined) await quietly(saveStreamUrl(env, i, t));
   if (settings.stream_url?.trim() && t.status !== 'finished') await quietly(send(env, t, 'news', streamUrlMessage(t)));
   if (settings.name) await quietly(renameChannels(env, i.guild_id, t));
 }

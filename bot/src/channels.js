@@ -29,6 +29,7 @@ const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
 const ROLES = {
   // だれでも見られるお知らせ。参加者だけに関わることは notice に出す
   news: { name: 'お知らせ', topic: '大会のお知らせ', deny: SEND_MESSAGES, organizers: SEND_MESSAGES },
+  rules: { name: 'ルール＆配信URL', topic: 'ルールと配信のURL', deny: SEND_MESSAGES },
   entry: { name: 'エントリー', topic: 'エントリーの受付', deny: SEND_MESSAGES },
   notice: {
     name: '選手連絡', topic: '締切・開始・催促のお知らせ',
@@ -51,8 +52,7 @@ export const ROLE_KEYS = Object.keys(ROLES);
 
 const roleName = (t) => `${t.name.slice(0, 80)} 参加者`;
 const topicOf = (env, id, role) => `${siteUrl(env, id)} ${ROLES[role].topic}`;
-// 以前はルール用のチャンネルも作っていた。その大会が片づくまで見分けられるようにしておく
-const OLD_RULES_TOPIC = 'ルールと配信のURL';
+// いちばん初めの形のルール用のチャンネルの名前（トピックは大会のURLだけ）
 const oldRulesName = (t) => `ルール-${t.name}`.slice(0, 90);
 const categoryName = (t) => `${MARK}${t.name}`.slice(0, 90);
 
@@ -112,7 +112,7 @@ export function channelsOf(env, channels, tournamentId) {
   return [...made, ...channels.filter((c) => isStaffVoice(c) && categories.includes(c.parent_id))];
 }
 
-// 役割 → チャンネル。無い役割は入らない。rules は、以前の形の大会にだけある
+// 役割 → チャンネル。無い役割は入らない
 export function rolesOf(env, channels, t) {
   const made = channelsOf(env, channels, t.id);
   const found = {};
@@ -121,8 +121,7 @@ export function rolesOf(env, channels, t) {
     if (channel) found[role] = channel;
   }
   const url = siteUrl(env, t.id);
-  found.rules = made.find((c) => c.topic?.startsWith(`${url} ${OLD_RULES_TOPIC}`)
-    || (c.topic === url && c.id !== t.discord?.channel_id));
+  found.rules ??= made.find((c) => c.topic === url && c.id !== t.discord?.channel_id);
   return found;
 }
 

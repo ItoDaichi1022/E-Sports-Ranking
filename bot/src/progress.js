@@ -147,7 +147,7 @@ async function makeRooms(env, t, round, quota) {
 async function close(env, t) {
   if (t.entrants.length < 2) {
     const sent = await notify(env, t, 'too_few', '', t.entry_deadline, tooFewMessage);
-    if (sent) await refreshEntryMessage(env, t.id);
+    if (sent) await refreshEntryMessage(env, t.id, t.places);
     return sent;
   }
   const { seeds, bracket } = await buildBracket(env, t);
@@ -314,13 +314,14 @@ export async function send(env, t, role, payload) {
   return discord(env, 'POST', `/channels/${at[role]}/messages`, message(payload));
 }
 
-// エントリーの投稿を今の状態に直す。失敗しても、エントリー自体は済んでいるので止めない
-export async function refreshEntryMessage(env, id) {
+// エントリーの投稿を今の状態に直す。失敗しても、エントリー自体は済んでいるので止めない。
+// places は、投稿先（findPlaces）がもう分かっているとき
+export async function refreshEntryMessage(env, id, places) {
   try {
     const t = await findTournament(env, id);
     if (!t?.discord?.entry_message_id) return;
     const path = `/channels/${t.discord.channel_id}/messages/${t.discord.entry_message_id}`;
-    await discord(env, 'PATCH', path, message(entryMessage(env, t)));
+    await discord(env, 'PATCH', path, message(entryMessage(env, t, await (places ?? findPlaces(env, t)))));
   } catch (err) {
     console.error(err);
   }

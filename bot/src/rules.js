@@ -1,10 +1,11 @@
-// 大会のルールの投稿。エントリーのチャンネルの、ボタンのすぐ上に置く。
+// 「ルール＆配信URL」のチャンネルに置く、大会のルールと配信のURLの投稿。
+// このチャンネルが無い大会（以前の形）では、ルールはエントリーのチャンネルにある。
 //
 // ルールは大会を作るときに選んで・書いてもらい（sheet.js）、ボットが投稿する。人の投稿を読むには
 // 特別な許可が要るが、自分の投稿ならいつでも読める。文章はDiscordにだけ置く（Supabaseには入れない）。
 
 import { discord, message } from './discord.js';
-import { isRulesMessage, rulesMessage } from './messages.js';
+import { isRulesMessage, isStreamUrlMessage, rulesMessage, streamUrlMessage } from './messages.js';
 import { listChannels, rolesOf } from './channels.js';
 
 // 選ぶ項目。options は「値: [選択欄に出す言葉, ルールに載せる文]」
@@ -110,12 +111,13 @@ export const postRules = (env, channelId, t, values) => discord(env, 'POST', `/c
 
 // いまのルール。チャンネルが無ければ null。参加者が書き込める設定でも、ボットの投稿だけを信じる
 export async function readTournamentRules(env, i, t, channels) {
-  const old = rolesOf(env, channels, t).rules; // 以前の形の、ルール用のチャンネル
-  const channel = old ?? channels.find((c) => c.id === t.discord?.channel_id);
+  const own = rolesOf(env, channels, t).rules;
+  const channel = own ?? channels.find((c) => c.id === t.discord?.channel_id);
   if (!channel) return null;
   const posts = await discord(env, 'GET', `/channels/${channel.id}/messages?limit=100`);
-  const post = posts.find((p) => p.author.id === i.application_id
-    && (old || (p.id !== t.discord.entry_message_id && isRulesMessage(p))));
+  const mine = posts.filter((p) => p.author.id === i.application_id && p.id !== t.discord.entry_message_id);
+  const post = mine.find(isRulesMessage)
+    ?? (own && mine.find((p) => !isStreamUrlMessage(p))); // 以前の形では、題名の違うことがある
   const embeds = post?.embeds ?? [];
   const values = readEmbeds(embeds);
   // 以前の形は、1つの長い文章。選ぶ項目が無いので、文章は「そのほか」に入れて選び直してもらう
@@ -144,4 +146,14 @@ export async function saveRules(env, i, t, values) {
     await postRules(env, channelId, t, values);
   }
   return channelId;
+}
+
+// 配信のURLの投稿を書き換える。「ルール＆配信URL」が無い大会では何もしない（エントリーの投稿に載る）
+export async function saveStreamUrl(env, i, t) {
+  const { rules: channel } = rolesOf(env, await listChannels(env, i.guild_id), t);
+  if (!channel) return;
+  const path = `/channels/${channel.id}/messages`;
+  const posts = await discord(env, 'GET', `${path}?limit=100`);
+  const post = posts.find((p) => p.author.id === i.application_id && isStreamUrlMessage(p));
+  await discord(env, post ? 'PATCH' : 'POST', post ? `${path}/${post.id}` : path, message(streamUrlMessage(t)));
 }
