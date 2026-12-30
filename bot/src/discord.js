@@ -99,6 +99,7 @@ export function button(label, customId, style = 2) {
   return { type: 2, style, label, custom_id: customId };
 }
 export const linkButton = (label, url) => ({ type: 2, style: 5, label, url });
+export const select = (customId, placeholder, options) => ({ type: 3, custom_id: customId, placeholder, options });
 export const row = (...components) => ({ type: 1, components });
 export const PRIMARY = 1;
 export const SUCCESS = 3;

@@ -139,6 +139,11 @@
 - 結果は勝者が申告して即確定（`bot_report_result`）。不戦勝は開始の10分後から
   選手が申請し、運営が認めて確定する（`bot_request_walkover`・`bot_resolve_walkover`）。
 - 催促は開始の20分後に選手、30分後に運営（`bot_due_reminders`）。
+- 時刻で動くものは、1分ごとの定期処理が「いまの状態を見て、まだ送っていない案内を送る」
+  （`bot/src/progress.js`）。送る前に `bot_claim_notice` で権利を取るので、処理が重なっても
+  二重に届かず、送信に失敗したものは次の1分で送り直す。
+- ボットはサイトの `js/bracket.js`・`js/ranking.js`・`js/state.js` を読み込んでいる。
+  この3つと、その中で読み込むファイルでは、読み込んだ瞬間に `document` などブラウザの機能を使わないこと。
 
 **大会の操作はすべてDiscordで行い、サイトは記録を見る場所にする**（サイト側の操作画面は、
 ボットが動いてから外す。`doc/removal-list.md`）。

@@ -2,10 +2,12 @@
 //
 //   POST /       Discordからの通知（ボタンが押された、など）
 //   GET  /setup  準備。コマンドの登録と、通知の送り先の設定をする（何度開いても同じ）
+//   1分ごと      締切・開始の案内・催促など、時刻で動くもの（wrangler.jsonc の triggers）
 
 import { discord, verifySignature } from './discord.js';
 import { checkConnection } from './db.js';
 import { handle, COMMANDS } from './handlers.js';
+import { tick } from './progress.js';
 
 // チャンネルを見る・管理、メッセージの送信、埋め込みリンク、メッセージ履歴を読む
 const PERMISSIONS = (1 << 10) | (1 << 4) | (1 << 11) | (1 << 14) | (1 << 16);
@@ -24,6 +26,8 @@ export default {
     if (request.method === 'GET' && pathname === '/setup') return setup(env, origin);
     return new Response('Not found', { status: 404 });
   },
+
+  scheduled: (controller, env) => tick(env),
 };
 
 async function setup(env, origin) {

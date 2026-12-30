@@ -5,8 +5,11 @@ Cloudflare Worker として動く。考え方は [doc/design.md](../doc/design.m
 「Discordボットの書き込み口」を参照。
 
 ```
-src/index.js     入口。署名の確認と、準備用のページ（/setup）
+src/index.js     入口。署名の確認、準備用のページ（/setup）、1分ごとの定期処理
 src/handlers.js  ボタン・入力欄・コマンドの処理
+src/progress.js  時刻と結果に合わせて大会を進める（締切・案内・催促・結果発表）
+src/messages.js  チャンネルに出す投稿の文面
+src/bracket.js   対戦表の組み立て（サイトの js/ を使う）と読み取り
 src/discord.js   Discordとのやりとり（署名・API・画面の部品）
 src/db.js        Supabaseとのやりとり（書き込みは bot_ 関数だけ）
 src/dates.js     「1/15 21:00」の読み取り（日本時間）
@@ -28,13 +31,15 @@ src/dates.js     「1/15 21:00」の読み取り（日本時間）
 先に、このフォルダを GitHub に push しておく。
 
 1. https://dash.cloudflare.com → **Compute (Workers & Pages)** → **Create** → **Import a repository** で、サイトと同じリポジトリを選ぶ
-2. **Project name** を `ignite-arena-bot` にする（`wrangler.jsonc` の `name` と同じでないと失敗する）
-3. **Root directory**（詳細設定の中）を `bot` にする。**忘れるとサイトのほうが公開される**
+2. **Project name** を `wrangler.jsonc` の `name` と同じにする（いまは `ignte-arena-bot`）
+3. **Root directory**（詳細設定の中。**Path** と出ることもある）を `bot` にする。見当たらなければ、
+   作ったあとに **Settings** → **Build** で直し、公開をやり直す。**忘れるとサイトのほうが公開される**
 4. ビルドコマンドは空、デプロイコマンドは `npx wrangler deploy` のまま **Deploy**
 
 ### 3. 鍵を入れる
 
-できた `ignite-arena-bot` の **Settings** → **Variables and Secrets** → **Add** で、種類を **Secret** にして2つ足す。
+できた `ignte-arena-bot` の **Settings** → **Variables and Secrets** → **Add** で、種類を **Secret** にして2つ足す
+（**Build** の中にある似た欄ではない。種類が Text だと、公開し直したときに消える）。
 
 | 名前 | 値 |
 |---|---|
@@ -43,7 +48,7 @@ src/dates.js     「1/15 21:00」の読み取り（日本時間）
 
 ### 4. つなぐ
 
-1. `ignite-arena-bot` のURL（`https://ignite-arena-bot.….workers.dev`）の末尾に `/setup` を付けて開く
+1. https://ignte-arena-bot.tomokkugyu.workers.dev/setup を開く
 2. 「準備ができました」と出たら、**ボットをサーバーに入れる** を押してサーバーを選ぶ
 3. Discordで、ボタンを置きたいチャンネルに `/パネル` と打つ（「サーバー管理」の権限がある人だけ）
 
@@ -61,4 +66,14 @@ src/dates.js     「1/15 21:00」の読み取り（日本時間）
 - 大会の作成（専用チャンネルとエントリーの投稿つき）と中止
 - 選手登録、エントリー、取り消し、名前の変更
 
-締切後の対戦表作り・開始の案内・結果の申告などは、まだ無い（DB側の関数は用意済み）。
+- 締切になったら対戦表を自動で作る（2人未満なら運営に知らせる）
+- 開始の30分前に参加者全員へ案内
+- 開始時刻と、前の回戦が終わったときに、運営へ「次を始められます」と案内。運営が配信する試合を
+  選ぶと、その回戦の選手全員に案内が届く
+- 勝った人による結果の報告、「結果が違う」の連絡、不戦勝の申請と運営の返事
+- 催促（開始の20分後に選手、30分後に運営）
+- 全試合が終わったら、運営の確定で結果発表
+
+まだ無いもの（DB側の関数は用意済み）: 大会の編集、結果の修正、参加者を外す、運営の追加、
+組み合わせの入れ替え、終わったチャンネルの片づけ、質問への自動回答。
+それまで、結果の修正などはサイトの大会ページから行う。

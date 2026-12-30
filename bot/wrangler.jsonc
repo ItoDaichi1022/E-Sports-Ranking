@@ -1,12 +1,15 @@
 {
   // Discordボットのデプロイ設定。サイト（リポジトリ直下の wrangler.jsonc）とは別の Worker。
   // 作り方は bot/README.md を参照。
-  "name": "ignite-arena-bot",
+  // Cloudflareで付けた名前と同じにする（「ignte」は打ち間違いだが、変えるとURLが変わる）
+  "name": "ignte-arena-bot",
   "main": "src/index.js",
   "compatibility_date": "2026-07-26",
   // 古い版が別のURLで動き続けないように、プレビュー用のURLは作らない
   "workers_dev": true,
   "preview_urls": false,
+  // 1分ごとの定期処理（締切・開始の案内・催促）
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true },
   // 公開してよい値だけ。鍵はCloudflareの画面で Secret として入れる:
   //   DISCORD_BOT_TOKEN    Discordのボットのトークン

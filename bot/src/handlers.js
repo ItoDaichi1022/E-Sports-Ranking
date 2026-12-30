@@ -1,14 +1,20 @@
 // ボタン・入力欄・コマンドの処理。
 //
-// ボタンの custom_id は「操作:大会ID」の形。ここで受け取る値は利用者が触れるので、
+// ボタンの custom_id は「操作:大会ID」の形（試合IDなどが続くこともある）。ここで受け取る値は利用者が触れるので、
 // できるかどうかの判断はすべてDBの bot_ 関数に任せる（ボタンを隠すのは見た目だけ）。
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
   discord, DiscordError, reply, replyPublic, update, thinking, editReply, message,
-  button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY, SUCCESS, DANGER,
+  button, linkButton, row, modal, modalValues, escapeMarkdown, PRIMARY, DANGER,
 } from './discord.js';
 import { parseJstDate, discordTime } from './dates.js';
+import { allDecided, currentMatch, findMatch, nextRound, openMatches, roundLabel, winsNeeded } from './bracket.js';
+import {
+  siteUrl, nameOf, entryMessage, startRoundRows, finishRow, walkoverRow,
+  resultMessage, disputeMessage, walkoverMessage, walkoverDeniedMessage,
+} from './messages.js';
+import { progress, refreshEntryMessage, send } from './progress.js';
 
 const CATEGORY_NAME = '大会';
 const CATEGORY_LIMIT = 50; // Discordの決まり。1つのカテゴリに入るチャンネルの数
@@ -23,19 +29,18 @@ export const COMMANDS = [{
 }];
 
 const user = (i) => i.member.user;
-const siteUrl = (env, id) => `${env.SITE_URL}/tournaments/${id}/`;
 
 export async function handle(env, interaction, later) {
   if (!interaction.member) return reply('サーバーの中で使ってください。');
 
-  const [action, id] = interaction.type === 2
+  const [action, id, ...args] = interaction.type === 2
     ? [interaction.data.name] : interaction.data.custom_id.split(':');
   const table = { 2: commands, 3: buttons, 5: modals }[interaction.type];
   const run = table && Object.hasOwn(table, action) ? table[action] : null;
   if (!run) return reply('この操作は、いまは使えません。');
 
   try {
-    return await run({ env, i: interaction, id, later });
+    return await run({ env, i: interaction, id, args, later });
   } catch (err) {
     return reply(errorText(err));
   }
@@ -101,20 +106,32 @@ const buttons = {
   },
 
   async manage({ env, i, id }) {
-    await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
-    return reply({
-      content: '**運営メニュー**',
-      components: [row(button('大会を中止する', `delete:${id}`, DANGER))],
-    });
+    const t = await loadAsOrganizer(env, i, id);
+    const lines = ['**運営メニュー**'];
+    const rows = [];
+
+    // 部品は5行まで。申請が多いときは、返事をしてからもう一度開いてもらう
+    for (const x of t.walkovers.slice(0, 3)) rows.push(walkoverRow(t, x.id, nameOf(t, x.requester_id)));
+    if (rows.length) lines.push('不戦勝の申請が届いています。');
+
+    const next = nextRound(t);
+    if (next !== null && !rows.length) {
+      lines.push(`次は **${roundLabel(t.bracket, next)}** です。`);
+      rows.push(...startRoundRows(t, next));
+    }
+    if (allDecided(t)) {
+      lines.push('全試合が終わっています。');
+      rows.push(finishRow(t));
+    }
+    rows.push(row(button('大会を中止する', `delete:${id}`, DANGER)));
+    return reply({ content: lines.join('\n'), components: rows });
   },
 
   async delete({ env, i, id }) {
-    await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
-    const t = await findTournament(env, id);
-    if (!t) return update('この大会は、もうありません。');
+    const t = await loadAsOrganizer(env, i, id);
     return update({
       content: `**${escapeMarkdown(t.name)}** を中止しますか？\n`
-        + `エントリー（${t.entryCount}人）とサイトの記録、専用のチャンネルが消えます。**元には戻せません。**`,
+        + `エントリー（${t.entrants.length}人）とサイトの記録、専用のチャンネルが消えます。**元には戻せません。**`,
       components: [row(button('中止して消す', `deleteok:${id}`, DANGER))],
     });
   },
@@ -134,7 +151,120 @@ const buttons = {
     }
     return update('大会を中止しました。まもなくチャンネルも消えます。');
   },
+
+  // --- 回戦の開始（運営） ---
+
+  // 配信する試合を選んだ、または「配信なし」を押した。全員に通知が飛ぶので、確認を挟む
+  async pick({ env, i, id, args: [index, choice] }) {
+    const t = await loadAsOrganizer(env, i, id);
+    if (nextRound(t) !== Number(index)) return reply('この回戦は、もう始まっているか、まだ始められません。');
+    const matchId = i.data.values?.[0] ?? choice;
+    const m = findMatch(t.bracket, matchId);
+    const early = new Date(t.date) > new Date() ? `\n⚠️ 開始の予定は ${discordTime(t.date)} です。` : '';
+    return reply({
+      content: `配信: ${m ? `**${escapeMarkdown(nameOf(t, m.player1Id))}** vs **${escapeMarkdown(nameOf(t, m.player2Id))}**` : 'なし'}\n`
+        + `**${roundLabel(t.bracket, Number(index))}** を始めますか？ 出場する${openMatches(t.bracket, Number(index)).length * 2}人に通知が届きます。${early}`,
+      components: [row(button('始める', `start:${id}:${index}:${matchId}`, PRIMARY))],
+    });
+  },
+
+  async start({ env, i, id, args: [index, matchId], later }) {
+    const started = await rpc(env, 'bot_start_round', {
+      p_tournament_id: id,
+      p_round_index: Number(index),
+      p_discord_id: user(i).id,
+      p_streamed: matchId === 'none' ? [] : [matchId],
+    });
+    if (!started) return update('この回戦は、もう始まっています。');
+    later(progress(env, id));
+    return update('始めました。まもなくチャンネルに案内が出ます。');
+  },
+
+  // --- 結果の報告（選手） ---
+
+  async win({ env, i, id }) {
+    const t = await findTournament(env, id);
+    const { match, opponent } = currentMatch(t, user(i).id);
+    const wins = winsNeeded(t, match);
+    return reply({
+      content: `相手: **${escapeMarkdown(opponent.name)}**\n**あなたが勝った**スコアを選んでください。押すとすぐ確定します。`,
+      components: [row(...Array.from({ length: wins },
+        (_, lost) => button(`${wins}-${lost}`, `score:${id}:${match.id}:${lost}`, PRIMARY)))],
+    });
+  },
+
+  async score({ env, i, id, args: [matchId, lost], later }) {
+    await rpc(env, 'bot_report_result', {
+      p_tournament_id: id, p_match_id: matchId, p_discord_id: user(i).id, p_loser_games: Number(lost),
+    });
+    later(announceResult(env, id, matchId));
+    return update('報告しました！ おめでとうございます。');
+  },
+
+  async dispute({ env, i, id, args: [matchId] }) {
+    const t = await findTournament(env, id);
+    const match = findMatch(t?.bracket, matchId);
+    const me = t?.entrants.find((e) => e.discordId === user(i).id);
+    if (!me || !match || ![match.player1Id, match.player2Id].includes(me.id)) {
+      return reply('この試合の選手だけが押せます。');
+    }
+    const first = await rpc(env, 'bot_claim_notice', {
+      p_tournament_id: id, p_kind: 'dispute', p_target: matchId,
+    });
+    return first ? replyPublic(disputeMessage(t, match, me.id)) : reply('もう運営に伝えてあります。');
+  },
+
+  // --- 不戦勝 ---
+
+  async absent({ env, i, id }) {
+    const t = await findTournament(env, id);
+    const { match, me, opponent } = currentMatch(t, user(i).id);
+    const requestId = await rpc(env, 'bot_request_walkover', {
+      p_tournament_id: id, p_match_id: match.id, p_discord_id: user(i).id,
+    });
+    return replyPublic(walkoverMessage(t, requestId, me, opponent));
+  },
+
+  woyes: (ctx) => resolveWalkover(ctx, true),
+  wono: (ctx) => resolveWalkover(ctx, false),
+
+  // --- 終わり ---
+
+  async finish({ env, i, id, later }) {
+    await rpc(env, 'bot_finish_tournament', { p_tournament_id: id, p_discord_id: user(i).id });
+    later(progress(env, id));
+    return reply('結果を確定しました。まもなく結果発表が出ます。');
+  },
 };
+
+async function loadAsOrganizer(env, i, id) {
+  await rpc(env, 'bot_organizer', { p_tournament_id: id, p_discord_id: user(i).id });
+  const t = await findTournament(env, id);
+  if (!t) throw new UserError('この大会は、もうありません。');
+  return t;
+}
+
+async function resolveWalkover({ env, i, id, args: [requestId], later }, approve) {
+  const t = await loadAsOrganizer(env, i, id);
+  await rpc(env, 'bot_resolve_walkover', {
+    p_request_id: requestId, p_discord_id: user(i).id, p_approve: approve,
+  });
+  const request = t.walkovers.find((x) => x.id === requestId);
+  if (approve) later(announceResult(env, id, request.match_id));
+  else later(send(env, t, walkoverDeniedMessage(t, request.requester_id)).catch(console.error));
+  return update(`**${escapeMarkdown(nameOf(t, request.requester_id))}** の不戦勝を${approve ? '認めました' : '認めませんでした'}。`);
+}
+
+// 結果をチャンネルに出し、回戦が終わっていれば次へ進める。投稿に失敗しても結果は入っている
+async function announceResult(env, id, matchId) {
+  try {
+    const t = await findTournament(env, id);
+    await send(env, t, resultMessage(env, t, matchId));
+  } catch (err) {
+    console.error(err);
+  }
+  await progress(env, id);
+}
 
 // ---------------------------------------------------------------------------
 // 入力欄の送信
@@ -284,46 +414,4 @@ async function createChannel(env, guildId, t) {
   return discord(env, 'POST', `/guilds/${guildId}/channels`, {
     name: t.name.slice(0, 90), type: 0, parent_id: category.id,
   });
-}
-
-// ---------------------------------------------------------------------------
-// エントリーの投稿
-// ---------------------------------------------------------------------------
-
-function entryMessage(env, t) {
-  const open = t.status === 'recruiting';
-  return {
-    embeds: [{
-      title: escapeMarkdown(t.name),
-      url: siteUrl(env, t.id),
-      color: 0xff6a2b,
-      fields: [
-        { name: '開催日時', value: discordTime(t.date) },
-        { name: 'エントリーの締切', value: `${discordTime(t.entry_deadline)}（${discordTime(t.entry_deadline, 'R')}）` },
-        { name: 'エントリー', value: `${t.entryCount} / ${t.capacity ?? 64}人`, inline: true },
-        { name: '形式', value: `1対1・BO${t.best_of}（決勝はBO${t.final_best_of}）`, inline: true },
-        ...(t.stream_url ? [{ name: '配信', value: t.stream_url }] : []),
-        ...(t.organizerDiscordId ? [{ name: '主催', value: `<@${t.organizerDiscordId}>` }] : []),
-      ],
-    }],
-    components: [row(
-      { ...button('エントリーする', `enter:${t.id}`, SUCCESS), disabled: !open },
-      { ...button('取り消す', `cancel:${t.id}`), disabled: !open },
-      button('名前を変える', 'rename'),
-      linkButton('サイトで見る', siteUrl(env, t.id)),
-      button('運営メニュー', `manage:${t.id}`),
-    )],
-  };
-}
-
-// 投稿の人数を今の数に直す。失敗しても、エントリー自体は済んでいるので止めない
-async function refreshEntryMessage(env, id) {
-  try {
-    const t = await findTournament(env, id);
-    if (!t?.discord?.entry_message_id) return;
-    const path = `/channels/${t.discord.channel_id}/messages/${t.discord.entry_message_id}`;
-    await discord(env, 'PATCH', path, message(entryMessage(env, t)));
-  } catch (err) {
-    console.error(err);
-  }
 }

@@ -45,15 +45,82 @@ export async function findPlayer(env, discordId) {
   return rows[0] ?? null;
 }
 
-// 大会と、いまのエントリー数・Discordのつながり。無ければ null
+// ---------------------------------------------------------------------------
+// 大会の読み込み。参加者・運営・対戦表・送った通知まで、進行に要るものを1回で読む
+// ---------------------------------------------------------------------------
+
+const TOURNAMENT_COLUMNS = 'id,name,date,entry_deadline,capacity,status,stream_url,best_of,final_best_of,'
+  + 'third_place_match,finished_at,brackets(data),bot_notices(kind,target,base_at),'
+  + 'tournament_entries(player_id,placement,entered_at,players(display_name,discord_id)),'
+  + 'tournament_organizers(players(discord_id)),'
+  + 'tournament_rounds(round_index,streamed_match_ids,started_at),'
+  + 'walkover_requests(id,match_id,requester_id,resolved_at),'
+  + 'creator:players!tournaments_created_by_fkey(discord_id)';
+const LINK_COLUMNS = '(channel_id,entry_message_id,channel_deleted_at)';
+
+function toTournament(row) {
+  const {
+    brackets, bot_notices: notices, tournament_entries: entries, tournament_organizers: organizers,
+    tournament_rounds: rounds, walkover_requests: walkovers, discord_tournaments: link, creator, ...rest
+  } = row;
+  return {
+    ...rest,
+    discord: link,
+    organizerDiscordId: creator?.discord_id ?? null,
+    organizers: organizers.map((o) => o.players.discord_id).filter(Boolean),
+    // エントリーした順
+    entrants: entries
+      .sort((a, b) => (a.entered_at < b.entered_at ? -1 : 1))
+      .map((e) => ({
+        id: e.player_id, name: e.players.display_name, discordId: e.players.discord_id, placement: e.placement,
+      })),
+    bracket: brackets?.data ?? null,
+    rounds,
+    walkovers: walkovers.filter((x) => !x.resolved_at),
+    notices: new Set(notices.map((n) => noticeKey(n.kind, n.target, n.base_at))),
+  };
+}
+
+export const noticeKey = (kind, target, baseAt) => `${kind}|${target}|${baseAt}`;
+
+// 無ければ null
 export async function findTournament(env, id) {
   const rows = await request(env, `tournaments?id=eq.${encodeURIComponent(id)}`
-    + '&select=id,name,date,entry_deadline,capacity,status,stream_url,best_of,final_best_of,'
-    + 'tournament_entries(count),discord_tournaments(channel_id,entry_message_id),'
-    + 'creator:players!tournaments_created_by_fkey(discord_id)');
-  if (!rows[0]) return null;
-  const { tournament_entries: entries, discord_tournaments: discord, creator, ...tournament } = rows[0];
-  return {
-    ...tournament, entryCount: entries[0].count, discord, organizerDiscordId: creator?.discord_id ?? null,
-  };
+    + `&select=${TOURNAMENT_COLUMNS},discord_tournaments${LINK_COLUMNS}`);
+  return rows[0] ? toTournament(rows[0]) : null;
+}
+
+// 定期処理で見る大会: 募集中・進行中と、終わって1日以内（結果の発表がまだかもしれない）
+export async function activeTournaments(env, now) {
+  const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+  const rows = await request(env, `tournaments?select=${TOURNAMENT_COLUMNS},discord_tournaments!inner${LINK_COLUMNS}`
+    + '&discord_tournaments.channel_deleted_at=is.null'
+    + `&or=(status.in.(recruiting,running),and(status.eq.finished,finished_at.gte.${since}))&order=date`);
+  return rows.map(toTournament);
+}
+
+// 送れなかった通知の記録を消し、次の定期処理で送り直せるようにする
+export function releaseNotice(env, tournamentId, kind, target, baseAt) {
+  const eq = (v) => `eq.${encodeURIComponent(v)}`;
+  return request(env, `bot_notices?tournament_id=${eq(tournamentId)}&kind=${eq(kind)}`
+    + `&target=${eq(target)}&base_at=${eq(baseAt)}`, { method: 'DELETE' });
+}
+
+// ランキングの計算に使う、全大会と全試合
+export async function loadRankingData(env) {
+  const [tournaments, matches] = await Promise.all([
+    allRows(env, 'tournaments?select=id,match_type,ranking_opt_in,stream_url,weight,tournament_entries(count)'),
+    allRows(env, 'matches?select=id,tournament_id,winner_id,loser_id&winner_id=not.is.null'),
+  ]);
+  return { tournaments, matches };
+}
+
+// Supabaseが1回に返すのは1000行まで。超えるぶんは続きを読む
+async function allRows(env, path) {
+  const rows = [];
+  for (;;) {
+    const page = await request(env, `${path}&order=id&limit=1000&offset=${rows.length}`);
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
 }

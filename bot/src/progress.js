@@ -1,0 +1,153 @@
+// 大会を時刻と結果に合わせて進める（締切・案内・回戦・催促・結果発表）。
+//
+// 1分ごとの定期処理と、結果が入った直後の両方から呼ばれる。どちらも「いまの状態を見て、
+// まだ送っていない案内を送る」だけなので、重なっても、途中で失敗しても、次の回で追いつく。
+
+import { rpc, findTournament, activeTournaments, releaseNotice, noticeKey } from './db.js';
+import { discord, message } from './discord.js';
+import { allDecided, buildBracket, findMatch, nextRound, openMatches } from './bracket.js';
+import {
+  entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
+  remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage,
+} from './messages.js';
+
+const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
+const PRESTART = 30 * 60 * 1000;
+const ALWAYS = '-infinity'; // 大会で1度きりの案内（やり直しの基準になる時刻が無い）
+
+// Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
+// 超えると途中で止まるので、1回に進める量を抑えて残りは次の1分に回す
+const MAX_BUSY = 3;
+const MAX_REMINDERS = 20;
+
+export async function tick(env, now = new Date()) {
+  const list = await activeTournaments(env, now);
+  let busy = 0;
+  for (const t of list) {
+    if (busy >= MAX_BUSY) return;
+    try {
+      if (await advance(env, t, now)) busy += 1;
+    } catch (err) {
+      console.error(t.id, err); // 1つの大会の失敗で、ほかの大会を止めない
+    }
+  }
+  if (!busy) await remind(env, list);
+}
+
+export async function progress(env, id) {
+  try {
+    const t = await findTournament(env, id);
+    if (t?.discord && !t.discord.channel_deleted_at) await advance(env, t, new Date());
+  } catch (err) {
+    console.error(id, err); // 次の定期処理でやり直される
+  }
+}
+
+// 何か進めたら true
+async function advance(env, t, now) {
+  if (t.status === 'recruiting') return new Date(t.entry_deadline) <= now && close(env, t);
+  if (t.status === 'finished') return notify(env, t, 'finished', '', t.finished_at, finishedMessage);
+  if (!t.bracket) return false;
+
+  let did = false;
+  const started = t.rounds.filter((r) => r.started_at);
+  const date = new Date(t.date);
+
+  if (!started.length) {
+    did = await notify(env, t, 'bracket', '', ALWAYS, bracketMessage) || did;
+    if (now >= date - PRESTART && now < date) {
+      did = await notify(env, t, 'prestart', '', t.date, prestartMessage) || did;
+    }
+  }
+  for (const round of started) {
+    if (openMatches(t.bracket, round.round_index).length) {
+      did = await notify(env, t, 'round', String(round.round_index), round.started_at,
+        () => roundMessage(env, t, round)) || did;
+    }
+  }
+  const next = nextRound(t);
+  if (next !== null && now >= date) {
+    did = await notify(env, t, 'ready', String(next), ALWAYS, () => readyMessage(env, t, next)) || did;
+  }
+  if (allDecided(t)) did = await notify(env, t, 'decided', '', ALWAYS, decidedMessage) || did;
+  return did;
+}
+
+// 締め切って対戦表を作る
+async function close(env, t) {
+  if (t.entrants.length < 2) {
+    const sent = await notify(env, t, 'too_few', '', t.entry_deadline, tooFewMessage);
+    if (sent) await refreshEntryMessage(env, t.id);
+    return sent;
+  }
+  const { seeds, bracket } = await buildBracket(env, t);
+  // 表を作る間にエントリーが動いていたら失敗する。次の1分で作り直す
+  await rpc(env, 'bot_start_tournament', { p_tournament_id: t.id, p_seeds: seeds, p_bracket: bracket });
+  await refreshEntryMessage(env, t.id);
+  await progress(env, t.id);
+  return true;
+}
+
+// 開始から20分で選手に、30分で運営に知らせる。同じ大会のぶんは1つの投稿にまとめる
+async function remind(env, list) {
+  const due = (await rpc(env, 'bot_due_reminders', {})).slice(0, MAX_REMINDERS);
+  for (const t of list) {
+    for (const [kind, build] of [['remind_players', remindPlayersMessage], ['remind_organizers', remindOrganizersMessage]]) {
+      const rows = due.filter((d) => d.tournament_id === t.id && d.kind === kind);
+      if (!rows.length) continue;
+      try {
+        await post(env, t, rows.map((d) => [kind, d.match_id, d.started_at]),
+          (claimed) => build(env, t, claimed.map(([, matchId]) => findMatch(t.bracket, matchId))));
+      } catch (err) {
+        console.error(t.id, err);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 案内の投稿。先に「送る権利」を取り、取れたものだけを送る（二重に送らないため）
+// ---------------------------------------------------------------------------
+
+async function notify(env, t, kind, target, baseAt, build) {
+  if (t.notices.has(noticeKey(kind, target, baseAt))) return false;
+  return post(env, t, [[kind, target, baseAt]], () => build(env, t));
+}
+
+async function post(env, t, notices, build) {
+  const claimed = [];
+  try {
+    for (const notice of notices) {
+      const [kind, target, baseAt] = notice;
+      const mine = await rpc(env, 'bot_claim_notice', {
+        p_tournament_id: t.id, p_kind: kind, p_target: target, p_base_at: baseAt,
+      });
+      if (mine) claimed.push(notice);
+    }
+    if (!claimed.length) return false;
+    await send(env, t, build(claimed));
+    return true;
+  } catch (err) {
+    // チャンネルが手で消されていたら、送り直しても届かないのであきらめる
+    if (err.code !== UNKNOWN_CHANNEL) {
+      await Promise.all(claimed.map((notice) => releaseNotice(env, t.id, ...notice)));
+    }
+    throw err;
+  }
+}
+
+export function send(env, t, payload) {
+  return discord(env, 'POST', `/channels/${t.discord.channel_id}/messages`, message(payload));
+}
+
+// エントリーの投稿を今の状態に直す。失敗しても、エントリー自体は済んでいるので止めない
+export async function refreshEntryMessage(env, id) {
+  try {
+    const t = await findTournament(env, id);
+    if (!t?.discord?.entry_message_id) return;
+    const path = `/channels/${t.discord.channel_id}/messages/${t.discord.entry_message_id}`;
+    await discord(env, 'PATCH', path, message(entryMessage(env, t)));
+  } catch (err) {
+    console.error(err);
+  }
+}
