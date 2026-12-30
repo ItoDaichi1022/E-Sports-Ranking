@@ -6,7 +6,7 @@ import {
   addNotices, releaseNotice, rpc, findTournament, UserError, ALWAYS,
 } from './db.js';
 import {
-  discord, reply, update, thinking, editReply, modal, modalValues, user, button, row, userSelect, escapeMarkdown,
+  discord, reply, update, editReply, modal, modalValues, user, button, row, userSelect, escapeMarkdown,
   PRIMARY, DANGER,
 } from './discord.js';
 import { discordTime } from './dates.js';
@@ -20,7 +20,8 @@ import {
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
 import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
-import { readTournamentRules, rulesModal, saveRules } from './rules.js';
+import { readTournamentRules, rulesText, saveRules } from './rules.js';
+import { sheet, readSheet, settingsOf } from './sheet.js';
 import { reviewRules } from './review.js';
 import {
   channelsOf, emptiedCategories, findPlaces, listChannels, memberRoleOf, renameChannels, setMember, setOrganizerAccess,
@@ -81,10 +82,41 @@ export const buttons = {
 
   async rules({ env, i, id }) {
     const [t, channels] = await Promise.all([load(env, i, id), listChannels(env, i.guild_id)]);
-    return rulesModal(t, (await readTournamentRules(env, i, t, channels))?.text);
+    const now = await readTournamentRules(env, i, t, channels);
+    const locked = t.status !== 'recruiting';
+    return reply(sheet({
+      id,
+      locked,
+      texts: now?.texts ?? {},
+      choices: {
+        best_of: String(t.best_of),
+        final_best_of: String(t.final_best_of),
+        // 以前の形の大会では「なし」が初期値のままかもしれないので、選び直してもらう
+        ...(t.third_place_match || locked || now?.isNew ? { third_place_match: String(t.third_place_match) } : {}),
+        disconnect: now?.disconnect,
+      },
+    }));
+  },
+  async saverules({ env, i, id, later }) {
+    const before = await load(env, i, id);
+    const now = readSheet(i);
+    const settings = settingsOf(now.choices);
+    const changed = Object.keys(settings).filter((key) => settings[key] !== before[key]);
+    if (!now.locked && changed.length) {
+      try {
+        await rpc(env, 'bot_update_tournament', {
+          p_tournament_id: id, p_discord_id: user(i).id, p_settings: Object.fromEntries(changed.map((key) => [key, settings[key]])),
+        });
+      } catch (err) {
+        if (err instanceof UserError) return update(sheet({ id, ...now, warning: err.message }));
+        throw err;
+      }
+    }
+    later(applyRules(env, i, id, now));
+    return update('ルールを変えています…');
   },
 
-  // はい・いいえで決まる設定の切り替え
+  // はい・いいえで決まる設定の切り替え（3位決定戦は、ルールの投稿とそろえるため「ルールを変える」で選ぶ）
   async toggle({ env, i, id, args: [key, value] }) {
     await rpc(env, 'bot_update_tournament', {
       p_tournament_id: id, p_discord_id: user(i).id, p_settings: { [key]: value === 'true' },
@@ -411,19 +443,13 @@ function waitingMatch(t, matchId) {
 const NEEDS_CONFIRM = '55006'; // bot_set_result が「先の試合も消える」ときに返す番号
 
 function settingsMenu(t) {
-  const toggles = [];
-  if (t.status === 'recruiting') {
-    toggles.push(button(t.third_place_match ? '3位決定戦をなしにする' : '3位決定戦をありにする',
-      `toggle:${t.id}:third_place_match:${!t.third_place_match}`));
-  }
-  toggles.push(button(t.ranking_opt_in ? 'ランキングに入れない' : 'ランキングに入れる',
-    `toggle:${t.id}:ranking_opt_in:${!t.ranking_opt_in}`));
   return {
-    content: `${bold(t.name)}\n3位決定戦: ${t.third_place_match ? 'あり（4人以上のとき）' : 'なし'}\n`
-      + `ランキング: ${t.ranking_opt_in ? '入れる（16人以上で、YouTubeで配信したとき）' : '入れない'}`,
+    content: `${bold(t.name)}\n`
+      + `ランキング: ${t.ranking_opt_in ? '入れる（16人以上で、YouTubeで配信したとき）' : '入れない'}\n`
+      + '試合の本数や3位決定戦は、運営メニューの「ルールを変える」から変えられます。',
     components: [row(
       button(t.status === 'recruiting' ? '大会名・日時・定員・配信を変える' : '大会名・配信を変える', `edit:${t.id}`, PRIMARY),
-      ...toggles,
+      button(t.ranking_opt_in ? 'ランキングに入れない' : 'ランキングに入れる', `toggle:${t.id}:ranking_opt_in:${!t.ranking_opt_in}`),
     )],
   };
 }
@@ -477,25 +503,29 @@ export const modals = {
     return reply('大会の情報を変えました。');
   },
 
-  async rules({ env, i, id, later }) {
-    const t = await load(env, i, id);
-    const text = modalValues(i).rules.trim();
-    if (!text) return reply('ルールが空です。');
-    later(saveRules(env, i, t, text).then(async (channelId) => {
-      await quietly(send(env, t, 'news', rulesNotice(channelId)));
-      await editReply(env, i, `ルールを変えました。 → <#${channelId}>\nAIが点検して、迷いそうなところを「運営連絡」に出します。`);
-      await quietly(reviewRules(env, t, text));
-    }).catch((err) => {
-      console.error(err);
-      // 書いた文章が消えてしまわないように返す
-      return editReply(env, i, {
-        content: 'ルールを変えられませんでした。下の文章をコピーして、少し待ってからもう一度試してください。',
-        embeds: [{ description: text }],
-      });
-    }));
-    return thinking();
-  },
 };
+
+// ルールの投稿を書き換えて、参加者に知らせる
+async function applyRules(env, i, id, now) {
+  const rules = { disconnect: now.choices.disconnect, texts: now.texts };
+  let t;
+  let channelId;
+  try {
+    t = await findTournament(env, id);
+    channelId = await saveRules(env, i, t, rules);
+  } catch (err) {
+    console.error(err);
+    // 書いた文章が消えてしまわないように、画面を戻す
+    await editReply(env, i, sheet({ id, ...now, warning: 'ルールを変えられませんでした。少し待ってから、もう一度押してください。' }));
+    return;
+  }
+  await quietly(refreshEntryMessage(env, id)); // 「形式」に本数が載っている
+  await quietly(send(env, t, 'news', rulesNotice(channelId)));
+  await editReply(env, i, {
+    content: `ルールを変えました。 → <#${channelId}>\nAIが点検して、迷いそうなところを「運営連絡」に出します。`, embeds: [], components: [],
+  });
+  await quietly(reviewRules(env, t, rulesText(t, rules)));
+}
 
 async function afterEdit(env, i, id, settings) {
   await refreshEntryMessage(env, id);

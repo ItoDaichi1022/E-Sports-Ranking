@@ -2,7 +2,6 @@
 
 import { reply, button, row, modal, PRIMARY } from './discord.js';
 import { parseJstDate, jstText } from './dates.js';
-import { RULES_FIELD } from './rules.js';
 
 const FIELDS = [
   { id: 'name', label: '大会名', max_length: 80, placeholder: '例: 第1回 IgniteArena杯' },
@@ -21,11 +20,9 @@ const FIELDS = [
   },
 ];
 
-// Discordの入力欄は5つまで。作るときは、あとからでも足せる配信のURLの代わりにルールを聞く
-const CREATE_FIELDS = [...FIELDS.filter((f) => f.id !== 'stream'), { ...RULES_FIELD, required: false }];
-
-export function createModal(values = { deadline: '18:00' }) {
-  return modal('create', '大会を作る', CREATE_FIELDS.map((f) => ({ ...f, value: values[f.id] })));
+// 大会を作る画面。again は、次の画面（sheet.js）から直しに戻ったとき
+export function createModal(values = { deadline: '18:00' }, again = false) {
+  return modal(again ? 'create:again' : 'create', '大会を作る', FIELDS.map((f) => ({ ...f, value: values[f.id] })));
 }
 
 // 締め切ったあとに変えられるのは、大会名と配信のURLだけ（bot_update_tournament と同じ）
@@ -58,6 +55,7 @@ export function readSettings(input, now = new Date()) {
     date: date.toISOString(),
     entry_deadline: deadline.toISOString(),
     capacity: cleanCapacity(input.capacity),
+    stream_url: input.stream ?? '',
   };
 }
 
@@ -84,25 +82,24 @@ export function readChanges(t, input, now = new Date()) {
   return settings;
 }
 
-// 間違いを伝える。打ち直しにならないよう、入力した内容を添えて「直す」ボタンを付ける
+// 入力した内容。打ち直しにならないように、投稿に残しておく
+export const inputEmbed = (input) => ({
+  title: '入力した内容',
+  fields: FIELDS.filter((f) => f.id in input).map((f) => ({ name: f.label, value: input[f.id] || '（空）' })),
+});
+
+// 間違いを伝える。入力した内容を添えて「直す」ボタンを付ける
 export function inputProblem(text, input, retryId) {
   return reply({
     content: `⚠️ ${text}`,
-    embeds: [{
-      title: '入力した内容',
-      fields: FIELDS.filter((f) => f.id in input).map((f) => ({ name: f.label, value: input[f.id] || '（空）' })),
-    }, ...(input.rules?.trim() ? [{ title: RULES_FIELD.label, description: input.rules }] : [])],
+    embeds: [inputEmbed(input)],
     components: [row(button('入力を直す', retryId, PRIMARY))],
   });
 }
 
 // 上の投稿から、入力した内容を取り出す
 export function previousInput(interaction) {
-  const [settings, rules] = interaction.message.embeds;
-  return {
-    ...Object.fromEntries((settings?.fields ?? []).map((shown) => [
-      FIELDS.find((f) => f.label === shown.name).id, shown.value === '（空）' ? '' : shown.value,
-    ])),
-    rules: rules?.description ?? '',
-  };
+  const fields = interaction.message.embeds[0]?.fields ?? [];
+  return Object.fromEntries(FIELDS.map((f) => [f.id, fields.find((x) => x.name === f.label)?.value ?? ''])
+    .map(([id, value]) => [id, value === '（空）' ? '' : value]));
 }

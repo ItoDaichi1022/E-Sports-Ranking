@@ -2491,7 +2491,7 @@ create trigger tournaments_finished_at_trigger
 
 -- 大会の設定を確かめて、渡された項目だけを差し替えた行を返す（保存はしない）。
 -- 作成と編集で同じ確認を通すため、ここにまとめてある。
--- 項目: name, date, entry_deadline, capacity, stream_url, third_place_match, ranking_opt_in
+-- 項目: name, date, entry_deadline, capacity, stream_url, best_of, final_best_of, third_place_match, ranking_opt_in
 -- 日時は時差つきのISO形式だけ受け付ける（時差が無いと9時間ずれて保存されるため）。
 create or replace function bot_apply_settings(p_t tournaments, p_settings jsonb) returns tournaments
   language plpgsql
@@ -2536,6 +2536,12 @@ begin
           raise exception '配信元は https:// から始まるURLで入力してください。'
             using errcode = 'check_violation';
         end if;
+      when 'best_of', 'final_best_of' then
+        -- 9本勝負は、ボットの結果のボタンが1列に収まらない
+        if v is null or v !~ '^[1357]$' then
+          raise exception '試合の本数は、BO1・BO3・BO5・BO7から選んでください。' using errcode = 'check_violation';
+        end if;
+        if k = 'best_of' then p_t.best_of := v::int; else p_t.final_best_of := v::int; end if;
       when 'third_place_match' then p_t.third_place_match := coalesce(v::boolean, false);
       when 'ranking_opt_in'    then p_t.ranking_opt_in    := coalesce(v::boolean, true);
       else
@@ -2585,6 +2591,8 @@ declare
 begin
   perform bot_check_open_limit(v_me);
 
+  v_t.best_of           := 3;
+  v_t.final_best_of     := 5;
   v_t.third_place_match := false;
   v_t.ranking_opt_in    := true;
   v_t.capacity          := 64;
@@ -2593,9 +2601,9 @@ begin
     raise exception '大会名・開催日時・締切を入力してください。' using errcode = 'check_violation';
   end if;
 
-  insert into tournaments (name, date, entry_deadline, capacity, stream_url,
+  insert into tournaments (name, date, entry_deadline, capacity, stream_url, best_of, final_best_of,
                            third_place_match, ranking_opt_in, match_type, status, created_by)
-    values (v_t.name, v_t.date, v_t.entry_deadline, v_t.capacity, v_t.stream_url,
+    values (v_t.name, v_t.date, v_t.entry_deadline, v_t.capacity, v_t.stream_url, v_t.best_of, v_t.final_best_of,
             v_t.third_place_match, v_t.ranking_opt_in, '1v1', 'draft', v_me)
     returning id into v_t.id;
   -- サイトから作ると tournaments_add_creator_organizer が入れるが、ボットには
@@ -2649,8 +2657,8 @@ begin
     raise exception 'チーム戦の大会はDiscordでは編集できません。' using errcode = 'check_violation';
   end if;
   if v_t.status not in ('draft', 'recruiting')
-     and p_settings ?| array['date', 'entry_deadline', 'capacity', 'third_place_match'] then
-    raise exception '開催日時・締切・定員・三位決定戦は、募集中だけ変えられます。'
+     and p_settings ?| array['date', 'entry_deadline', 'capacity', 'best_of', 'final_best_of', 'third_place_match'] then
+    raise exception '開催日時・締切・定員・試合の本数・3位決定戦は、募集中だけ変えられます。'
       using errcode = 'check_violation';
   end if;
 
@@ -2664,6 +2672,7 @@ begin
   update tournaments set
       name = v_t.name, date = v_t.date, entry_deadline = v_t.entry_deadline,
       capacity = v_t.capacity, stream_url = v_t.stream_url,
+      best_of = v_t.best_of, final_best_of = v_t.final_best_of,
       third_place_match = v_t.third_place_match, ranking_opt_in = v_t.ranking_opt_in
     where id = p_tournament_id;
 end;

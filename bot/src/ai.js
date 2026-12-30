@@ -38,16 +38,29 @@ const thirdPlaceText = (t) => {
   return t.status === 'recruiting' ? '' : '\n3位決定戦: なし';
 };
 
-export const settingsText = (t) => `大会名: ${t.name}
+const wins = (bestOf) => `BO${bestOf}（${(bestOf + 1) / 2}本先取）`;
+
+// ルールに試合の本数があるのに、決勝のことが書いていない。設定では決勝だけ本数が違う（初期値はBO5）ので、
+// 「2勝で決着」が決勝にも当てはまるつもりなのか、読んだだけでは分からない
+export function missesFinal(t, rules) {
+  if (t.best_of === t.final_best_of) return false;
+  const plain = rules.normalize('NFKC').replace(/[^\S\n]/g, '').replace(/準々?決勝/g, '');
+  const count = /bo\d|\d本(先取|勝負)|\d勝|\d先/i;
+  return count.test(plain) && !plain.split(/[\n。]/).some((line) => line.includes('決勝') && count.test(line));
+}
+
+export const settingsText = (t, rules = '') => `大会名: ${t.name}
 開催日時: ${jstText(t.date)}（日本時間）
 エントリーの締切: ${jstText(t.entry_deadline)}（日本時間）
 定員: ${t.capacity ?? 64}人
-形式: 1対1のトーナメント。BO${t.best_of}（${(t.best_of + 1) / 2}本先取）、決勝はBO${t.final_best_of}（${(t.final_best_of + 1) / 2}本先取）${thirdPlaceText(t)}
+形式: 1対1のトーナメント
+1回戦から準決勝まで: ${wins(t.best_of)}
+決勝: ${missesFinal(t, rules) ? '本数は運営に確認中で、まだ答えられない' : wins(t.final_best_of)}${thirdPlaceText(t)}
 配信のURL: ${t.stream_url ?? 'まだ決まっていない'}`;
 
 // 抜き出した文が本当に元の文章にあるか。空白・記号・全角半角の違いは見ない
 const plain = (text) => String(text ?? '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '');
 export function isWritten(quote, source) {
   const q = plain(quote);
-  return q.length >= 4 && plain(source).includes(q);
+  return q.length >= 3 && plain(source).includes(q);
 }

@@ -2,7 +2,7 @@
 //
 // 書き足すかどうかは運営が決める。点検に失敗しても、大会はそのまま進められる。
 
-import { runAI, settingsText, isWritten } from './ai.js';
+import { runAI, settingsText, isWritten, missesFinal } from './ai.js';
 import { send } from './progress.js';
 import { reviewMessage } from './messages.js';
 
@@ -19,7 +19,7 @@ const SYSTEM = `あなたはゲーム大会のルールの点検係です。参�
 挙げないもの:
 - <ルール>か<設定>にはっきり書いてあること
 - 書き方の好み、誤字、賞金の金額などの良し悪し
-- 3位決定戦のこと（別に確かめている）
+- 3位決定戦と、決勝の本数のこと（別に確かめている）
 
 それぞれについて:
 - quote: もとになる文を、<ルール>から一字も変えずに抜き出す。
@@ -47,7 +47,7 @@ export async function reviewRules(env, t, rules) {
   try {
     const out = await runAI(env, {
       system: SYSTEM,
-      user: `<設定>\n${settingsText(t)}\n</設定>\n\n<ルール>\n${rules}\n</ルール>`,
+      user: `<設定>\n${settingsText(t, rules)}\n</設定>\n\n<ルール>\n${rules}\n</ルール>`,
       schema: SCHEMA,
       timeout: TIMEOUT,
       maxTokens: 1500,
@@ -57,8 +57,9 @@ export async function reviewRules(env, t, rules) {
     console.error(err);
   }
   const thirdPlace = missesThirdPlace(t, rules);
-  if (!points && !thirdPlace) return;
-  await send(env, t, 'staff', reviewMessage(t, points ?? [], thirdPlace));
+  const final = missesFinal(t, rules);
+  if (!points && !thirdPlace && !final) return;
+  await send(env, t, 'staff', reviewMessage(t, points ?? [], { thirdPlace, final }));
 }
 
 // ルールに「3位」とあるのに、設定が「なし」のまま。対戦表に3位決定戦ができないので、AIに頼らず必ず知らせる

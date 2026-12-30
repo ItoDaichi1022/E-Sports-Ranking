@@ -424,18 +424,20 @@ export const walkoverDeniedMessage = (t, requesterId) => ({
 // ルール（rules.js）と質問（questions.js）
 // ---------------------------------------------------------------------------
 
+// 以前の形の大会にだけある投稿
 const NO_RULES = 'ルールはまだ書かれていません。運営メニューの「ルールを変える」から書けます。';
 const RULES_TITLE = '大会のルール';
-// ルールの文章は description に入れる（rules.js がそこから読み戻す）
-export const rulesMessage = (text) => (text ? {
+// ルールは埋め込みの項目に入れる（rules.js がそこから読み戻す）
+// embeds は rules.js が作る。1つ目には必ず、選んだ内容が入っている
+export const rulesMessage = (embeds) => ({
   content: '',
-  embeds: [{
-    title: RULES_TITLE,
-    description: text,
+  embeds: embeds.map((e, n) => ({
+    ...e,
+    ...(n === 0 ? { title: RULES_TITLE } : {}),
     color: COLOR,
-    footer: { text: '変えるときは、運営メニューの「ルールを変える」から。わからないことは「質問・意見」に書くと、AIがこれを読んで答えます' },
-  }],
-} : { content: NO_RULES, embeds: [] });
+    ...(n === embeds.length - 1 ? { footer: { text: '変えるときは、運営メニューの「ルールを変える」から。わからないことは「質問・意見」に書くと、AIがこれを読んで答えます' } } : {}),
+  })),
+});
 export const isRulesMessage = (post) => post.content === NO_RULES || post.embeds[0]?.title === RULES_TITLE;
 
 export const rulesNotice = (channelId) => `📖 **ルールが変わりました。** → <#${channelId}>`;
@@ -444,15 +446,17 @@ export const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…
 const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
 
 // どちらも、質問への返信として出す
-export const answerMessage = ({ answer, quote, channelId }) => ({
+export const answerMessage = ({ answer, quotes, channelId, told }) => ({
   content: `${escapeMarkdown(cut(answer, 500))}\n\n`
-    + `> 根拠: ${oneLine(quote, 200)}\n`
+    + `${quotes.map((q) => `> 根拠: ${oneLine(q, 150)}\n`).join('')}`
+    + (told ? 'ルールに書いていないことは、**運営に伝えました。** ここで返事を待っていてください。\n' : '')
     + `-# AIの回答です。間違うこともあるので、<#${channelId}> も確かめてください。最後は運営の判断が優先です。`,
 });
 
 // 答えられなかった理由。[本人に, 運営に]
 const PROBLEMS = {
   unknown: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルールに、はっきりした答えがありませんでした。'],
+  partial: ['', 'ルールから分かるところは、AIが答えました。足りないところを教えてあげてください。'],
   norules: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルールがまだ書かれていません。'],
   noaccess: ['いまAIが答えられません。', 'ボットに、ルール用チャンネルを見る権限がありません。'],
   empty: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルール用チャンネルの文字を読めませんでした（画像の文字は読めません）。'],
@@ -466,7 +470,7 @@ export const unansweredMessage = (problem) => ({
 
 // post は質問の書き込み
 export const askOrganizersMessage = (t, guildId, post, text, { problem, reason }) => ({
-  content: `${organizerMentions(t)} ❓ **AIが答えられませんでした。** <@${post.author.id}> さんの質問です。 → <#${post.channel_id}>\n${
+  content: `${organizerMentions(t)} ❓ **${problem === 'partial' ? 'AIが一部だけ答えました。' : 'AIが答えられませんでした。'}** <@${post.author.id}> さんの質問です。 → <#${post.channel_id}>\n${
     text ? `${quoted(cut(text, 300))}\n` : ''}${PROBLEMS[problem][1]}\n${reason ? `AIのメモ: ${oneLine(reason, 300)}\n` : ''}`
     + '質問に「返信」して答えてください。ルールにも書き足しておくと、次からはAIが答えます。',
   ...notifyOnly(organizerIds(t)),
@@ -477,12 +481,15 @@ export const askOrganizersMessage = (t, guildId, post, text, { problem, reason }
 });
 
 // ルールの点検の結果。points は { quote, problem, example }（review.js）
-export const reviewMessage = (t, points, thirdPlace) => {
+export const reviewMessage = (t, points, { thirdPlace, final }) => {
   const items = [
     ...(thirdPlace ? ['**3位決定戦をするかどうか**\n'
       + 'ルールに「3位」とありますが、設定では3位決定戦が「なし」です。このままだと、対戦表に3位決定戦ができません。\n'
-      + '・する: 締切までに、「運営メニュー」→「大会を編集」で「3位決定戦をありにする」を押す\n'
-      + '・しない: ルールに「3位決定戦はありません」と書き足す'] : []),
+      + '・する: 締切までに、「ルールを変える」で「3位決定戦: する」を選ぶ\n'
+      + '・しない: 同じところで「3位決定戦: しない」を選ぶ'] : []),
+    ...(final ? ['**決勝は何本先取か**\n'
+      + `ルールに試合の本数がありますが、決勝のことが書いてありません。設定では、決勝だけBO${t.final_best_of}（${(t.final_best_of + 1) / 2}本先取）です。\n`
+      + '「ルールを変える」で、決勝の本数を選んでください。'] : []),
     ...points.map((p) => `「${oneLine(p.quote, 80)}」\n${oneLine(p.problem, 130)}${
       p.example?.trim() ? `\n書き足す例: ${oneLine(p.example, 130)}` : ''}`),
   ];
