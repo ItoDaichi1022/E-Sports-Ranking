@@ -17,6 +17,7 @@ import {
 import { findPlaces } from './channels.js';
 import { openRooms, setRoomId, MAX_ROOMS } from './rooms.js';
 import { cleanup } from './cleanup.js';
+import { answerQuestions } from './questions.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
 const MINUTE = 60 * 1000;
@@ -33,6 +34,7 @@ const PLACE = {
 // 超えると途中で止まるので、1回に進める量を抑えて残りは次の1分に回す
 const MAX_BUSY = 3;
 const MAX_REMINDERS = 16; // 1件で2回やりとりする
+const FEW_REMINDERS = 4; // これより多く催促した回は、質問に答えるのを次の回にする
 
 export async function tick(env, now = new Date()) {
   const list = await activeTournaments(env, now);
@@ -48,8 +50,9 @@ export async function tick(env, now = new Date()) {
     }
   }
   if (busy) return;
-  await remind(env, list, now);
+  const reminded = await remind(env, list, now);
   if (now.getUTCMinutes() === 0) await cleanup(env, now); // 片づけは1時間に1回で足りる
+  else if (reminded <= FEW_REMINDERS) await answerQuestions(env, list, now);
 }
 
 export async function progress(env, id, rooms = MAX_ROOMS) {
@@ -155,7 +158,7 @@ async function close(env, t) {
   return true;
 }
 
-// 開始から20分で選手に（それぞれの試合の部屋で）、30分で運営に（1つの投稿にまとめて）知らせる
+// 開始から20分で選手に（それぞれの試合の部屋で）、30分で運営に（1つの投稿にまとめて）知らせる。催促した試合の数を返す
 async function remind(env, list, now) {
   // 1試合ずつ配信する回戦では、その試合が始まったときから数える（DBは回戦の開始から数える）
   const isDue = (d) => {
@@ -185,6 +188,7 @@ async function remind(env, list, now) {
       console.error(t.id, err);
     }
   }
+  return due.length;
 }
 
 // ---------------------------------------------------------------------------

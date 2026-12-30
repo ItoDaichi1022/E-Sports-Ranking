@@ -14,7 +14,7 @@ import { tick } from './progress.js';
 // スレッドの管理・プライベートスレッドの作成・スレッドでの送信（試合ごとの部屋に要る）
 const PERMISSIONS = [10, 4, 11, 14, 16, 20, 28, 34, 36, 38].reduce((all, bit) => all | (1n << BigInt(bit)), 0n);
 
-// アプリの設定の印。ルール用チャンネルの本文を読むには MESSAGE_CONTENT が要る（/質問）。
+// アプリの設定の印。ルール用チャンネルの本文と、「質問・意見」の書き込みを読むには MESSAGE_CONTENT が要る。
 // 書き換えてよいのは *_LIMITED の3つだけなので、ほかの印は送らない
 const MESSAGE_CONTENT = 1 << 18;
 const MESSAGE_CONTENT_LIMITED = 1 << 19;
@@ -60,7 +60,7 @@ async function setup(env, origin) {
       + `&scope=bot+applications.commands&permissions=${PERMISSIONS}`;
     return page(`準備ができました。${app.bot_public
       ? '<p>⚠️ このボットは、いま誰でも自分のサーバーに入れられます。Discordの開発者ページで Public Bot をオフにしてください。</p>'
-      : ''}${canRead ? '' : '<p>⚠️ ルールの質問に答えるには、Discordの開発者ページの Bot で Message Content Intent をオンにしてください。</p>'
+      : ''}${canRead ? '' : '<p>⚠️ 質問にAIが答えるには、Discordの開発者ページの Bot で Message Content Intent をオンにしてください。</p>'
     }<p><a href="${invite}">ボットをサーバーに入れる</a></p>`);
   } catch (err) {
     console.error(err);

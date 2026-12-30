@@ -10,7 +10,7 @@ import { listChannels, rolesOf } from './channels.js';
 export const RULES_FIELD = {
   id: 'rules',
   label: 'ルール',
-  description: 'エントリーのチャンネルに載り、質問にはAIがこれを読んで答えます',
+  description: 'エントリーのチャンネルに載ります。参加者の質問には、AIがこれを読んで答えます',
   style: 2, // 何行でも書ける欄
   max_length: 4000, // Discordの上限
   placeholder: '例: 切断したら、その試合をやり直します。\n使えるステージは…',

@@ -122,6 +122,12 @@ export function releaseNotice(env, tournamentId, kind, target, baseAt) {
     + `&target=${eq(target)}&base_at=${eq(baseAt)}`, { method: 'DELETE' });
 }
 
+// その種類の、古くなった記録を消す
+export function forgetNotices(env, tournamentId, kind, before) {
+  return request(env, `bot_notices?tournament_id=eq.${tournamentId}&kind=eq.${kind}&sent_at=lt.${before.toISOString()}`,
+    { method: 'DELETE' });
+}
+
 // 案内の記録をまとめて入れる（1回のやりとりで済む）。新しく入った target だけを返す
 export async function addNotices(env, tournamentId, kind, targets, baseAt) {
   const rows = await request(env, 'bot_notices?on_conflict=tournament_id,kind,target,base_at&select=target', {

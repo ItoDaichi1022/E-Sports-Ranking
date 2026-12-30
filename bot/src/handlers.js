@@ -16,7 +16,6 @@ import {
 import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { createModal, readSettings, inputProblem, previousInput } from './settings.js';
 import { setRoomId } from './rooms.js';
-import { ask, QUESTION_MAX } from './questions.js';
 import { postRules } from './rules.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
@@ -30,15 +29,6 @@ export const COMMANDS = [{
   default_member_permissions: '32', // サーバー管理
   contexts: [0], // サーバーの中だけ（ダイレクトメッセージでは使えない）
   integration_types: [0],
-}, {
-  name: '質問',
-  description: '大会のルールについて、AIがルールを読んで答えます',
-  type: 1,
-  contexts: [0],
-  integration_types: [0],
-  options: [{
-    type: 3, name: '内容', description: '例: 切断したらどうなりますか？', required: true, min_length: 2, max_length: QUESTION_MAX,
-  }],
 }];
 
 export async function handle(env, interaction, later) {
@@ -70,19 +60,26 @@ function errorText(err) {
 // コマンド
 // ---------------------------------------------------------------------------
 
-const commands = {
-  質問: ask,
+const MANAGE_SERVER = (1n << 5n) | (1n << 3n); // 「サーバー管理」か「管理者」
 
-  パネル: () => replyPublic({
-    embeds: [{
-      title: '大会を開く',
-      description: '下のボタンから、だれでも大会を開けます。\n'
-        + '専用のチャンネルとエントリーのボタンが自動でできます。\n\n'
-        + '1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
-      color: 0xff6a2b,
-    }],
-    components: [row(button('大会を作る', 'create', PRIMARY), button('名前を変える', 'rename'))],
-  }),
+const commands = {
+  パネル({ i }) {
+    // Discordの側でも止めているが、そちらはサーバーの設定で変えられるので、ここでも確かめる
+    if (!(BigInt(i.member.permissions ?? 0) & MANAGE_SERVER)) {
+      return reply('「サーバー管理」の権限がある人だけが使えます。');
+    }
+    return replyPublic({
+      embeds: [{
+        title: '大会を開く',
+        description: '下のボタンから、だれでも大会を開けます。\n'
+          + '専用のチャンネルとエントリーのボタンが自動でできます。\n'
+          + 'ルールを書いておくと、参加者の質問にはAIがそれを読んで答えます。\n\n'
+          + '1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
+        color: 0xff6a2b,
+      }],
+      components: [row(button('大会を作る', 'create', PRIMARY), button('名前を変える', 'rename'))],
+    });
+  },
 };
 
 const WALKOVER_WAIT = 10 * 60 * 1000;
@@ -313,7 +310,8 @@ async function enter(env, i, id, later) {
   }));
   if (!added) return reply('もうエントリー済みです。チャンネルが見えないときは、少し待ってください。');
   later(refreshEntryMessage(env, id));
-  return reply('エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n出られなくなったら、締切までに「取り消す」を押してください。');
+  return reply('エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n出られなくなったら、締切までに「取り消す」を押してください。\n'
+    + 'わからないことは、「質問・意見」にそのまま書くとAIが答えます。');
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +336,7 @@ async function createTournament(env, i, settings, rules) {
       at[role] = channel.id;
     }
     const intros = introMessages(env, t, at);
-    await discord(env, 'POST', `/channels/${at.entry}/messages`, message(howToMessage));
+    await discord(env, 'POST', `/channels/${at.entry}/messages`, message(howToMessage(at)));
     await postRules(env, at.entry, rules); // エントリーのボタンのすぐ上に来るように、先に出す
     const [post] = await Promise.all([
       discord(env, 'POST', `/channels/${at.entry}/messages`, message({
@@ -358,7 +356,8 @@ async function createTournament(env, i, settings, rules) {
     throw err;
   }
   return {
-    content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>\n`
+    content: `大会を作りました！ → <#${at.entry}>\n運営への連絡: <#${at.staff}>（最初に読んでください）\n`
+      + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。',
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };

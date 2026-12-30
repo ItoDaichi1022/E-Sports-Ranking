@@ -25,7 +25,7 @@ const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
 
 // deny: みんなに禁じること。organizers: そのうち運営に許すこと。
 // members: 参加者のロールを持つ人に許すこと。
-// topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う
+// topic は見分ける印なので、変えると、すでにある大会のチャンネルを見失う。guide はその後ろに付ける説明
 const ROLES = {
   // だれでも見られるお知らせ。参加者だけに関わることは notice に出す
   news: { name: 'お知らせ', topic: '大会のお知らせ', deny: SEND_MESSAGES, organizers: SEND_MESSAGES },
@@ -41,7 +41,7 @@ const ROLES = {
     organizers: VIEW_CHANNEL | MANAGE_THREADS | SEND_IN_THREADS,
     members: VIEW_CHANNEL | SEND_IN_THREADS,
   },
-  question: { name: '質問・意見', topic: '質問と意見' },
+  question: { name: '質問・意見', topic: '質問と意見', guide: '（ここにそのまま書くと、1〜2分でAIが答えます）' },
   staff: {
     name: '運営連絡', topic: '運営への連絡', deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL | SEND_MESSAGES,
   },
@@ -70,14 +70,14 @@ export const createMemberRole = (env, guildId, t) => discord(env, 'POST', `/guil
   { name: roleName(t), permissions: '0', mentionable: true });
 
 export function createChannel(env, i, t, role, category, memberRoleId) {
-  const { name, topic, type = 0, deny, organizers, members } = ROLES[role];
+  const { name, topic, guide = '', type = 0, deny, organizers, members } = ROLES[role];
   const allow = (id, bits) => ({ id, type: 1, allow: String(bits) });
   return discord(env, 'POST', `/guilds/${i.guild_id}/channels`, {
     name,
     type,
     parent_id: category.id,
     position: ROLE_KEYS.indexOf(role),
-    ...(topic ? { topic: topicOf(env, t.id, role) + (role === 'notice' ? ` <@&${memberRoleId}>` : '') } : {}),
+    ...(topic ? { topic: topicOf(env, t.id, role) + guide + (role === 'notice' ? ` <@&${memberRoleId}>` : '') } : {}),
     ...(deny ? {
       permission_overwrites: [
         { id: i.guild_id, type: 0, deny: String(deny) }, // @everyone はサーバーと同じID

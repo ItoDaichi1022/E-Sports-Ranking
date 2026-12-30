@@ -101,8 +101,8 @@ export function swappedMessage(env, t, playerIds) {
   };
 }
 
-// エントリーのチャンネルのいちばん上に置く。参加していない人には見えないチャンネルもあるので、リンクにしない
-export const howToMessage = {
+// エントリーのチャンネルのいちばん上に置く。参加していない人には見えないチャンネルは、リンクにしない
+export const howToMessage = (at) => ({
   embeds: [{
     title: '大会の進め方',
     color: COLOR,
@@ -114,10 +114,11 @@ export const howToMessage = {
       '5. 終わったら、**勝者**が同じ部屋で結果を入力します',
       '6. その回戦の全試合が終わると、次の回戦に進みます',
       '',
-      '試合中に困ったら、試合の部屋の「運営を呼ぶ」を押してください。それ以外は「質問・意見」へどうぞ。',
+      `❓ **わからないことは、<#${at.question}> にそのまま書いてください。** AIがルールを読んで答えます。エントリーの前でも聞けます`,
+      '🆘 試合中に困ったら、試合の部屋の「運営を呼ぶ」を押してください',
     ].join('\n'),
   }],
-};
+});
 
 export const streamUrlMessage = (t) => ({ content: `📺 **配信のURL**\n${t.stream_url}` });
 
@@ -130,18 +131,49 @@ export const introMessages = (env, t, at) => ({
   result: '試合の結果が出るチャンネルです。\n試合が始まると、この中に**対戦する2人だけの部屋（スレッド）**ができて、通知が届きます。'
     + 'ルームIDの共有と結果の報告は、そこでします。',
   notice: `参加者への連絡です。試合の開始と配信台を、ここでお知らせします。**通知が届くようにしておいてください。**\n`
-    + `ルール: <#${at.entry}>　質問: <#${at.question}>`,
-  question: `質問や意見を書くチャンネルです。ルール（<#${at.entry}>）のことは、\`/質問\` と打つとAIが答えます。`,
+    + `ルール: <#${at.entry}>　わからないこと: <#${at.question}> に書くと、AIが答えます`,
+  question: {
+    embeds: [{
+      title: '質問は、ここにそのまま書いてください',
+      color: COLOR,
+      description: [
+        '**1〜2分で、AIが返信します。** コマンドやボタンは要りません。',
+        '',
+        '**たとえば**',
+        '> 切断したらどうなりますか？',
+        '> エントリーは何時までですか？',
+        '',
+        '・AIが答えられないことは、運営に伝わります。運営がここで答えるので、待っていてください',
+        '・AIの返事に続けて聞くときは、その返事に「返信」してください',
+        '・意見や感想も、自由に書いてください',
+        `・ルールの全文は <#${at.entry}> にあります`,
+        '・試合中に急ぐときは、試合の部屋の「運営を呼ぶ」を押してください',
+      ].join('\n'),
+    }],
+  },
   staff: {
     content: '**運営だけに見える**チャンネルです。運営への連絡は、すべてここに届きます。\n'
       + '（配信台を選ぶ案内、不戦勝の申請、「結果が違う」「運営を呼ぶ」、AIが答えられなかった質問、終わっていない試合）',
-    components: [row(button('運営メニュー', `manage:${t.id}`))],
+    embeds: [{
+      title: '参加者の質問には、AIが答えます',
+      color: COLOR,
+      description: [
+        `参加者が <#${at.question}> に書いた質問に、AIが**大会のルール**を読んで返信します。運営がすることは2つだけです。`,
+        '',
+        '1. **ルールをくわしく書いておく。** 書いてあることだけを答えるので、くわしいほど答えられます',
+        `2. **AIが答えられなかった質問に答える。** ここに届くので、<#${at.question}> で返信してください`,
+        '',
+        '運営が書いたものには、AIは返信しません（試すときは、運営でない人に書いてもらってください）。',
+      ].join('\n'),
+    }],
+    components: [row(button('運営メニュー', `manage:${t.id}`), button('ルールを変える', `rules:${t.id}`))],
   },
 });
 
 export const prestartMessage = (env, t, at) => ({
   content: `${everyone(t, at).text}\n`
-    + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。`,
+    + `**まもなく開始です！**（${discordTime(t.date, 't')} 開始）\n対戦表で、最初の相手を確認してください。\n`
+    + `わからないことは、今のうちに <#${at.question}> に書いてください。AIが答えます。`,
   ...everyone(t, at).notify,
   components: [row(bracketButton(env, t))],
 });
@@ -282,6 +314,8 @@ export function roundMessage(env, t, round, at) {
         `1. ${solo ? '順番が来ると、' : ''}<#${at.result}> の中に、**2人だけの部屋**ができます。届いた通知から開いてください`,
         '2. どちらかがルームIDを入力すると、相手に伝わります',
         '3. 終わったら、**勝者**が同じ部屋で結果を入力します',
+        '',
+        `❓ ルールの質問は <#${at.question}> に書くと、AIが答えます。急ぐときは、部屋の「運営を呼ぶ」へ`,
       ].join('\n'),
     }],
     components: [row(bracketButton(env, t))],
@@ -399,39 +433,47 @@ export const rulesMessage = (text) => (text ? {
     title: RULES_TITLE,
     description: text,
     color: COLOR,
-    footer: { text: '変えるときは、運営メニューの「ルールを変える」から。AIはこの投稿を読んで質問に答えます' },
+    footer: { text: '変えるときは、運営メニューの「ルールを変える」から。わからないことは「質問・意見」に書くと、AIがこれを読んで答えます' },
   }],
 } : { content: NO_RULES, embeds: [] });
 export const isRulesMessage = (post) => post.content === NO_RULES || post.embeds[0]?.title === RULES_TITLE;
 
 export const rulesNotice = (channelId) => `📖 **ルールが変わりました。** → <#${channelId}>`;
 
-const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+export const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
 const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
 
-export const answerMessage = (question, { answer, quote, channelId }) => ({
-  content: `**Q. ${oneLine(question, 200)}**\n${escapeMarkdown(cut(answer, 500))}\n\n`
+// どちらも、質問への返信として出す
+export const answerMessage = ({ answer, quote, channelId }) => ({
+  content: `${escapeMarkdown(cut(answer, 500))}\n\n`
     + `> 根拠: ${oneLine(quote, 200)}\n`
     + `-# AIの回答です。間違うこともあるので、<#${channelId}> も確かめてください。最後は運営の判断が優先です。`,
 });
 
+// 答えられなかった理由。[本人に, 運営に]
 const PROBLEMS = {
-  unknown: 'ルールからは、はっきりした答えを見つけられませんでした。',
-  norules: 'ルールがまだ書かれていません（運営メニューの「ルールを変える」から書けます）。',
-  noaccess: 'ボットに、ルール用チャンネルを見る権限がありません。',
-  empty: 'ルール用チャンネルの文字を読めませんでした（画像の文字は読めません）。',
-  quota: '今日AIが答えられる数を使い切りました（毎朝9時に戻ります）。',
-  error: 'いまAIが答えられません。',
+  unknown: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルールに、はっきりした答えがありませんでした。'],
+  norules: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルールがまだ書かれていません。'],
+  noaccess: ['いまAIが答えられません。', 'ボットに、ルール用チャンネルを見る権限がありません。'],
+  empty: ['ルールからは、はっきりした答えを見つけられませんでした。', 'ルール用チャンネルの文字を読めませんでした（画像の文字は読めません）。'],
+  unreadable: ['いまAIが答えられません。', 'ボットに、書き込みの本文を読む許可がありません。サーバーの管理者に、ボットの準備のページを開いてもらってください。'],
+  quota: ['今日AIが答えられる数を使い切りました。', '今日AIが答えられる数を使い切りました（毎朝9時に戻ります）。それまでは、書き込みをそのままお知らせします。'],
+  error: ['いまAIが答えられません。', 'AIがうまく動きませんでした。'],
 };
-export const unansweredMessage = (question, problem, callsOrganizers) => ({
-  content: `**Q. ${oneLine(question, 200)}**\n${PROBLEMS[problem]}${
-    callsOrganizers ? '運営に聞きます。' : '運営に直接聞いてください。'}`,
+export const unansweredMessage = (problem) => ({
+  content: `${PROBLEMS[problem][0]}**運営に伝えました。** ここで返事を待っていてください。`,
 });
 
-export const askOrganizersMessage = (t, askerId, question, channelId) => ({
-  content: `${organizerMentions(t)} ❓ <@${askerId}> さんの質問に、AIが答えられませんでした。 → <#${channelId}>\n${quoted(question)}\n`
-    + '答えは、質問のあったチャンネルに書いてください。',
+// post は質問の書き込み
+export const askOrganizersMessage = (t, guildId, post, text, problem) => ({
+  content: `${organizerMentions(t)} ❓ **AIが答えられませんでした。** <@${post.author.id}> さんの質問です。 → <#${post.channel_id}>\n${
+    text ? `${quoted(cut(text, 300))}\n` : ''}${PROBLEMS[problem][1]}\n`
+    + '質問に「返信」して答えてください。ルールにも書き足しておくと、次からはAIが答えます。',
   ...notifyOnly(organizerIds(t)),
+  components: [row(
+    linkButton('質問を開く', `https://discord.com/channels/${guildId}/${post.channel_id}/${post.id}`),
+    button('ルールを変える', `rules:${t.id}`),
+  )],
 });
 
 // ---------------------------------------------------------------------------

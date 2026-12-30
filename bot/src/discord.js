@@ -43,14 +43,21 @@ export async function discord(env, method, path, body) {
 // ここを通った通知の利用者IDだけが「操作した本人」として信用できる。
 // ---------------------------------------------------------------------------
 
-// 確認に使う公開鍵。自分のアプリの情報から取り、Workerが生きている間は使い回す
+// 自分のアプリの情報（id はボットの利用者IDと同じ）と、確認に使う公開鍵。
+// Workerが生きている間は使い回す
+let app = null;
 let publicKey = null;
+
+export async function loadApp(env) {
+  app ??= await discord(env, 'GET', '/applications/@me');
+  return app;
+}
 
 async function loadPublicKey(env) {
   if (!publicKey) {
-    const app = await discord(env, 'GET', '/applications/@me');
+    const { verify_key: verifyKey } = await loadApp(env);
     publicKey = await crypto.subtle.importKey(
-      'raw', hexToBytes(app.verify_key), { name: 'Ed25519' }, false, ['verify'],
+      'raw', hexToBytes(verifyKey), { name: 'Ed25519' }, false, ['verify'],
     );
   }
   return publicKey;
