@@ -234,16 +234,23 @@ export const noRoomsMessage = (env, t) => ({
   components: [row(button('運営メニュー', `manage:${t.id}`))],
 });
 
+// 呼びかけは参加者のロールで1度だけ。対戦する2人には試合の部屋で届くので、ここでは名前だけを並べる。
+// 配信台の2人だけは、見落とさないように1人ずつメンションする
 export function roundMessage(env, t, round, at) {
   const matches = openMatches(t.bracket, round.round_index);
   const streamed = (m) => round.streamed_match_ids.includes(m.id);
-  const lines = matches.map((m) => `${streamed(m) ? '📺 ' : ''}${m.isThirdPlace ? '3位決定戦: ' : ''}`
-    + `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}`);
+  const lines = matches.map((m) => `${streamed(m) ? '📺 配信台: ' : ''}${m.isThirdPlace ? '3位決定戦: ' : ''}`
+    + (streamed(m) ? `${mention(t, m.player1Id)} vs ${mention(t, m.player2Id)}` : pairText(t, m)));
+  const call = everyone(t, at);
+  const content = `${call.text}\n**${roundLabel(t.bracket, round.round_index)}を開始します！**\n${lines.join('\n')}`;
   const wins = winsNeeded(t, matches[0]);
   return {
-    // Discordの決まりで2000文字まで。32試合でも収まる
-    content: `**${roundLabel(t.bracket, round.round_index)}を開始します！**\n${lines.join('\n')}`.slice(0, 2000),
-    ...notifyOnly(matches.flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))),
+    // Discordの決まりで2000文字まで。長い名前が多いときは、行の切れ目で止める
+    content: content.length > 2000 ? `${content.slice(0, content.lastIndexOf('\n', 1970))}\n…続きは対戦表で確認してください` : content,
+    allowed_mentions: {
+      ...call.notify.allowed_mentions,
+      ...(at.memberRole ? notifyOnly(matches.filter(streamed).flatMap((m) => discordIdsOf(t, [m.player1Id, m.player2Id]))).allowed_mentions : {}),
+    },
     embeds: [{
       color: COLOR,
       description: [
