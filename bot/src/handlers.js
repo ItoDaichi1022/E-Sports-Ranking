@@ -141,9 +141,8 @@ const buttons = {
 
   async enter({ env, i, id, later }) {
     const player = await findPlayer(env, user(i).id);
-    if (!player) return registerModal(i, `enter:${id}`);
-    // ふりがなの欄ができる前に登録した人には、ここで1度だけ聞く
-    if (!player.reading) return modal(`register:enter:${id}`, 'ふりがなの登録', [READING_FIELD]);
+    // 前から登録があっても、ふりがなが無い人には、ここで1度だけ聞く（名前もいっしょに確かめてもらう）
+    if (!player?.reading) return registerModal(i, `enter:${id}`, player);
     return enter(env, i, id, later);
   },
 
@@ -271,8 +270,10 @@ const modals = {
   // 登録したら、元々やろうとしていた操作に続ける。custom_id は「register:次の操作:大会ID」
   async register({ env, i, later }) {
     const [, next, id] = i.data.custom_id.split(':');
-    const { name = '', reading } = modalValues(i); // 登録済みの人に聞くのは、ふりがなだけ
-    await rpc(env, 'bot_register_player', { p_discord_id: user(i).id, p_name: name, p_reading: reading });
+    const { name, reading } = modalValues(i);
+    // bot_register_player は、登録済みの人の名前を変えない
+    const save = await findPlayer(env, user(i).id) ? 'bot_rename_player' : 'bot_register_player';
+    await rpc(env, save, { p_discord_id: user(i).id, p_name: name, p_reading: reading });
     if (next === 'enter') return enter(env, i, id, later);
     if (next === 'create') return reply(sheet({ id: NEW, values: {} }));
     return reply('選手登録ができました。');
@@ -340,9 +341,10 @@ const READING_FIELD = {
   max_length: 64,
 };
 
-function registerModal(i, next) {
-  const name = (i.member.nick ?? user(i).global_name ?? user(i).username).slice(0, 32);
-  return modal(`register:${next}`, 'はじめての選手登録', [{ ...NAME_FIELD, value: name }, READING_FIELD]);
+// player: もう登録がある人（ふりがなだけが無い）
+function registerModal(i, next, player) {
+  const name = player?.display_name ?? (i.member.nick ?? user(i).global_name ?? user(i).username).slice(0, 32);
+  return modal(`register:${next}`, player ? '選手名とふりがなの確認' : 'はじめての選手登録', [{ ...NAME_FIELD, value: name }, READING_FIELD]);
 }
 
 async function enter(env, i, id, later) {
