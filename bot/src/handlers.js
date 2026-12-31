@@ -20,7 +20,7 @@ import { setRoomId } from './rooms.js';
 import { postRules, rulesText, writtenText } from './rules.js';
 import { reviewRules } from './review.js';
 import { openLobby } from './lobby.js';
-import { passGate, readModal, setupModal, setupServer } from './server.js';
+import { boardOf, passGate, readModal, setupModal, setupServer } from './server.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
 } from './channels.js';
@@ -35,7 +35,7 @@ export const COMMANDS = [{
   integration_types: [0],
 }, {
   name: 'サーバー準備',
-  description: '「はじめに」「ルール」「大会掲示板」を作ります。もう一度使うと、文章や設定を直せます（サーバー管理者用）',
+  description: '「はじめに」「ルール」「大会掲示板」「大会を開く」を作ります。もう一度使うと、文章や設定を直せます（サーバー管理者用）',
   type: 1,
   default_member_permissions: '32',
   contexts: [0],
@@ -410,16 +410,24 @@ async function createTournament(env, i, settings, rules, later) {
   const opened = findTournament(env, id);
   later(quietly(opened.then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
   // 大会はもうできているので、募集のお知らせに失敗しても続ける
-  const failed = i.channel_id && await opened.then((t) => openLobby(env, t, i.channel_id)).then(() => false, (err) => {
+  const notice = await announceOpening(env, i, opened).catch((err) => {
     console.error(err);
-    return true;
+    return '⚠️ 募集のお知らせを出せませんでした。手で知らせてください。';
   });
   return {
     content: `大会を作りました！ → <#${at.entry}>\nルールと配信のURL: <#${at.rules}>\n運営への連絡: <#${at.staff}>（最初に読んでください。「運営メニュー」もここにあります）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
       + '配信のURLやルールは、運営メニューからいつでも変えられます。'
-      + (failed ? '\n⚠️ このチャンネルに募集のお知らせを出せませんでした。手で知らせてください。' : ''),
+      + (notice && `\n${notice}`),
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };
 }
 
+// 募集のお知らせを「大会掲示板」に出す。無いサーバーでは、ボタンを押したチャンネルに出す
+async function announceOpening(env, i, opened) {
+  const [t, channels] = await Promise.all([opened, listChannels(env, i.guild_id)]);
+  const channelId = boardOf(env, channels)?.id ?? i.channel_id;
+  if (!channelId) return '';
+  await openLobby(env, t, channelId);
+  return `募集のお知らせ: <#${channelId}>`;
+}

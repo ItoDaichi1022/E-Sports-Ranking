@@ -1,7 +1,7 @@
-// サーバーの入口（「/サーバー準備」）。「はじめに」「ルール」「大会掲示板」を作る。
+// サーバーの入口（「/サーバー準備」）。「はじめに」「ルール」「大会掲示板」「大会を開く」を作る。
 //
 // どのチャンネルかは、大会のチャンネルと同じくトピックで見分ける。もう一度打つと、足りないものを
-// 作り、ルールと「はじめに」の投稿を書き換える。途中で失敗しても、打ち直せば続きから進む。
+// 作り、入口の投稿を書き換える。途中で失敗しても、打ち直せば続きから進む。
 //
 // 【読むまで見せないしくみ】@everyone から「チャンネルを見る」を外し、確認の質問に答えた人に、
 // それを許したロールを付ける。「はじめに」と「ルール」だけは @everyone にも見せておく。
@@ -10,12 +10,15 @@
 
 import { discord, message, modal, modalValues, user } from './discord.js';
 import { listChannels, tournamentIdOf, VIEW_CHANNEL, READ_HISTORY, WRITING, BOT_NEEDS } from './channels.js';
-import { panelMessage, serverIntroMessage, serverRulesMessage } from './messages.js';
+import {
+  panelMessage, serverIntroMessage, serverRulesMessage, serverBoardMessage, serverHostMessage, BOARD_TITLE,
+} from './messages.js';
 
 const CHANNELS = {
   intro: { name: 'はじめに', topic: 'サーバーの使い方' },
   rules: { name: 'ルール', topic: 'サーバーのルール' },
   board: { name: '大会掲示板', topic: '大会の募集と結果' },
+  host: { name: '大会を開く', topic: '大会を開く人への案内' },
 };
 const KEYS = Object.keys(CHANNELS);
 const MEMBER_ROLE = 'メンバー';
@@ -37,6 +40,9 @@ function findMine(env, channels) {
   return Object.fromEntries(KEYS.map((key) => [key, channels.find((c) => c.topic?.startsWith(topicOf(env, key)))]));
 }
 
+// 募集と結果を出すチャンネル。無ければ undefined
+export const boardOf = (env, channels) => findMine(env, channels).board;
+
 const everyoneOn = (channel, guildId) => (channel.permission_overwrites ?? []).find((o) => o.id === guildId);
 const has = (bits, bit) => Boolean(BigInt(bits ?? 0) & bit);
 
@@ -45,8 +51,11 @@ const findOwnRules = (env, channels, guildId) => channels.find((c) => [0, 5].inc
   && /ルール|rule/i.test(c.name) && !c.topic?.startsWith(topicOf(env, 'rules')) && !tournamentIdOf(env, c)
   && !has(everyoneOn(c, guildId)?.deny, VIEW_CHANNEL));
 
-const findPost = async (env, i, channel) => channel
-  && (await discord(env, 'GET', `/channels/${channel.id}/messages?limit=50`)).findLast((p) => p.author.id === i.application_id);
+const findPost = async (env, i, channel, isIt = () => true) => channel
+  && (await discord(env, 'GET', `/channels/${channel.id}/messages?limit=100`))
+    .findLast((p) => p.author.id === i.application_id && isIt(p));
+// 掲示板には募集と結果もたまるので、入口の投稿だけを題名で見分ける（前の版では /パネル と同じ投稿だった）
+const isBoardPost = (env) => (p) => [BOARD_TITLE, panelMessage(env).embeds[0].title].includes(p.embeds[0]?.title);
 const isGated = (post) => Boolean(post?.components?.some((r) => r.components.some((c) => c.custom_id === 'read')));
 
 // ---------------------------------------------------------------------------
@@ -63,8 +72,8 @@ export async function setupModal(env, i) {
       value: rules?.embeds[0]?.description ?? DRAFT, max_length: 3000,
     }]),
     ...(mine.board ? [] : [{
-      id: 'board', label: '「大会掲示板」チャンネル', description: '募集と結果が出る場所。/パネル をもう置いてあるなら、作らなくてよいです',
-      options: [['yes', '作る'], ['no', '作らない（もうある）']], value: 'yes',
+      id: 'board', label: '「大会掲示板」と「大会を開く」', description: '募集と結果が出る場所と、運営をしたい人のための場所。/パネル を使い続けるなら、作らなくてよいです',
+      options: [['yes', '作る'], ['no', '作らない（/パネル を使う）']], value: 'yes',
     }]),
     {
       id: 'gate',
@@ -109,7 +118,8 @@ export async function setupServer(env, i) {
   }
 
   const ownRules = mine.rules ? null : findOwnRules(env, channels, i.guild_id);
-  const wanted = { intro: true, rules: !ownRules, board: values.board === 'yes' };
+  const board = Boolean(mine.board) || values.board === 'yes';
+  const wanted = { intro: true, rules: !ownRules, board, host: board };
   const made = [];
   for (const [position, key] of KEYS.entries()) {
     if (mine[key] || !wanted[key]) continue;
@@ -121,7 +131,7 @@ export async function setupServer(env, i) {
       permission_overwrites: [
         {
           id: i.guild_id, type: 0, deny: String(WRITING),
-          ...(key === 'board' ? {} : { allow: String(VIEW_CHANNEL | READ_HISTORY) }),
+          ...(['intro', 'rules'].includes(key) ? { allow: String(VIEW_CHANNEL | READ_HISTORY) } : {}),
         },
         { id: i.application_id, type: 1, allow: String(BOT_NEEDS) },
       ],
@@ -134,9 +144,14 @@ export async function setupServer(env, i) {
   if (mine.rules && values.rules?.trim()) {
     await put(mine.rules, made.includes('rules') ? null : await findPost(env, i, mine.rules), serverRulesMessage(values.rules.trim()));
   }
-  if (made.includes('board')) await put(mine.board, null, panelMessage(env));
+  if (board) {
+    const boardPost = made.includes('board') ? null : await findPost(env, i, mine.board, isBoardPost(env));
+    // 古い投稿は、たまった募集と結果に埋もれて見つからないことがある。そのときは出し直さない
+    if (boardPost || made.includes('board')) await put(mine.board, boardPost, serverBoardMessage(env, mine.host.id));
+    await put(mine.host, made.includes('host') ? null : await findPost(env, i, mine.host), serverHostMessage(env, mine.board.id));
+  }
   const rulesId = (mine.rules ?? ownRules).id;
-  await put(mine.intro, introPost, serverIntroMessage(env, rulesId, gate));
+  await put(mine.intro, introPost, serverIntroMessage(env, rulesId, { gate, board }));
 
   if (gate) {
     if (ownRules) await showToEveryone(env, i.guild_id, ownRules);
@@ -201,9 +216,10 @@ export async function passGate(env, i) {
   const answers = modalValues(i);
   const wrong = QUESTIONS.findIndex(({ id }) => answers[id] !== 'ok');
   if (wrong >= 0) return `${wrong + 1}問目の答えが違います。もう一度読んでから、「読みました」を押してください。`;
-  const { intro, board } = findMine(env, await listChannels(env, i.guild_id));
+  const { intro, board, host } = findMine(env, await listChannels(env, i.guild_id));
   const roleId = roleIdOf(intro);
   if (!roleId) return 'いまは、確認しなくても全部のチャンネルが見えます。';
   await discord(env, 'PUT', `/guilds/${i.guild_id}/members/${user(i).id}/roles/${roleId}`);
-  return `ありがとうございます！ ほかのチャンネルが見えるようになりました。${board ? `\n大会の募集は <#${board.id}> に出ます。` : ''}`;
+  return `ありがとうございます！ ほかのチャンネルが見えるようになりました。${board ? `\n大会の募集は <#${board.id}> に出ます。` : ''}`
+    + (host ? `\n自分で大会を開いてみたくなったら、<#${host.id}> を見てください。` : '');
 }

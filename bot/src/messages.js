@@ -65,12 +65,8 @@ export function entryMessage(env, t, at) {
 }
 
 // ---------------------------------------------------------------------------
-// ロビー（「大会を作る」ボタンを押したチャンネル）への投稿（lobby.js）
-//
-// ボタンの付いた投稿は会話で上に流れるので、どれにも「大会を作る」を付けておく
+// 募集と結果の投稿（lobby.js）。読むのはほとんど選手なので、大会を作るボタンは置かない
 // ---------------------------------------------------------------------------
-
-const createButton = () => button('大会を作る', 'create');
 
 export function lobbyMessage(env, t) {
   const open = t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
@@ -90,7 +86,7 @@ export function lobbyMessage(env, t) {
         ] : []),
       ],
     }],
-    components: [row(siteButton(env, t, 'サイトで見る'), createButton())],
+    components: [row(siteButton(env, t, 'サイトで見る'))],
   };
 }
 
@@ -102,7 +98,7 @@ export const lobbyResultMessage = (env, t) => ({
     color: COLOR,
     description: podium(t, (id) => boldName(t, id)).slice(0, 3).join('\n'),
   }],
-  components: [row(bracketButton(env, t), createButton())],
+  components: [row(bracketButton(env, t))],
 });
 
 export const lobbyGoneMessage = (_env, t) => ({
@@ -111,10 +107,10 @@ export const lobbyGoneMessage = (_env, t) => ({
     color: COLOR,
     description: t.status === 'finished' ? 'この大会の記録は消されました。' : 'この大会は中止になりました。',
   }],
-  components: [row(createButton())],
+  components: [],
 });
 
-// 「/パネル」で置く、入口の投稿
+// 「/パネル」で置く、入口の投稿。「大会掲示板」と「大会を開く」の代わりを1つでする
 export const panelMessage = (env) => ({
   embeds: [{
     title: 'IgniteArena',
@@ -147,17 +143,18 @@ export const panelMessage = (env) => ({
 
 export const serverRulesMessage = (text) => ({ embeds: [{ title: 'サーバーのルール', color: COLOR, description: text }] });
 
+// 来る人のほとんどは選手なので、出る人のことだけを書く（開く人には serverHostMessage）。
 // gate: 読むまで、ほかのチャンネルを隠しているか。見えないチャンネルはリンクにしない。
 // 確認の質問（server.js の QUESTIONS）の答えは、ここに書いておくこと
-export const serverIntroMessage = (env, rulesId, gate) => ({
+export const serverIntroMessage = (env, rulesId, { gate, board }) => ({
   embeds: [{
     title: 'はじめに',
     color: COLOR,
     description: [
-      'フラッシュパーティーの大会に出たり、開いたりできるサーバーです。',
+      'フラッシュパーティーの大会に出られるサーバーです。',
       '',
       '**大会に出る**',
-      '1. 大会ができると、募集のお知らせが出ます',
+      `1. 大会ができると、${board ? '「大会掲示板」に' : ''}募集のお知らせが出ます`,
       '2. お知らせにあるチャンネルへ進んで、**「エントリーする」**を押します。はじめての人は、選手名とふりがなを決めます',
       '3. 開始の30分前と、試合が始まるときに、通知が届きます',
       '4. 試合は、対戦する2人だけの部屋で進めます。終わったら、勝者が結果を入力します',
@@ -165,9 +162,6 @@ export const serverIntroMessage = (env, rulesId, gate) => ({
       '**困ったとき**',
       '・わからないことは、大会の**「質問・意見」**に書くと、AIが答えます。答えられないことは運営に伝わります',
       '・試合中は、試合の部屋の「運営を呼ぶ」を押してください',
-      '',
-      '**大会を開く**',
-      '「大会を作る」ボタンから、だれでも開けます。',
       '',
       `📖 **<#${rulesId}> も、必ず読んでください。**`,
       ...(gate ? ['', '🔒 **ほかのチャンネルは、まだ見えません。** 読み終わったら、下の「読みました」を押して、3つの質問に答えてください。'] : []),
@@ -177,6 +171,42 @@ export const serverIntroMessage = (env, rulesId, gate) => ({
     ...(gate ? [button('読みました', 'read', SUCCESS)] : []),
     linkButton('くわしい使い方', `${env.SITE_URL}/guide/`), linkButton('サイトを見る', `${env.SITE_URL}/`),
   )],
+});
+
+export const BOARD_TITLE = '大会掲示板';
+export const serverBoardMessage = (env, hostId) => ({
+  embeds: [{
+    title: BOARD_TITLE,
+    color: COLOR,
+    description: '大会の募集と結果が、ここに出ます。\n出たい大会のお知らせから進んで、「エントリーする」を押してください。\n\n'
+      + `-# 大会を開いてみたい人は <#${hostId}> へ`,
+  }],
+  components: [row(button('名前を変える', 'rename'), linkButton('サイトを見る', `${env.SITE_URL}/`))],
+});
+
+export const serverHostMessage = (env, boardId) => ({
+  embeds: [{
+    title: '大会を開く',
+    color: COLOR,
+    description: [
+      '大会は、だれでも開けます。開いた人が、その大会の運営になります。',
+      '',
+      '**はじめ方**',
+      '1. 下の「大会を作る」を押して、日程・試合の形式・ルールを決めます',
+      `2. 専用のチャンネルが自動ででき、<#${boardId}> に募集のお知らせが出ます`,
+      '',
+      '**運営がすること**',
+      '1. 運営だけに見える「運営連絡」を開きます。案内は全部ここに届きます',
+      '2. 締切になると、対戦表が自動でできます。回戦ごとに、配信する試合を選んで始めます（配信なしでも始められます）',
+      '3. 「結果が違う」「運営を呼ぶ」、不戦勝の申請、AIが答えられなかった質問に対応します',
+      '4. 全試合が終わったら「結果を確定する」を押します。結果発表が出て、サイトに残ります',
+      '',
+      '日時やルールの変更、運営を増やす、参加者を外す、中止は、「運営連絡」の「運営メニュー」からできます。',
+      '',
+      '-# 1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
+    ].join('\n'),
+  }],
+  components: [row(button('大会を作る', 'create', PRIMARY), linkButton('サイトを見る', `${env.SITE_URL}/`))],
 });
 
 // エントリーした人にだけ見せる（本人への返事と、「選手連絡」）
