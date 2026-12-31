@@ -141,36 +141,56 @@ export const panelMessage = (env) => ({
 // サーバーの入口（server.js）
 // ---------------------------------------------------------------------------
 
-export const serverRulesMessage = (text) => ({ embeds: [{ title: 'サーバーのルール', color: COLOR, description: text }] });
-
-// 来る人のほとんどは選手なので、出る人のことだけを書く（開く人には serverHostMessage）。
-// gate: 読むまで、ほかのチャンネルを隠しているか。見えないチャンネルはリンクにしない。
+// 大会の出方。来る人のほとんどは選手なので、出る人のことだけを書く（開く人には serverHostMessage）。
 // 確認の質問（server.js の QUESTIONS）の答えは、ここに書いておくこと
-export const serverIntroMessage = (env, rulesId, { gate, board }) => ({
+const playerGuide = (board) => ({
+  title: '大会の出方',
+  color: COLOR,
+  description: [
+    `1. 大会ができると、${board ? '「大会掲示板」に' : ''}募集のお知らせが出ます`,
+    '2. お知らせにあるチャンネルへ進んで、**「エントリーする」**を押します。はじめての人は、選手名とふりがなを決めます',
+    '3. 開始の30分前と、試合が始まるときに、通知が届きます',
+    '4. 試合は、対戦する2人だけの部屋で進めます。終わったら、勝者が結果を入力します',
+    '',
+    '**困ったとき**',
+    '・わからないことは、大会の**「質問・意見」**に書くと、AIが答えます。答えられないことは運営に伝わります',
+    '・試合中は、試合の部屋の「運営を呼ぶ」を押してください',
+  ].join('\n'),
+});
+const guideRow = (env) => row(
+  linkButton('くわしい使い方', `${env.SITE_URL}/guide/`), linkButton('サイトを見る', `${env.SITE_URL}/`),
+);
+
+// サーバーのルールは、必ず1つめの埋め込みに置く（打ち直すときに、ここから読み戻す）。
+// gate: 読むまで、ほかのチャンネルを隠しているか
+export const serverRulesMessage = (env, text, introId, { gate, board }) => {
+  const guide = playerGuide(board);
+  if (gate) guide.description += `\n\n✅ **読み終わったら、<#${introId}> に戻って「読みました」を押してください。**`;
+  return { embeds: [{ title: 'サーバーのルール', color: COLOR, description: text }, guide], components: [guideRow(env)] };
+};
+
+// 最初に見るところ。することの順番だけを書き、説明は「ルール」に任せる。
+// guide: 「ルール」が人の作ったチャンネルで、ボットが大会の出方を書けないとき、ここに載せる
+export const serverIntroMessage = (env, rulesId, { gate, board, guide }) => ({
   embeds: [{
     title: 'はじめに',
     color: COLOR,
     description: [
-      'フラッシュパーティーの大会に出られるサーバーです。',
+      'ようこそ！ フラッシュパーティーの大会に出られるサーバーです。',
       '',
-      '**大会に出る**',
-      `1. 大会ができると、${board ? '「大会掲示板」に' : ''}募集のお知らせが出ます`,
-      '2. お知らせにあるチャンネルへ進んで、**「エントリーする」**を押します。はじめての人は、選手名とふりがなを決めます',
-      '3. 開始の30分前と、試合が始まるときに、通知が届きます',
-      '4. 試合は、対戦する2人だけの部屋で進めます。終わったら、勝者が結果を入力します',
-      '',
-      '**困ったとき**',
-      '・わからないことは、大会の**「質問・意見」**に書くと、AIが答えます。答えられないことは運営に伝わります',
-      '・試合中は、試合の部屋の「運営を呼ぶ」を押してください',
-      '',
-      `📖 **<#${rulesId}> も、必ず読んでください。**`,
-      ...(gate ? ['', '🔒 **ほかのチャンネルは、まだ見えません。** 読み終わったら、下の「読みました」を押して、3つの質問に答えてください。'] : []),
+      ...(gate ? [
+        `**1.** 📖 <#${rulesId}> を読む`,
+        '**2.** ここに戻って、下の**「読みました」**を押す',
+        '**3.** 3つの質問に答える',
+        '',
+        '🔒 答え終わると、ほかのチャンネルが見えるようになります。',
+      ] : [`📖 まず、<#${rulesId}> を読んでください。`]),
     ].join('\n'),
-  }],
-  components: [row(
-    ...(gate ? [button('読みました', 'read', SUCCESS)] : []),
-    linkButton('くわしい使い方', `${env.SITE_URL}/guide/`), linkButton('サイトを見る', `${env.SITE_URL}/`),
-  )],
+  }, ...(guide ? [playerGuide(board)] : [])],
+  components: [
+    ...(gate ? [row(button('読みました', 'read', SUCCESS))] : []),
+    ...(guide ? [guideRow(env)] : []),
+  ],
 });
 
 export const BOARD_TITLE = '大会掲示板';

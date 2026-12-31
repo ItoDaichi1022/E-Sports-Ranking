@@ -157,7 +157,8 @@ export async function setupServer(env, i) {
   const put = (channel, post, payload) => discord(env, post ? 'PATCH' : 'POST',
     `/channels/${channel.id}/messages${post ? `/${post.id}` : ''}`, message(payload));
   if (mine.rules && values.rules?.trim()) {
-    await put(mine.rules, made.includes('rules') ? null : await findPost(env, i, mine.rules), serverRulesMessage(values.rules.trim()));
+    await put(mine.rules, made.includes('rules') ? null : await findPost(env, i, mine.rules),
+      serverRulesMessage(env, values.rules.trim(), mine.intro.id, { gate, board }));
   }
   if (board) {
     const boardPost = made.includes('board') ? null : await findPost(env, i, mine.board, isBoardPost(env));
@@ -166,7 +167,7 @@ export async function setupServer(env, i) {
     await put(mine.host, made.includes('host') ? null : await findPost(env, i, mine.host), serverHostMessage(env, mine.board.id));
   }
   const rulesId = (mine.rules ?? ownRules).id;
-  await put(mine.intro, introPost, serverIntroMessage(env, rulesId, { gate, board }));
+  await put(mine.intro, introPost, serverIntroMessage(env, rulesId, { gate, board, guide: Boolean(ownRules) }));
 
   if (gate) {
     if (ownRules) await showToEveryone(env, i.guild_id, ownRules);
@@ -186,6 +187,7 @@ export async function setupServer(env, i) {
     notes.push('ほかのボットを使っている場合は、そのボットにも同じロールを付けてください。');
   }
   if (values.tidy === 'yes') notes.push(...await tidyDefaults(env, i, channels));
+  await moveOldChat(env, channels).catch((err) => console.error(err)); // 並び方だけのことなので、準備は止めない
   return [
     'サーバーの準備ができました。',
     ...KEYS.filter((key) => mine[key]).map((key) => `・<#${mine[key].id}>${made.includes(key) ? '（新しく作りました）' : ''}`),
@@ -193,6 +195,28 @@ export async function setupServer(env, i) {
     ...notes,
     `招待リンクは、<#${mine.intro.id}> で作ってください。`,
   ].join('\n');
+}
+
+// 「みんなの雑談」は区分け（カテゴリ）に入れず、「大会を開く」のすぐ下に並べる
+const chatTopic = (env) => `${env.SITE_URL}/ ${CHAT.topic}`;
+const CHAT_PLACE = { parent_id: null, position: KEYS.length };
+
+// 最初からある区分けのうち、渡したチャンネルが抜けると空になるもの
+const DEFAULT_CATEGORY = /^(テキストチャンネル|ボイスチャンネル|text channels|voice channels)$/i;
+const defaultCategoryOf = (channels, channel) => channels.find((c) => c.id === channel.parent_id && DEFAULT_CATEGORY.test(c.name));
+async function removeEmptied(env, channels, channel) {
+  const category = defaultCategoryOf(channels, channel);
+  if (category && channels.every((c) => c.parent_id !== category.id || c.id === channel.id)) {
+    await discord(env, 'DELETE', `/channels/${category.id}`);
+  }
+}
+
+// 前の版で「テキストチャンネル」の中に残した「みんなの雑談」を、外に出す。人がほかの区分けに移したものは触らない
+async function moveOldChat(env, channels) {
+  const chat = channels.find((c) => c.topic === chatTopic(env));
+  if (!chat || !defaultCategoryOf(channels, chat)) return;
+  await discord(env, 'PATCH', `/channels/${chat.id}`, CHAT_PLACE);
+  await removeEmptied(env, channels, chat);
 }
 
 // 最初からある「一般」を片づけて、報告の文を返す。片づけられなくても、準備は終わったことにする。
@@ -210,7 +234,8 @@ async function tidyDefaults(env, i, channels) {
       if (chat) {
         return `<#${chat.id}> があるので、<#${text.id}> はそのままにしました。消すときは、先にサーバー設定で「システムメッセージチャンネル」を <#${chat.id}> に変えてください（変えないと、参加の通知が止まります）。`;
       }
-      await discord(env, 'PATCH', `/channels/${text.id}`, { name: CHAT.name, topic: `${env.SITE_URL}/ ${CHAT.topic}` });
+      await discord(env, 'PATCH', `/channels/${text.id}`, { name: CHAT.name, topic: chatTopic(env), ...CHAT_PLACE });
+      await removeEmptied(env, channels, text);
       return `「一般」を <#${text.id}> に変えました。参加の通知と、ここから作った招待リンクは、今までどおり使えます。`;
     }),
     voice && attempt(async () => {
@@ -219,10 +244,7 @@ async function tidyDefaults(env, i, channels) {
         return `通話の <#${voice.id}> は、チャットが使われているので残しました。要らなければ、手で消してください。`;
       }
       await discord(env, 'DELETE', `/channels/${voice.id}`);
-      const category = channels.find((c) => c.id === voice.parent_id);
-      const emptied = category && /^(ボイスチャンネル|voice channels)$/i.test(category.name)
-        && channels.every((c) => c.parent_id !== category.id || c.id === voice.id);
-      if (emptied) await discord(env, 'DELETE', `/channels/${category.id}`);
+      await removeEmptied(env, channels, voice);
       return '通話の「一般」を消しました。';
     }),
   ])).filter(Boolean);
@@ -238,7 +260,7 @@ function showToEveryone(env, guildId, channel) {
 }
 
 // ---------------------------------------------------------------------------
-// 読んだかの確認。答えは「はじめに」に書いてある（messages.js の serverIntroMessage）
+// 読んだかの確認。答えは「ルール」に書いてある（messages.js の playerGuide）
 // ---------------------------------------------------------------------------
 
 const QUESTIONS = [
