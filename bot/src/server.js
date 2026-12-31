@@ -22,6 +22,7 @@ const CHANNELS = {
 };
 const KEYS = Object.keys(CHANNELS);
 const MEMBER_ROLE = 'メンバー';
+const CHAT = { name: 'みんなの雑談', topic: '自由に話せる場所' };
 
 const DRAFT = `1. 相手を傷つける発言や、しつこい迷惑行為はしない
 2. 試合中の煽り、わざと試合を長引かせる行為はしない
@@ -45,6 +46,15 @@ export const boardOf = (env, channels) => findMine(env, channels).board;
 
 const everyoneOn = (channel, guildId) => (channel.permission_overwrites ?? []).find((o) => o.id === guildId);
 const has = (bits, bit) => Boolean(BigInt(bits ?? 0) & bit);
+
+// サーバーを作ったときからある「一般」。説明や権限が付いているものと、2つ以上あるものは、人が使い分けていると見て触らない
+function findDefaults(channels) {
+  const only = (type) => {
+    const found = channels.filter((c) => c.type === type && /^(一般|general)$/i.test(c.name));
+    return found.length === 1 && !found[0].topic && !found[0].permission_overwrites?.length ? found[0] : undefined;
+  };
+  return { text: only(0), voice: only(2) };
+}
 
 // 人が前から作ってあるルールのチャンネル。あれば、二重に作らずそれを使う（書いてあるものは変えない）
 const findOwnRules = (env, channels, guildId) => channels.find((c) => [0, 5].includes(c.type)
@@ -82,6 +92,11 @@ export async function setupModal(env, i) {
       options: [['on', '読むまで隠す（「はじめに」と「ルール」だけ見せる）'], ['off', '最初から全部見せる']],
       value: intro && !isGated(intro) ? 'off' : 'on',
     },
+    ...(Object.values(findDefaults(channels)).some(Boolean) ? [{
+      id: 'tidy', label: '最初からある「一般」',
+      description: `片づけると、テキストは「${CHAT.name}」に名前が変わり（中身は残ります）、通話のほうは消えます`,
+      options: [['yes', '片づける'], ['no', 'そのまま残す']], value: 'yes',
+    }] : []),
   ]);
 }
 
@@ -170,6 +185,7 @@ export async function setupServer(env, i) {
     }
     notes.push('ほかのボットを使っている場合は、そのボットにも同じロールを付けてください。');
   }
+  if (values.tidy === 'yes') notes.push(...await tidyDefaults(env, i, channels));
   return [
     'サーバーの準備ができました。',
     ...KEYS.filter((key) => mine[key]).map((key) => `・<#${mine[key].id}>${made.includes(key) ? '（新しく作りました）' : ''}`),
@@ -177,6 +193,39 @@ export async function setupServer(env, i) {
     ...notes,
     `招待リンクは、<#${mine.intro.id}> で作ってください。`,
   ].join('\n');
+}
+
+// 最初からある「一般」を片づけて、報告の文を返す。片づけられなくても、準備は終わったことにする。
+// テキストを消さずに名前を変えるのは、参加の通知の出る場所と、そこから作った招待リンクを残すため
+// （消すと通知が止まる。移すには「サーバー管理」の権限が要り、ボットは持っていない）
+async function tidyDefaults(env, i, channels) {
+  const { text, voice } = findDefaults(channels);
+  const attempt = (run) => run().catch((err) => {
+    console.error(err);
+    return '⚠️ 「一般」の一部を片づけられませんでした。要らなければ、手で消してください。';
+  });
+  return (await Promise.all([
+    text && attempt(async () => {
+      const chat = channels.find((c) => c.type === 0 && c.name.includes('雑談') && !tournamentIdOf(env, c));
+      if (chat) {
+        return `<#${chat.id}> があるので、<#${text.id}> はそのままにしました。消すときは、先にサーバー設定で「システムメッセージチャンネル」を <#${chat.id}> に変えてください（変えないと、参加の通知が止まります）。`;
+      }
+      await discord(env, 'PATCH', `/channels/${text.id}`, { name: CHAT.name, topic: `${env.SITE_URL}/ ${CHAT.topic}` });
+      return `「一般」を <#${text.id}> に変えました。参加の通知と、ここから作った招待リンクは、今までどおり使えます。`;
+    }),
+    voice && attempt(async () => {
+      // 通話のチャットの書き込みは、消すと戻せない。ここで打ったコマンドへの返事も一緒に消えてしまう
+      if (voice.last_message_id || voice.id === i.channel_id) {
+        return `通話の <#${voice.id}> は、チャットが使われているので残しました。要らなければ、手で消してください。`;
+      }
+      await discord(env, 'DELETE', `/channels/${voice.id}`);
+      const category = channels.find((c) => c.id === voice.parent_id);
+      const emptied = category && /^(ボイスチャンネル|voice channels)$/i.test(category.name)
+        && channels.every((c) => c.parent_id !== category.id || c.id === voice.id);
+      if (emptied) await discord(env, 'DELETE', `/channels/${category.id}`);
+      return '通話の「一般」を消しました。';
+    }),
+  ])).filter(Boolean);
 }
 
 // 前からあるルールのチャンネル。ほかの設定は残して、見ることだけを許す
