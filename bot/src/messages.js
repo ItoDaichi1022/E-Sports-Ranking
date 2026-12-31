@@ -625,11 +625,20 @@ export const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…
 const oneLine = (text, max) => escapeMarkdown(cut(text.replace(/\s+/g, ' '), max));
 
 // どちらも、質問への返信として出す
-export const answerMessage = ({ answer, quotes, channelId, told }) => ({
+// 答えや根拠に出てくるサイトのページ。返事に、そこを開くボタンを付ける（about.js の「メニューの「〜」」と合わせる）
+const SITE_PAGES = { ランキング: 'ranking', 選手: 'players', 大会: 'tournaments', はじめに: 'guide' };
+function siteButtons(env, texts) {
+  const pages = Object.entries(SITE_PAGES).filter(([name]) => texts.some((text) => text.includes(`メニューの「${name}」`)));
+  return pages.length
+    ? [row(...pages.map(([name, path]) => linkButton(`サイトの「${name}」を開く`, `${env.SITE_URL}/${path}/`)))] : [];
+}
+
+export const answerMessage = (env, { answer, quotes, channelId, told }) => ({
   content: `${escapeMarkdown(cut(answer, 500))}\n\n`
     + `${quotes.map((q) => `> 根拠: ${oneLine(q, 150)}\n`).join('')}`
     + (told ? 'ルールに書いていないことは、**運営に伝えました。** ここで返事を待っていてください。\n' : '')
     + `-# AIの回答です。間違うこともあるので、<#${channelId}> も確かめてください。最後は運営の判断が優先です。`,
+  components: siteButtons(env, [answer, ...quotes]),
 });
 
 // 答えられなかった理由。[本人に, 運営に]

@@ -44,6 +44,9 @@ const SYSTEM = `あなたは、IgniteArenaで開かれる「フラッシュパ�
 - 意味がはっきりしない言葉は、自分で説明を足さず、<資料>の言葉のまま「」に入れて伝えます。
 - 答えの中で「運営に聞いてください」と書きたくなったら、分かるところだけを書いて part にし、残りを missing に書きます。
   例: 「遅刻は禁止」としか書いていなければ、「遅刻したら失格？」は part です。禁止とだけ答え、missing に「遅刻したときの扱い」と書きます。
+- だれかの順位・成績・次の相手など、<資料>に「AIには分からない」とある記録を聞かれたら、その文にある見る方法を answer に書いて all にします。
+  missing は空にします。順位や成績を想像して書いてはいけません。
+  例: 「私はいま何位？」には、「順位は、サイトのメニューの「ランキング」で名前を入力して探すと見られます。」と答えます。
 
 答えてはいけないこと:
 - 書いていないことを「ない」「やらない」「禁止」「自由」と言い切ること。書いていないだけで、決まっているとは限りません。
@@ -181,7 +184,7 @@ async function answer(env, t, posts, rules, appId, guildId) {
       const told = Boolean(result.reason) && await send(env, t, 'staff',
         askOrganizersMessage(t, guildId, last, text, { problem: 'partial', reason: result.reason }))
         .then(() => true, (err) => { console.error(err); return false; });
-      await respond(answerMessage({ ...result, told }));
+      await respond(answerMessage(env, { ...result, told }));
       return;
     }
   } catch (err) {
