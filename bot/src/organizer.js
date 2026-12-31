@@ -11,15 +11,15 @@ import {
 } from './discord.js';
 import { discordTime } from './dates.js';
 import {
-  allDecided, chosenStream, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, pairKey, roomIdOf,
+  allDecided, chosenStream, disputesOf, findMatch, firstRoundOpen, fixableMatches, matchLabel, nextRound, openMatches, pairKey, roomIdOf,
   roundIndexOf, roundLabel, waitingMatches, winsNeeded,
 } from './bracket.js';
 import {
   nameOf, chosenText, startRoundRows, nextMatchRows, selectRows, finishRow, walkoverRow, scoreText,
-  walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice, streamUrlMessage,
+  disputeNote, disputeRows, disputeOkMessage, walkoverDeniedMessage, rescheduledMessage, swappedMessage, rulesNotice, streamUrlMessage,
 } from './messages.js';
 import { progress, refreshEntryMessage, send, sendToRoom, announceResult, announceFix, announceStream, startNext } from './progress.js';
-import { editModal, readChanges, inputProblem, previousInput } from './settings.js';
+import { editModal, readChanges, inputProblem, previousInput, tightNote } from './settings.js';
 import { readTournamentRules, rulesText, saveRules, saveStreamUrl, writtenText } from './rules.js';
 import { sheet, readSheet, settingsOf } from './sheet.js';
 import { reviewRules } from './review.js';
@@ -63,6 +63,10 @@ export const buttons = {
     if (allDecided(t)) {
       lines.push('全試合が終わっています。');
       rows.push(finishRow(t));
+    }
+    if (disputesOf(t).length) {
+      lines[lines.length - 1] += disputeNote(t);
+      rows.push(...disputeRows(t));
     }
 
     const tools = [button('大会を編集', `settings:${id}`), button('ルールを変える', `rules:${id}`)];
@@ -242,7 +246,7 @@ export const buttons = {
     return reply({
       content: `${chosen ? chosenText(t, index) : '配信: なし'}\n`
         + `**${roundLabel(t.bracket, index)}** を始めますか？ 出場する${openMatches(t.bracket, index).length * 2}人に通知が届きます。${early}${several
-          ? '\n・**全試合を同時に始める**: ほかの試合も、いま始まります\n・**1試合ずつ配信する**: 配信台の試合だけを始めます。終わるたびに、次の試合を選びます' : ''}`,
+          ? '\n・**全試合を同時に始める**: ほかの試合も、いま始まります\n・**1試合ずつ配信する**: 配信台の試合だけを始めます。終わるたびに、次の試合を選びます' : ''}${disputeNote(t)}`,
       components: matchId === 'none' && chosen ? startRoundRows(t, index).slice(-1)
         : [row(
           button(several ? '全試合を同時に始める' : '始める', `start:${id}:${index}:${matchId}`, PRIMARY),
@@ -363,6 +367,16 @@ export const buttons = {
     return update('直しました。まもなくチャンネルに出ます。');
   },
 
+  // 「結果が違う」と言われた試合を、直さずに解決済みにする。運営メニューの一覧と、連絡の投稿のボタンから来る
+  async okresult({ env, i, id, args: [matchId], later }) {
+    const t = await load(env, i, id);
+    const m = findMatch(t.bracket, i.data.values?.[0] ?? matchId);
+    if (!disputesOf(t).includes(m)) return update('この試合の「結果が違う」は、もう解決しています。');
+    const first = await rpc(env, 'bot_claim_notice', { p_tournament_id: id, p_kind: 'dispute_ok', p_target: m.id });
+    if (first) later(quietly(sendToRoom(env, t, m, disputeOkMessage(t, m))));
+    return update(`${bold(nameOf(t, m.player1Id))} vs ${bold(nameOf(t, m.player2Id))} は、いまの結果のままにしました。2人に知らせます。`);
+  },
+
   // --- 不戦勝の申請への返事 ---
 
   woyes: (ctx) => resolveWalkover(ctx, true),
@@ -370,10 +384,20 @@ export const buttons = {
 
   // --- 確定と中止 ---
 
-  async finish({ env, i, id, later }) {
+  async finish({ env, i, id, args: [sure], later }) {
+    if (!sure) {
+      const t = await load(env, i, id);
+      const note = allDecided(t) && disputeNote(t);
+      if (note) {
+        return reply({
+          content: `${note.trim()}\n\nこのまま確定しますか？`,
+          components: [row(button('このまま確定する', `finish:${id}:y`, DANGER), button('運営メニュー', `manage:${id}`))],
+        });
+      }
+    }
     await rpc(env, 'bot_finish_tournament', { p_tournament_id: id, p_discord_id: user(i).id });
     later(progress(env, id));
-    return reply('結果を確定しました。まもなく結果発表が出ます。');
+    return (sure ? update : reply)('結果を確定しました。まもなく結果発表が出ます。');
   },
 
   async delete({ env, i, id }) {
@@ -493,7 +517,9 @@ export const modals = {
       throw err;
     }
     later(afterEdit(env, i, id, settings));
-    return reply('大会の情報を変えました。');
+    const note = (settings.date || settings.entry_deadline)
+      && tightNote(settings.date ?? t.date, settings.entry_deadline ?? t.entry_deadline);
+    return reply(`大会の情報を変えました。${note ? `\n⚠️ ${note}` : ''}`);
   },
 
 };

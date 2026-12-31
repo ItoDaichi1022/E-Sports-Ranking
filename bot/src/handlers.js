@@ -3,7 +3,7 @@
 // ボタンの custom_id は「操作:大会ID」の形（試合IDなどが続くこともある）。
 // ここで受け取る値は利用者が触れるので、できるかどうかの判断はすべてDBの bot_ 関数に任せる（ボタンを隠すのは見た目だけ）。
 
-import { rpc, findPlayer, findTournament, UserError } from './db.js';
+import { rpc, findPlayer, findTournament, noticeKey, ALWAYS, UserError } from './db.js';
 import {
   discord, DiscordError, reply, replyPublic, update, thinking, thinkingPublic, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, EPHEMERAL, PRIMARY,
@@ -198,7 +198,10 @@ const buttons = {
     const first = await rpc(env, 'bot_claim_notice', {
       p_tournament_id: id, p_kind: 'dispute', p_target: matchId,
     });
-    if (!first) return reply('もう運営に伝えてあります。');
+    if (!first) {
+      return reply(t.notices.has(noticeKey('dispute_ok', matchId, ALWAYS))
+        ? '運営が確認して、結果はこのままになりました。まだ伝えたいことがあれば、「運営を呼ぶ」を押してください。' : 'もう運営に伝えてあります。');
+    }
     later(quietly(send(env, t, 'staff', disputeStaffMessage(t, match, me.id, at))));
     return replyPublic(disputeMessage(t, match, me.id, at));
   },
@@ -430,6 +433,7 @@ async function announceOpening(env, i, opened) {
   const [t, channels] = await Promise.all([opened, listChannels(env, i.guild_id)]);
   const channelId = boardOf(env, channels)?.id ?? i.channel_id;
   if (!channelId) return '';
+  t.places = Promise.resolve(placesOf(env, channels, t));
   await openLobby(env, t, channelId);
   return `募集のお知らせ: <#${channelId}>`;
 }

@@ -54,6 +54,15 @@ export function readSettings(input, now = new Date()) {
   };
 }
 
+// 締切から開始までが短いときの注意。禁止はしない。十分あいていれば空
+const COMFORTABLE = 30;
+export function tightNote(date, deadline) {
+  const minutes = Math.floor((new Date(date) - new Date(deadline)) / 60000);
+  if (minutes >= COMFORTABLE) return '';
+  return `締切から開始まで${minutes > 0 ? `${minutes}分しか` : '、時間が'}ありません。対戦表は締切のあとにできるので、`
+    + `配信台を決めたり、選手が相手を確かめたりする時間が短くなります。${COMFORTABLE}分以上あけるのがおすすめです。`;
+}
+
 // 編集で変わった項目だけを bot_update_tournament に渡す形にする。
 // 触っていない日時まで渡すと、過ぎた締切が「これからの日時に」と断られてしまう
 export function readChanges(t, input, now = new Date()) {

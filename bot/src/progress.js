@@ -6,13 +6,13 @@
 import { addNotices, rpc, findTournament, activeTournaments, releaseNotice, noticeKey, noticeTargets, ALWAYS } from './db.js';
 import { discord, message } from './discord.js';
 import {
-  allDecided, buildBracket, chosenStream, findMatch, isSolo, nextRound, openMatches, pairKey, roomIdOf, soloStart, threadOf,
-  waitingMatches,
+  allDecided, buildBracket, chosenStream, findMatch, isSolo, isWaiting, nextRound, openMatches, pairKey, roomIdOf, soloStart, threadOf,
 } from './bracket.js';
 import {
   entryMessage, tooFewMessage, bracketMessage, prestartMessage, readyMessage, roundMessage,
   remindPlayersMessage, remindOrganizersMessage, decidedMessage, finishedMessage, resultMessage, fixMessage,
   streamMessage, nextMessage, liveMessage, noRoomsMessage, matchRoomMessage, resultRoomMessage,
+  walkoverStaffMessage, nudgeMessage,
 } from './messages.js';
 import { findPlaces } from './channels.js';
 import { openRooms, setRoomId, MAX_ROOMS } from './rooms.js';
@@ -24,11 +24,14 @@ const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
 const MINUTE = 60 * 1000;
 const PRESTART = 30 * MINUTE;
 const REMIND = { remind_players: 20 * MINUTE, remind_organizers: 30 * MINUTE }; // DBの bot_due_reminders と同じ
+// 運営の操作を待っているあいだ、もう一度知らせるまでの分数
+const NUDGE = { ready: [10, 30], next: [10, 30], walkover: [5, 15], decided: [30, 24 * 60] };
 
 // 案内の種類 → 出すチャンネルの役割（channels.js）
 const PLACE = {
   bracket: 'news', prestart: 'notice', round: 'notice', stream: 'notice', finished: 'news',
   too_few: 'staff', ready: 'staff', remind_organizers: 'staff', decided: 'staff', no_rooms: 'staff', next: 'staff',
+  nudge: 'staff',
 };
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
@@ -85,28 +88,59 @@ async function advance(env, t, now, quota) {
     }
   }
   for (const round of started) {
-    // 始めた直後で、最初の試合の印がまだ付いていないときは、次の回に任せる
-    const justStarted = isSolo(t, round) && !startedCount(t, round) && now - new Date(round.started_at) < MINUTE;
-    if (openMatches(t.bracket, round.round_index).length && !justStarted) {
+    if (openMatches(t.bracket, round.round_index).length && !justStarted(t, round, now)) {
       const sent = await notify(env, t, 'round', String(round.round_index), round.started_at,
         (_env, _t, at) => roundMessage(env, t, round, at));
       did = await makeRooms(env, t, round, quota) || sent || did;
-      did = await askNext(env, t, round) || did;
     }
   }
+  const asks = asksOf(env, t, now);
+  for (const { kind, target, baseAt, build } of asks) did = await notify(env, t, kind, target, baseAt, build) || did;
+  return did || nudge(env, t, now, asks); // ほかに進めるものが無い回にだけ
+}
+
+// 1試合ずつの回戦を始めた直後で、最初の試合の印がまだ付いていない（次の回に任せる）
+const justStarted = (t, round, now) => isSolo(t, round) && !startedCount(t, round)
+  && now - new Date(round.started_at) < MINUTE;
+
+// いま運営にしてもらうこと。済むまで大会が先に進まない
+function asksOf(env, t, now) {
+  const asks = t.rounds.filter((r) => r.started_at && !justStarted(t, r, now)).flatMap((r) => askNext(env, t, r));
   const next = nextRound(t);
   if (next !== null) {
     // 回戦の組み合わせが埋まったら、すぐ運営に配信台を選んでもらう。
     // 1回戦は開始時刻より前に埋まるので、時刻になったら始めるボタンをもう一度出す
-    const early = next === 0 && now < date;
-    const baseAt = next === 0 && !early ? t.date : ALWAYS;
-    const sent = await notify(env, t, 'ready', String(next), baseAt, () => readyMessage(env, t, next, early));
-    did = sent || did;
+    const early = next === 0 && now < new Date(t.date);
+    asks.push({
+      kind: 'ready', target: String(next), baseAt: next === 0 && !early ? t.date : ALWAYS,
+      build: () => readyMessage(env, t, next, early), early,
+    });
   }
-  if (allDecided(t)) {
-    did = await notify(env, t, 'decided', '', ALWAYS, decidedMessage) || did;
+  if (allDecided(t)) asks.push({ kind: 'decided', target: '', baseAt: ALWAYS, build: decidedMessage });
+  return asks;
+}
+
+// 運営が気づいていないかもしれないので、もう一度知らせる。1回に1つまで。
+// 数えるのは元の案内を送った時刻から。base_at に入れるので、案内を出し直したときは、また最初から数える
+async function nudge(env, t, now, asks) {
+  const waiting = asks.filter((x) => !x.early)
+    .map((x) => ({ ...x, since: t.sentAt.get(noticeKey(x.kind, x.target, x.baseAt)) }));
+  for (const x of t.walkovers) {
+    const match = findMatch(t.bracket, x.match_id);
+    if (!match || match.confirmed) continue;
+    const player = (id) => t.entrants.find((e) => e.id === id);
+    const opponent = player(match.player1Id === x.requester_id ? match.player2Id : match.player1Id);
+    waiting.push({
+      kind: 'walkover', target: x.id, since: x.created_at,
+      build: (_env, _t, at) => walkoverStaffMessage(t, match, x.id, player(x.requester_id), opponent, at),
+    });
   }
-  return did;
+  for (const { kind, target, since, build } of waiting) {
+    const step = since && NUDGE[kind].filter((minutes) => now - new Date(since) >= minutes * MINUTE).at(-1);
+    if (step && await notify(env, t, 'nudge', `${kind}:${target}:${step}`, since,
+      (...args) => nudgeMessage(build(...args)))) return true;
+  }
+  return false;
 }
 
 // その回戦で、1試合ずつ始めた回数（結果の修正でやり直した分も数える）
@@ -114,12 +148,13 @@ const startedCount = (t, round) => t.bracket.rounds[round.round_index].matches
   .reduce((n, m) => n + noticeTargets(t, 'live', m.id).length, 0);
 
 // 1試合ずつ配信する回戦で、始まっている試合が終わったら、次の試合を運営に選んでもらう
-async function askNext(env, t, round) {
+function askNext(env, t, round) {
   const open = openMatches(t.bracket, round.round_index);
-  const waiting = waitingMatches(t).filter((m) => open.includes(m));
-  if (!waiting.length || waiting.length < open.length) return false;
-  return notify(env, t, 'next', `${round.round_index}:${startedCount(t, round)}:${waiting.length}`, ALWAYS,
-    () => nextMessage(env, t, round.round_index));
+  if (!open.length || !open.every((m) => isWaiting(t, m))) return [];
+  return [{
+    kind: 'next', target: `${round.round_index}:${startedCount(t, round)}:${open.length}`, baseAt: ALWAYS,
+    build: () => nextMessage(env, t, round.round_index),
+  }];
 }
 
 // 順番が来た試合を始める
@@ -282,7 +317,8 @@ export async function announceFix(env, before, matchId) {
     // もう一度必要になる案内は、送った記録を消しておく（条件がそろえば、また送られる）
     const next = nextRound(t);
     const moved = await dropMovedStream(env, before, t);
-    const again = [['dispute', matchId]];
+    const again = t.bracket.rounds.flatMap((r) => r.matches).filter((m) => m.id === matchId || !m.confirmed)
+      .flatMap((m) => [['dispute', m.id], ['dispute_ok', m.id]]);
     if (!allDecided(t)) again.push(['decided', '']);
     t.bracket.rounds.forEach((_, index) => { if (index !== next || moved) again.push(['ready', String(index)]); });
     await Promise.all(again.filter(([kind, target]) => t.notices.has(noticeKey(kind, target, ALWAYS)))

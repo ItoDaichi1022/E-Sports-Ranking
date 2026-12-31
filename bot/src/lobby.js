@@ -7,7 +7,8 @@
 
 import { addNotices, releaseNotice, rpc, noticeKey, ALWAYS } from './db.js';
 import { discord, message } from './discord.js';
-import { lobbyMessage, lobbyResultMessage, lobbyGoneMessage } from './messages.js';
+import { findPlaces } from './channels.js';
+import { isOpen, lobbyMessage, lobbyResultMessage, lobbyGoneMessage } from './messages.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
 
@@ -19,7 +20,7 @@ async function post(env, t, channelId, kind, payload) {
   await addNotices(env, t.id, kind, [`${channelId}:${id}`], ALWAYS);
 }
 
-export const openLobby = (env, t, channelId) => post(env, t, channelId, 'lobby', lobbyMessage(env, t));
+export const openLobby = async (env, t, channelId) => post(env, t, channelId, 'lobby', lobbyMessage(env, t, await findPlaces(env, t)));
 
 // 終わった大会の結果を出す。出したら true
 export async function announceInLobby(env, t) {
@@ -37,7 +38,14 @@ export async function announceInLobby(env, t) {
 }
 
 // 出してある投稿を今の状態に直す。飾りなので、失敗しても大会は止めない
-export const refreshLobby = (env, t) => rewrite(env, t, { lobby: lobbyMessage, lobby_result: lobbyResultMessage });
+export async function refreshLobby(env, t) {
+  try {
+    const at = isOpen(t) ? await findPlaces(env, t) : null;
+    await rewrite(env, t, { lobby: () => lobbyMessage(env, t, at), lobby_result: lobbyResultMessage });
+  } catch (err) {
+    console.error(t.id, err);
+  }
+}
 // 大会が消えたとき。t は消す前のもの
 export const closeLobby = (env, t) => rewrite(env, t, { lobby: lobbyGoneMessage, lobby_result: lobbyGoneMessage });
 

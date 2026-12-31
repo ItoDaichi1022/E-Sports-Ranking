@@ -3,7 +3,7 @@
 import { button, linkButton, row, select, escapeMarkdown, PRIMARY, SUCCESS, DANGER } from './discord.js';
 import { discordTime } from './dates.js';
 import {
-  chosenStream, isSolo, isWaiting, matchLabel, openMatches, roomIdOf, roundLabel, threadOf, waitingMatches, winsNeeded,
+  chosenStream, disputesOf, isSolo, isWaiting, matchLabel, openMatches, roomIdOf, roundLabel, threadOf, waitingMatches, winsNeeded,
 } from './bracket.js';
 
 const COLOR = 0xff6a2b;
@@ -34,7 +34,7 @@ const organizerMentions = (t) => organizerIds(t).map((id) => `<@${id}>`).join(' 
 // ---------------------------------------------------------------------------
 
 export function entryMessage(env, t, at) {
-  const open = t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
+  const open = isOpen(t);
   return {
     embeds: [{
       title: escapeMarkdown(t.name),
@@ -68,15 +68,18 @@ export function entryMessage(env, t, at) {
 // 募集と結果の投稿（lobby.js）。読むのはほとんど選手なので、大会を作るボタンは置かない
 // ---------------------------------------------------------------------------
 
-export function lobbyMessage(env, t) {
-  const open = t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
+export const isOpen = (t) => t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
+
+// at は、受付中だけ要る
+export function lobbyMessage(env, t, at) {
+  const open = isOpen(t);
   return {
     embeds: [{
       title: `🏆 ${escapeMarkdown(t.name)}`,
       url: siteUrl(env, t.id),
       color: COLOR,
       description: open
-        ? `**参加者を募集しています！**\n<#${t.discord.channel_id}> の「エントリーする」を押すと出られます。`
+        ? `**参加者を募集しています！**\n<#${at.rules}> を読んでから、下の「エントリーする」を押してください。`
         : 'エントリーの受付は終了しました。',
       fields: [
         { name: '開催日時', value: discordTime(t.date) },
@@ -86,7 +89,9 @@ export function lobbyMessage(env, t) {
         ] : []),
       ],
     }],
-    components: [row(siteButton(env, t, 'サイトで見る'))],
+    components: [row(
+      ...(open ? [button('エントリーする', `enter:${t.id}`, SUCCESS)] : []), siteButton(env, t, 'サイトで見る'),
+    )],
   };
 }
 
@@ -120,7 +125,7 @@ export const panelMessage = (env) => ({
       '',
       '**大会に出る**',
       '1. 大会ができると、このチャンネルに募集のお知らせが出ます',
-      '2. お知らせにあるチャンネルで「エントリーする」を押します',
+      '2. お知らせの「エントリーする」を押します',
       '3. 対戦相手や進め方は、ボットが案内します',
       '',
       '**大会を開く**',
@@ -148,7 +153,7 @@ const playerGuide = (board) => ({
   color: COLOR,
   description: [
     `1. 大会ができると、${board ? '「大会掲示板」に' : ''}募集のお知らせが出ます`,
-    '2. お知らせにあるチャンネルへ進んで、**「エントリーする」**を押します。はじめての人は、選手名とふりがなを決めます',
+    '2. お知らせの**「エントリーする」**を押します。はじめての人は、選手名とふりがなを決めます',
     '3. 開始の30分前と、試合が始まるときに、通知が届きます',
     '4. 試合は、対戦する2人だけの部屋で進めます。終わったら、勝者が結果を入力します',
     '',
@@ -398,9 +403,14 @@ export const chosenText = (t, index) => {
 export const readyMessage = (env, t, index, early) => ({
   content: `${organizerMentions(t)} **${roundLabel(t.bracket, index)}** ${early
     ? `の組み合わせが決まりました。**今のうちに配信台を決めておけます。** 選んでルームIDを入れると、「選手連絡」に出ます。\n開始は ${discordTime(t.date)} です。時間になったら、ここでもう一度お知らせします。`
-    : `を始められます。${chosenText(t, index)}`}`,
+    : `を始められます。${chosenText(t, index)}`}${disputeNote(t)}`,
   ...notifyOnly(organizerIds(t)),
-  components: startRoundRows(t, index),
+  components: [...startRoundRows(t, index), ...(disputeNote(t) ? [row(button('運営メニュー', `manage:${t.id}`))] : [])],
+});
+
+// 運営への案内を、もう一度出すとき
+export const nudgeMessage = (payload) => ({
+  ...payload, content: `⏰ **まだ済んでいないようなので、もう一度お知らせします。**\n${payload.content}`,
 });
 
 const roomText = (room) => `ルームID：${escapeMarkdown(room)}`;
@@ -556,12 +566,29 @@ export const disputeMessage = (t, match, playerId, at) => ({
     + `${mention(t, match.player1Id)} ${mention(t, match.player2Id)} 2人とも、正しい結果を ${talkPlace(t, match, at)} に書いてください。`,
   ...notifyOnly(discordIdsOf(t, [match.player1Id, match.player2Id])),
 });
+const DISPUTES_SHOWN = 5;
+// 解決していない「結果が違う」。無ければ空
+export function disputeNote(t) {
+  const list = disputesOf(t);
+  if (!list.length) return '';
+  const names = list.slice(0, DISPUTES_SHOWN).map((m) => `・${matchLabel(t.bracket, m)}: ${pairText(t, m)}`);
+  if (list.length > DISPUTES_SHOWN) names.push(`・ほか${list.length - DISPUTES_SHOWN}試合`);
+  return `\n⚠️ **「結果が違う」と連絡のあった試合が、まだ解決していません。**\n${names.join('\n')}\n`
+    + '運営メニューで、結果を直すか、「このままで正しい」にしてください。';
+}
+// そのうち、直さなくてよい試合を選ぶ部品
+export const disputeRows = (t) => selectRows(`okresult:${t.id}`, '「結果が違う」のうち、このままで正しい試合を選ぶ',
+  matchOptions(t, disputesOf(t))).slice(0, 1);
+export const disputeOkMessage = (t, m) => ({
+  content: `${mention(t, m.player1Id)} ${mention(t, m.player2Id)}\n運営が確認しました。**結果はこのままです。**\n${resultLine(t, m)}`,
+  ...notifyOnly(discordIdsOf(t, [m.player1Id, m.player2Id])),
+});
 export const disputeStaffMessage = (t, match, playerId, at) => ({
   content: `${organizerMentions(t)} ${boldName(t, playerId)} から「結果が違う」と連絡がありました。\n`
     + `${matchLabel(t.bracket, match)}: ${boldName(t, match.player1Id)} vs ${boldName(t, match.player2Id)}\n`
     + `2人には、正しい結果を ${talkPlace(t, match, at)} に書くよう伝えました。直すときは、運営メニューの「結果を直す」から。`,
   ...notifyOnly(organizerIds(t)),
-  components: [row(button('運営メニュー', `manage:${t.id}`))],
+  components: [row(button('運営メニュー', `manage:${t.id}`), button('このままで正しい', `okresult:${t.id}:${match.id}`))],
 });
 
 // 「運営を呼ぶ」。試合の部屋への投稿と、運営への投稿
@@ -700,9 +727,12 @@ export const reviewMessage = (t, points, { thirdPlace, final }) => {
 export const finishRow = (t) => row(button('結果を確定する', `finish:${t.id}`, PRIMARY));
 
 export const decidedMessage = (env, t) => ({
-  content: `${organizerMentions(t)} **全試合が終わりました！** 対戦表を確認して、よければ結果を確定してください。`,
+  content: `${organizerMentions(t)} **全試合が終わりました！** 対戦表を確認して、よければ結果を確定してください。${disputeNote(t)}`,
   ...notifyOnly(organizerIds(t)),
-  components: [row(...finishRow(t).components, bracketButton(env, t))],
+  components: [row(
+    ...finishRow(t).components, bracketButton(env, t),
+    ...(disputeNote(t) ? [button('運営メニュー', `manage:${t.id}`)] : []),
+  )],
 });
 
 // 上位の人を、順位ごとに1行ずつ

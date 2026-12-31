@@ -112,6 +112,13 @@ export function fixableMatches(t) {
     && m.player1Id && m.player2Id && (m.confirmed || started.has(i)))).reverse();
 }
 
+// 「結果が違う」と言われたまま、運営が直しても「このままで正しい」と答えてもいない試合
+export function disputesOf(t) {
+  const has = (kind, m) => t.notices.has(noticeKey(kind, m.id, ALWAYS));
+  return (t.bracket?.rounds ?? []).flatMap((r) => r.matches)
+    .filter((m) => m.confirmed && has('dispute', m) && !has('dispute_ok', m));
+}
+
 export function allDecided(t) {
   return t.status === 'running' && t.bracket.rounds.every((r) => r.matches.every((m) => m.confirmed));
 }

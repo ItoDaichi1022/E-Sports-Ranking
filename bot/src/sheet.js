@@ -6,7 +6,7 @@
 
 import { button, modal, row, PRIMARY, SUCCESS } from './discord.js';
 import { CHOICES, OTHER, TEXTS, winsText } from './rules.js';
-import { FIELDS, readSettings } from './settings.js';
+import { FIELDS, readSettings, tightNote } from './settings.js';
 
 export const NEW = 'new';
 
@@ -60,6 +60,13 @@ function problemOf(id, values) {
   return '';
 }
 
+// 知らせるだけで、このまま作れること。無ければ空
+function cautionOf(id, values) {
+  if (id !== NEW || !values.date) return '';
+  const { date, entry_deadline: deadline } = readSettings(values);
+  return date ? tightNote(date, deadline) : '';
+}
+
 // 画面を組み立てる。locked は募集が終わったあと（対戦表に関わる「試合の形式」は変えられない）
 export function sheet({ id, values, warning = '', locked = false }) {
   const isNew = id === NEW;
@@ -67,7 +74,7 @@ export function sheet({ id, values, warning = '', locked = false }) {
   const missing = parts.filter((p) => p.items.some((x) => x.required && !values[x.id]));
   const problem = problemOf(id, values);
   const finish = isNew ? 'この内容で大会を作る' : 'この内容に変える';
-  const alert = warning || problem;
+  const alert = warning || problem || cautionOf(id, values);
   return {
     content: `${alert ? `⚠️ ${alert}\n\n` : ''}**${isNew ? '大会を作る' : 'ルールを変える'}**\n`
       + `下のボタンを押すと、その部分を入力できます。順番は自由で、何度でも直せます。${locked ? '\n募集が終わったので、「試合の形式」は変えられません。' : ''}\n`
