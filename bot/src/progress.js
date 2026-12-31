@@ -17,6 +17,7 @@ import {
 import { findPlaces } from './channels.js';
 import { openRooms, setRoomId, MAX_ROOMS } from './rooms.js';
 import { cleanup } from './cleanup.js';
+import { announceInLobby, refreshLobby } from './lobby.js';
 import { answerQuestions } from './questions.js';
 
 const UNKNOWN_CHANNEL = 10003; // Discordのエラー番号
@@ -32,7 +33,7 @@ const PLACE = {
 
 // Cloudflareの無料枠では、1回の処理で外とやりとりできるのは50回まで。
 // 超えると途中で止まるので、1回に進める量を抑えて残りは次の1分に回す
-const MAX_BUSY = 3;
+const MAX_BUSY = 2; // 締切の処理は、1つで20回近くやりとりする
 const MAX_REMINDERS = 16; // 1件で2回やりとりする
 const FEW_REMINDERS = 4; // これより多く催促した回は、質問に答えるのを次の回にする
 
@@ -67,7 +68,10 @@ export async function progress(env, id, rooms = MAX_ROOMS) {
 // 何か進めたら true。quota.rooms は、この回に作ってよい部屋の数
 async function advance(env, t, now, quota) {
   if (t.status === 'recruiting') return new Date(t.entry_deadline) <= now && close(env, t);
-  if (t.status === 'finished') return notify(env, t, 'finished', '', t.finished_at, finishedMessage);
+  if (t.status === 'finished') {
+    const sent = await notify(env, t, 'finished', '', t.finished_at, finishedMessage);
+    return await announceInLobby(env, t) || sent;
+  }
   if (!t.bracket) return false;
 
   let did = false;
@@ -147,13 +151,13 @@ async function makeRooms(env, t, round, quota) {
 async function close(env, t) {
   if (t.entrants.length < 2) {
     const sent = await notify(env, t, 'too_few', '', t.entry_deadline, tooFewMessage);
-    if (sent) await refreshEntryMessage(env, t.id, t.places);
+    if (sent) await Promise.all([refreshEntryMessage(env, t.id, t.places), refreshLobby(env, t)]);
     return sent;
   }
   const { seeds, bracket } = await buildBracket(env, t);
   // 表を作る間にエントリーが動いていたら失敗する。次の1分で作り直す
   await rpc(env, 'bot_start_tournament', { p_tournament_id: t.id, p_seeds: seeds, p_bracket: bracket });
-  await refreshEntryMessage(env, t.id);
+  await Promise.all([refreshEntryMessage(env, t.id), refreshLobby(env, t)]);
   await progress(env, t.id);
   return true;
 }
@@ -290,7 +294,7 @@ export async function announceFix(env, before, matchId) {
       if (roomIdOf(t, m)) await setRoomId(env, t, m, '');
       if (threadOf(t, m)) await sendToRoom(env, t, m, matchRoomMessage(t, m, ''));
     }
-    if (t.status === 'finished') await send(env, t, 'news', finishedMessage(env, t));
+    if (t.status === 'finished') await Promise.all([send(env, t, 'news', finishedMessage(env, t)), refreshLobby(env, t)]);
   } catch (err) {
     console.error(id, err);
   }

@@ -64,6 +64,83 @@ export function entryMessage(env, t, at) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// ロビー（「大会を作る」ボタンを押したチャンネル）への投稿（lobby.js）
+//
+// ボタンの付いた投稿は会話で上に流れるので、どれにも「大会を作る」を付けておく
+// ---------------------------------------------------------------------------
+
+const createButton = () => button('大会を作る', 'create');
+
+export function lobbyMessage(env, t) {
+  const open = t.status === 'recruiting' && new Date(t.entry_deadline) > new Date();
+  return {
+    embeds: [{
+      title: `🏆 ${escapeMarkdown(t.name)}`,
+      url: siteUrl(env, t.id),
+      color: COLOR,
+      description: open
+        ? `**参加者を募集しています！**\n<#${t.discord.channel_id}> の「エントリーする」を押すと出られます。`
+        : 'エントリーの受付は終了しました。',
+      fields: [
+        { name: '開催日時', value: discordTime(t.date) },
+        ...(open ? [
+          { name: 'エントリーの締切', value: `${discordTime(t.entry_deadline)}（${discordTime(t.entry_deadline, 'R')}）` },
+          { name: '定員', value: `${t.capacity ?? 64}人` },
+        ] : []),
+      ],
+    }],
+    components: [row(siteButton(env, t, 'サイトで見る'), createButton())],
+  };
+}
+
+// ずっと残るので、サーバーを抜けた人も読めるように、メンションではなく名前で書く
+export const lobbyResultMessage = (env, t) => ({
+  embeds: [{
+    title: `🏆 ${escapeMarkdown(t.name)} 結果`,
+    url: siteUrl(env, t.id),
+    color: COLOR,
+    description: podium(t, (id) => boldName(t, id)).slice(0, 3).join('\n'),
+  }],
+  components: [row(bracketButton(env, t), createButton())],
+});
+
+export const lobbyGoneMessage = (_env, t) => ({
+  embeds: [{
+    title: escapeMarkdown(t.name),
+    color: COLOR,
+    description: t.status === 'finished' ? 'この大会の記録は消されました。' : 'この大会は中止になりました。',
+  }],
+  components: [row(createButton())],
+});
+
+// 「/パネル」で置く、入口の投稿
+export const panelMessage = (env) => ({
+  embeds: [{
+    title: 'IgniteArena',
+    color: COLOR,
+    description: [
+      'フラッシュパーティーの大会に出たり、開いたりできます。',
+      '',
+      '**大会に出る**',
+      '1. 大会ができると、このチャンネルに募集のお知らせが出ます',
+      '2. お知らせにあるチャンネルで「エントリーする」を押します',
+      '3. 対戦相手や進め方は、ボットが案内します',
+      '',
+      '**大会を開く**',
+      '下の「大会を作る」から、だれでも開けます。専用のチャンネルは自動でできます。',
+      '参加者の質問には、AIがルールを読んで答えます。',
+      '-# 1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
+      '',
+      '対戦表・成績・ランキングは、サイトに残ります。',
+    ].join('\n'),
+  }],
+  components: [row(
+    button('大会を作る', 'create', PRIMARY), button('名前を変える', 'rename'),
+    linkButton('使い方', `${env.SITE_URL}/guide/`), linkButton('サイトを見る', `${env.SITE_URL}/`),
+  )],
+});
+
 // エントリーした人にだけ見せる（本人への返事と、「選手連絡」）
 export const cancelRow = (t) => row(button('エントリーを取り消す', `cancel:${t.id}`));
 
@@ -531,14 +608,18 @@ export const decidedMessage = (env, t) => ({
   components: [row(...finishRow(t).components, bracketButton(env, t))],
 });
 
-export function finishedMessage(env, t) {
-  const at = (depth) => t.entrants.filter((e) => e.placement === depth).map((e) => mention(t, e.id)).join(' ');
+// 上位の人を、順位ごとに1行ずつ
+function podium(t, show) {
+  const at = (depth) => t.entrants.filter((e) => e.placement === depth).map((e) => show(e.id)).join(' ');
   const third = at(3);
-  const lines = [
+  return [
     ['🥇 優勝', at(1)], ['🥈 準優勝', at(2)], ['🥉 3位', third], [third ? '4位' : '🥉 ベスト4', at(4)],
   ].filter(([, who]) => who).map(([label, who]) => `${label}: ${who}`);
+}
+
+export function finishedMessage(env, t) {
   return {
-    content: `**${escapeMarkdown(t.name)} 結果発表**\n${lines.join('\n')}\n\nみなさん、おつかれさまでした！\nこの大会のチャンネルは7日後に消えます。記録はサイトに残ります。`,
+    content: `**${escapeMarkdown(t.name)} 結果発表**\n${podium(t, (id) => mention(t, id)).join('\n')}\n\nみなさん、おつかれさまでした！\nこの大会のチャンネルは7日後に消えます。記録はサイトに残ります。`,
     ...notifyOnly(t.entrants.filter((e) => e.placement === 1).map((e) => e.discordId)),
     components: [row(siteButton(env, t, 'サイトで結果を見る'))],
   };

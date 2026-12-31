@@ -11,7 +11,7 @@ import {
 import { currentMatch, findMatch, openMatches, roomIdOf, soloStart, winsNeeded } from './bracket.js';
 import {
   siteUrl, entryMessage, introMessages, cancelRow, streamUrlMessage, disputeMessage, disputeStaffMessage, callMessage, callStaffMessage, howToMessage, walkoverMessage, walkoverStaffMessage,
-  roomIdMessage,
+  roomIdMessage, panelMessage,
 } from './messages.js';
 import { refreshEntryMessage, announceResult, send } from './progress.js';
 import { readSettings } from './settings.js';
@@ -19,6 +19,7 @@ import { sheet, readSheet, settingsOf, partModal, NEW } from './sheet.js';
 import { setRoomId } from './rooms.js';
 import { postRules, rulesText, writtenText } from './rules.js';
 import { reviewRules } from './review.js';
+import { openLobby } from './lobby.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
 } from './channels.js';
@@ -62,26 +63,23 @@ function errorText(err) {
 // コマンド
 // ---------------------------------------------------------------------------
 
-const MANAGE_SERVER = (1n << 5n) | (1n << 3n); // 「サーバー管理」か「管理者」
+const ADMINISTRATOR = 1n << 3n;
+const MANAGE_SERVER = (1n << 5n) | ADMINISTRATOR; // 「サーバー管理」か「管理者」
+const POST_NEEDS = (1n << 10n) | (1n << 11n) | (1n << 14n); // 見る・送信・埋め込みリンク
 
 const commands = {
-  パネル({ i }) {
+  パネル({ env, i }) {
     // Discordの側でも止めているが、そちらはサーバーの設定で変えられるので、ここでも確かめる
     if (!(BigInt(i.member.permissions ?? 0) & MANAGE_SERVER)) {
       return reply('「サーバー管理」の権限がある人だけが使えます。');
     }
-    return replyPublic({
-      embeds: [{
-        title: '大会を開く',
-        description: '下のボタンから、だれでも大会を開けます。\n'
-          + '専用のチャンネルとエントリーのボタンが自動でできます。\n'
-          + '日程・試合の形式・ステージなど、種類ごとに選んだり書いたりするだけです。\n'
-          + '参加者の質問には、AIがそれを読んで答えます。\n\n'
-          + '1対1のトーナメント／最大64人／同時に開けるのは1人1つまで',
-        color: 0xff6a2b,
-      }],
-      components: [row(button('大会を作る', 'create', PRIMARY), button('名前を変える', 'rename'))],
-    });
+    // このチャンネルに、あとから募集と結果も投稿する。コマンドへの返事だけは権限が無くても出せるので、先に確かめる
+    const allowed = BigInt(i.app_permissions ?? POST_NEEDS);
+    if (!(allowed & ADMINISTRATOR) && (allowed & POST_NEEDS) !== POST_NEEDS) {
+      return reply('ボットは、このチャンネルに投稿できません。チャンネルの設定の「権限」で、ボットに'
+        + '「チャンネルを見る」「メッセージを送信」「埋め込みリンク」を許可してから、もう一度 /パネル と打ってください。');
+    }
+    return replyPublic(panelMessage(env));
   },
 };
 
@@ -335,7 +333,7 @@ async function enter(env, i, id, later) {
   }
   later(refreshEntryMessage(env, id));
   return reply({
-    content: 'エントリーしました！ まもなく、対戦や連絡のチャンネルが見えるようになります。\n'
+    content: 'エントリーしました！ まもなく、対戦・連絡・雑談のチャンネルが見えるようになります。\n'
       + '出られなくなったら、締切までに取り消してください。下のボタンは「選手連絡」にもあります。\n'
       + 'わからないことは、「質問・意見」にそのまま書くとAIが答えます。',
     components: [cancelRow({ id })],
@@ -369,7 +367,7 @@ async function createTournament(env, i, settings, rules, later) {
     await discord(env, 'POST', `/channels/${at.rules}/messages`, message(streamUrlMessage(t)));
     const [post] = await Promise.all([
       discord(env, 'POST', `/channels/${at.entry}/messages`, message({
-        content: 'エントリーすると、対戦や連絡のチャンネルが見えるようになります。',
+        content: 'エントリーすると、対戦・連絡・雑談のチャンネルが見えるようになります。',
         ...entryMessage(env, { ...t, status: 'recruiting' }, at),
       })),
       ...Object.keys(intros).map((role) => discord(env, 'POST', `/channels/${at[role]}/messages`, message(intros[role]))),
@@ -384,11 +382,18 @@ async function createTournament(env, i, settings, rules, later) {
     for (const r of await Promise.allSettled(undo)) if (r.status === 'rejected') console.error(r.reason);
     throw err;
   }
-  later(quietly(findTournament(env, id).then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
+  const opened = findTournament(env, id);
+  later(quietly(opened.then((t) => reviewRules(env, t, rulesText(t, rules), writtenText(rules)))));
+  // 大会はもうできているので、募集のお知らせに失敗しても続ける
+  const failed = i.channel_id && await opened.then((t) => openLobby(env, t, i.channel_id)).then(() => false, (err) => {
+    console.error(err);
+    return true;
+  });
   return {
     content: `大会を作りました！ → <#${at.entry}>\nルールと配信のURL: <#${at.rules}>\n運営への連絡: <#${at.staff}>（最初に読んでください。「運営メニュー」もここにあります）\n`
       + `参加者の質問: <#${at.question}>（AIがルールを読んで答えます）\n`
-      + '配信のURLやルールは、運営メニューからいつでも変えられます。',
+      + '配信のURLやルールは、運営メニューからいつでも変えられます。'
+      + (failed ? '\n⚠️ このチャンネルに募集のお知らせを出せませんでした。手で知らせてください。' : ''),
     components: [row(linkButton('サイトで見る', siteUrl(env, id)))],
   };
 }

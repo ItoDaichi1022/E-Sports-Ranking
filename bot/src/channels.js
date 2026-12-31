@@ -49,7 +49,10 @@ const ROLES = {
     members: VIEW_CHANNEL | SEND_IN_THREADS,
   },
   question: { name: '質問・意見', topic: '質問と意見', guide: '（ここにそのまま書くと、1〜2分でAIが答えます）' },
-  chat: { name: '雑談', topic: '雑談', guide: '（だれでも自由に書けます）' },
+  chat: {
+    name: '雑談', topic: '雑談', guide: '（参加者と運営だけが見られます。自由に書けます）',
+    deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL | SEND_MESSAGES, members: VIEW_CHANNEL | SEND_MESSAGES,
+  },
   staff: {
     name: '運営連絡', topic: '運営への連絡', deny: VIEW_CHANNEL, organizers: VIEW_CHANNEL | SEND_MESSAGES,
   },

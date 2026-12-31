@@ -306,13 +306,6 @@ body > header {
   vertical-align: -0.05em;
 }
 
-.header-row #login-btn {
-  flex: none;
-  min-height: 2.4rem;
-  padding: 0.4rem 1rem;
-  font-size: 0.9rem;
-}
-
 /* ---- メニュー ----
 
    項目は1組だけ（index.html の #main-nav）。ここで置き方だけを切り替える。
@@ -502,14 +495,16 @@ body > header {
 }
 
 /* 指で押せる高さを、文字の上下に確保する */
-.footer-links > a {
+.footer-links > a,
+.footer-links > .text-btn {
   padding: 0.35rem 0;
   color: var(--text-faint);
   text-decoration: none;
   white-space: nowrap;
 }
 
-.footer-links > a:hover {
+.footer-links > a:hover,
+.footer-links > .text-btn:hover:not(:disabled) {
   color: var(--text);
   text-decoration: underline;
 }
@@ -782,6 +777,25 @@ button:active:not(:disabled),
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* 文の中やページの下に置く、リンクの見た目のボタン。箱を持たせない。 */
+.text-btn {
+  display: inline;
+  min-height: 0;
+  padding: 0.35rem 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-bright);
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
+.text-btn:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-2);
 }
 
 /* 補助的な操作。面の色と枠線だけで、主操作より一段弱く見せる。 */
@@ -2224,10 +2238,14 @@ tr.own-row:hover > td { background: rgba(147, 213, 0, 0.24) !important; }
   line-height: 1.6;
 }
 
-.report-done {
+.report-done,
+.report-login {
   color: var(--text-faint);
   font-size: 0.85rem;
 }
+
+/* 通報の道順。ページの中身を読み終えたあとに、控えめに出す */
+.report-login { margin: 2rem 0 0; }
 
 /* ---- 届いている通報の一覧（運営専用）---- */
 

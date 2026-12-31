@@ -23,6 +23,7 @@ import { editModal, readChanges, inputProblem, previousInput } from './settings.
 import { readTournamentRules, rulesText, saveRules, saveStreamUrl, writtenText } from './rules.js';
 import { sheet, readSheet, settingsOf } from './sheet.js';
 import { reviewRules } from './review.js';
+import { closeLobby, refreshLobby } from './lobby.js';
 import {
   channelsOf, emptiedCategories, findPlaces, listChannels, memberRoleOf, renameChannels, setMember, setOrganizerAccess,
 } from './channels.js';
@@ -384,9 +385,11 @@ export const buttons = {
     });
   },
   async deleteok({ env, i, id, later }) {
+    const t = await findTournament(env, id);
     const channelId = await rpc(env, 'bot_delete_tournament', {
       p_tournament_id: id, p_discord_id: user(i).id,
     });
+    later(closeLobby(env, t));
     if (channelId) {
       later(deleteChannels(env, i.guild_id, id, channelId).catch((err) => {
         console.error(err);
@@ -520,6 +523,7 @@ async function applyRules(env, i, id, now) {
 async function afterEdit(env, i, id, settings) {
   await refreshEntryMessage(env, id);
   const t = await findTournament(env, id);
+  await refreshLobby(env, t);
   if (settings.date || settings.entry_deadline) {
     await quietly(findPlaces(env, t).then((at) => send(env, t, 'news', rescheduledMessage(t, at))));
   }

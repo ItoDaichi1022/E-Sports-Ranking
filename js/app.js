@@ -133,6 +133,7 @@ const bracketMoreLabelEl = $('bracket-more-label');
 const tournamentRankedBtn = $('tournament-ranked-btn');
 const tournamentDeleteBtn = $('tournament-delete-btn');
 const tournamentReportBtn = $('tournament-report-btn');
+const tournamentReportLoginEl = $('tournament-report-login');
 // 削除と通報をしまってある歯車。3つで1組（外枠・押す場所・中身）
 const tournamentManageEl = $('tournament-manage');
 const tournamentManageBtn = $('tournament-manage-btn');
@@ -1425,6 +1426,7 @@ function championOf(t) {
 //   それ以外の登録選手   … この大会を通報する
 //
 // 通報には名乗りが要るので、ログインしていない人と選手登録がまだの人にも出さない。
+// ログインしていない人には、代わりにページの下で「ログインが必要」と伝える。
 function syncTournamentManageMenu(tournamentId) {
   const canDelete = isAdmin();
   const canReport = Boolean(auth.player) && !canManageTournament(tournamentId)
@@ -1433,6 +1435,7 @@ function syncTournamentManageMenu(tournamentId) {
   tournamentManageEl.hidden = !canDelete && !canReport;
   tournamentDeleteBtn.hidden = !canDelete;
   const tournament = state.tournaments.find((t) => t.id === tournamentId);
+  tournamentReportLoginEl.hidden = isLoggedIn() || !tournament;
   tournamentRankedBtn.hidden = !isOwner() || !tournament;
   tournamentRankedBtn.textContent = tournament?.rankingOptIn === false
     ? 'ランキングに戻す' : 'ランキングから外す';
@@ -2383,7 +2386,8 @@ async function renderPlayerDetail(playerId) {
     foot: bannedNotice + (banned ? '' : profileBioHtml(player)) + recentResultsHtml(stats),
   })
     + historyTableHtml(stats)
-    + (banned ? '' : profileFooterHtml(player));
+    + (banned ? '' : profileFooterHtml(player))
+    + (isLoggedIn() || banned ? '' : '<p class="report-login">この選手を通報するには、<button type="button" class="text-btn login-open">ログイン</button>が必要です。</p>');
 
   // 検索結果に出る説明文にも順位が入るので、計算できたら出し直す
   fillPlayerRank(playerDetailEl, player).then(() => {
@@ -2783,7 +2787,11 @@ function openLoginDialog() {
   loginDialog.scrollTop = 0;
 }
 
-loginBtn.addEventListener('click', openLoginDialog);
+// ログインの画面を開くボタンは、ページのいちばん下と、選手・大会のページの通報の案内にある。
+// 選手のページは中身ごと描き直されるので、個々のボタンではなくここで受ける。
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.login-open')) openLoginDialog();
+});
 loginCancelBtn.addEventListener('click', () => loginDialog.close());
 
 // 「Discordでログイン」。どの入口でも、押したらそのままDiscordの確認画面へ送る。

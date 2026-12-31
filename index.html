@@ -35,13 +35,13 @@
 <meta property="og:locale" content="ja_JP">
 <meta property="og:title" content="IgniteArena｜どこでも熱く、遊べ。">
 <meta property="og:description" content="「フラッシュパーティー」の大会サイトです。対戦表・成績・出場選手を、ログインなしで見られます。エントリーと試合の進行はDiscordで行います。">
-<meta property="og:image" content="/img/icon.png?v=226">
+<meta property="og:image" content="/img/icon.png?v=227">
 <meta name="twitter:card" content="summary_large_image">
 <!-- ブラウザのタブとスマートフォンのホーム画面のアイコン。
      img/README.md に置くべきファイルをまとめてある（差し替えるときはそこを参照）。
      タブはWebP。iOSのホーム画面（apple-touch-icon）だけはWebPを読まないのでPNGを残す。 -->
-<link rel="icon" href="/img/icon.webp?v=226" type="image/webp">
-<link rel="apple-touch-icon" href="/img/icon.png?v=226">
+<link rel="icon" href="/img/icon.webp?v=227" type="image/webp">
+<link rel="apple-touch-icon" href="/img/icon.png?v=227">
 <!-- 見出し・数字用フォント（同梱）。CSSより先に読ませてチラつきを抑える -->
 <link rel="preload" href="/fonts/oxanium.woff2" as="font" type="font/woff2" crossorigin>
 <!-- 大会の画像とデータの取りに行き先。CSSを読んでいるあいだに名前解決とTLSの
@@ -55,7 +55,7 @@
 <link rel="preconnect" href="https://zgqoeicdnneivzasneez.supabase.co" crossorigin>
 <!-- ?v= はキャッシュ更新用。デプロイするときは、このファイル内の ?v= の数字を
      すべて同じ値に上げる（`node scripts/check-cache-version.mjs` で確認できる）。 -->
-<link rel="stylesheet" href="/css/style.css?v=226">
+<link rel="stylesheet" href="/css/style.css?v=227">
 <!-- 【css/reveal.css はここで読まない】順位発表の画面（/reveal/・持ち主専用）だけで
      使う45KBで、しかもほとんどの人は一度も開かない。ここに <link> を置くと、
      ブラウザはそれを読み終えるまで最初の描画を始めないので、全員の表示が
@@ -75,7 +75,9 @@
 
          【増やさないこと】見に来た人が使うのは、いつも出ている5つだけ。
          後ろの3つは、出す相手がいるときだけ js/app.js の applyAuthUI が出す。
-         規約・お問い合わせ・対戦環境の案内は、ページのいちばん下にある。 -->
+         規約・お問い合わせ・対戦環境の案内は、ページのいちばん下にある。
+         ログインもそこに置く。見るだけの人にも大会に出る人にも要らないので、
+         ここに置くと「ログインしないと使えない」と受け取られる。 -->
     <nav id="main-nav" aria-label="メニュー">
       <a href="/tournaments/" data-page="tournaments">大会</a>
       <a href="/ranking/" data-page="ranking">ランキング</a>
@@ -91,7 +93,6 @@
     </nav>
     <!-- 自分のアイコン。押すとマイページへ行く。中身は js/app.js の applyAuthUI が入れる -->
     <a href="/profile/" id="account-avatar" class="account-avatar" title="マイページ" hidden></a>
-    <button type="button" id="login-btn">ログイン</button>
     <!-- 狭い画面だけに出す、メニューを開くボタン。親指が届く右端に置く -->
     <button type="button" id="nav-toggle" class="nav-toggle"
             aria-controls="main-nav" aria-expanded="false" aria-label="メニューを開く">
@@ -107,7 +108,7 @@
 <dialog id="login-dialog">
   <div id="login-panel">
     <h3>ログイン</h3>
-    <p class="note">ログインすると、自分の選手プロフィールの編集と、出場した大会の確認ができます。</p>
+    <p class="note">ログインすると、自分の選手プロフィールの編集と、出場した大会の確認、通報ができます。</p>
 
     <div class="oauth-buttons">
       <button type="button" id="discord-login-btn">Discordでログイン</button>
@@ -223,7 +224,7 @@
              quality 90 では 46.9KB あり、それだけで 40KB の上限を超える
              （上限は scripts/check-cache-version.mjs が見張っている）。 -->
         <img class="hero-game-logo" id="hero-game-logo" fetchpriority="high"
-             src="/img/game-logo.webp?v=226" alt="" width="466" height="429">
+             src="/img/game-logo.webp?v=227" alt="" width="466" height="429">
       </div>
 
       <div class="hero-body">
@@ -283,12 +284,12 @@
   </section>
 
   <!-- 初めての人向けの使い方。中身は pages/guide.html（初回に開いたとき読み込む） -->
-  <section id="view-guide" class="view" hidden data-src="/pages/guide.html?v=226" data-css="/css/guide.css?v=226"></section>
+  <section id="view-guide" class="view" hidden data-src="/pages/guide.html?v=227" data-css="/css/guide.css?v=227"></section>
 
   <!-- 本番までの環境づくり（回線・コントローラ）。中身は pages/setup.html。
        エントリー済みの大会詳細から誘導する（js/entries.js の setupPrompt）。
        楽天アフィリエイトのリンクを含むので、広告である旨の明示がページ冒頭にある。 -->
-  <section id="view-setup" class="view" hidden data-src="/pages/setup.html?v=226" data-css="/css/guide.css?v=226"></section>
+  <section id="view-setup" class="view" hidden data-src="/pages/setup.html?v=227" data-css="/css/guide.css?v=227"></section>
 
   <!-- 大会の一覧。募集中・進行中・終了をタブで切り替える（#tournaments/{タブ名}）。
        「履歴」ページに進行中が混ざる分かりにくさを避けるため、状態ごとの
@@ -327,7 +328,7 @@
     <div id="entries-content"></div>
   </section>
 
-  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=226">
+  <section id="view-profile" class="view" hidden data-css="/css/characters.css?v=227">
     <div class="page-head">
       <h1 id="profile-title">マイページ</h1>
       <p class="note" id="profile-note"></p>
@@ -359,7 +360,7 @@
        data-css は、この画面のためではない（ここに出るものは css/style.css だけで組める）。
        次に開かれるのはほとんどが対戦表か出場選手なので、そのCSSを先に読んでおく ──
        開いてから読むと、装飾の無い対戦表が一瞬見えてしまう。 -->
-  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=226">
+  <section id="view-tournament-detail" class="view" hidden data-css="/css/bracket.css?v=227">
     <a class="back-link" id="tournament-back-link" href="/tournaments/">← 大会一覧へ</a>
 
     <!-- 公開前の帯（運営だけが見る。中身は js/entries.js の draftNotice）。
@@ -448,11 +449,14 @@
     </div>
 
     <div id="tournament-info"></div>
+
+    <!-- 通報の入口はログインしている人の歯車の中にしか無い。未ログインの人にだけ道順を出す -->
+    <p class="report-login" id="tournament-report-login" hidden>この大会を通報するには、<button type="button" class="text-btn login-open">ログイン</button>が必要です。</p>
   </section>
 
   <!-- ブラケット（対戦表）。画面全体を1枚の対戦表にする（css/bracket.css の「画面いっぱいの対戦表」）。
        表のほかに出すのは上の細い帯だけ。順位や案内は、帯の右のボタンを押したときに開く。 -->
-  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=226">
+  <section id="view-bracket" class="view" hidden data-css="/css/bracket.css?v=227">
     <div class="bracket-bar">
       <a class="back-link" id="bracket-back-link" href="/tournaments/">← 大会へ</a>
       <div class="bracket-heading">
@@ -477,7 +481,7 @@
        （「あの人は出ているか」を探すためのページなので、シード順にはしていない）。
        1枠ずつの見た目は対戦表の対戦カードと同じにしてある（js/bracketView.js の
        buildEntrantRow）── ここで見た枠が、そのまま対戦表の中で見つかるように。 -->
-  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=226">
+  <section id="view-entrants" class="view" hidden data-css="/css/bracket.css?v=227">
     <a class="back-link" id="entrants-back-link" href="/tournaments/">← 大会の詳細へ</a>
     <h1 id="entrants-title"></h1>
     <p id="entrants-meta" class="meta-line"></p>
@@ -501,11 +505,11 @@
        .scoreboard-only が付き、ヘッダー・ナビ・フッター・背景まで
        すべて消える（css/style.css の同名の節）。背景が透けていなければ、
        中継の画に黒い長方形が貼り付いてしまうため。 -->
-  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=226">
+  <section id="view-scoreboard" class="view" hidden data-css="/css/scoreboard.css?v=227">
     <div id="scoreboard-root"></div>
   </section>
 
-  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=226">
+  <section id="view-player-detail" class="view" hidden data-css="/css/characters.css?v=227">
     <button type="button" id="player-back-btn" class="back-link as-button">← 戻る</button>
     <div id="player-detail"></div>
   </section>
@@ -513,7 +517,7 @@
   <!-- 順位表（/ranking/）。中身は js/rankingPage.js。
        「順位の決まり方」は規約 第7条の「集計の条件と対象期間は本サイト上に表示します」に
        あたるので、条件（js/rankingEligibility.js・js/ranking.js）を変えたら一緒に直すこと。 -->
-  <section id="view-ranking" class="view" hidden data-css="/css/characters.css?v=226">
+  <section id="view-ranking" class="view" hidden data-css="/css/characters.css?v=227">
     <div class="page-head">
       <h1>ランキング</h1>
       <p class="note">強い相手に勝つほど、順位が上がります。大会が終わるたびに変わります。</p>
@@ -541,7 +545,7 @@
   </section>
 
   <!-- 選手を探すページ（/players/）。 -->
-  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=226">
+  <section id="view-players" class="view" hidden data-css="/css/characters.css?v=227">
     <div class="page-head">
       <h1>選手</h1>
       <p class="note">名前で検索すると、プロフィールと大会の成績が見られます。以前の名前でも見つかります。</p>
@@ -579,7 +583,7 @@
        中身は js/reveal.js、見た目は css/reveal.css。 -->
   <!-- data-css: この画面を初めて開いたときにだけ読むCSS（js/app.js の loadViewCss）。
        ?v= は他と同じ版数にそろえること（scripts/check-cache-version.mjs が確認する）。 -->
-  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=226">
+  <section id="view-reveal" class="view" hidden data-css="/css/reveal.css?v=227">
     <div id="reveal-setup">
       <div class="page-head">
         <h1>順位発表</h1>
@@ -686,7 +690,7 @@
              2本目に data-src を持たせていないのは、2本が同時に15MBを取りに行くのを
              避けるため ── 1本目が流せる状態になってから js/reveal.js が src を渡す。
              そのときには実体がブラウザのキャッシュにあるので、取り直しは起きない。 -->
-        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=226"
+        <video id="reveal-bg" class="reveal-bg" data-src="/video/0204.mov?v=227"
                muted playsinline preload="none" aria-hidden="true"></video>
         <video id="reveal-bg-b" class="reveal-bg"
                muted playsinline preload="auto" aria-hidden="true"></video>
@@ -705,9 +709,9 @@
 
   <!-- 規約類。中身は pages/terms.html と pages/privacy.html
        （どちらもフッターから開く。初回に開いたとき読み込む） -->
-  <section id="view-terms" class="view legal" hidden data-src="/pages/terms.html?v=226" data-css="/css/legal.css?v=226"></section>
+  <section id="view-terms" class="view legal" hidden data-src="/pages/terms.html?v=227" data-css="/css/legal.css?v=227"></section>
 
-  <section id="view-privacy" class="view legal" hidden data-src="/pages/privacy.html?v=226" data-css="/css/legal.css?v=226"></section>
+  <section id="view-privacy" class="view legal" hidden data-src="/pages/privacy.html?v=227" data-css="/css/legal.css?v=227"></section>
 
 </main>
 
@@ -720,6 +724,7 @@
     <a href="/terms/">利用規約</a>
     <a href="/privacy/">プライバシーポリシー</a>
     <a href="https://x.com/tomokkugyu" target="_blank" rel="noopener noreferrer">お問い合わせ（X: @tomokkugyu）</a>
+    <button type="button" id="login-btn" class="text-btn login-open">ログイン</button>
   </nav>
 </footer>
 
@@ -740,7 +745,7 @@
      実行されるため、この行は必ず下の app.js より先に走る。
      js/supabaseClient.js は window.supabase がある前提で書いてあるので、
      この順番が崩れると起動時に例外で止まる ── 動かすときは必ずそこを確かめること。 -->
-<script defer src="/js/vendor/supabase.js?v=226"></script>
+<script defer src="/js/vendor/supabase.js?v=227"></script>
 
 <!-- キャッシュ更新用の版数を1か所にまとめる。
      app.js の src だけに ?v= を付けても、app.js が import する各モジュールのURLは
@@ -752,35 +757,35 @@
 <script type="importmap">
 {
   "imports": {
-    "/js/auth.js":           "/js/auth.js?v=226",
-    "/js/bracket.js":        "/js/bracket.js?v=226",
-    "/js/bracketView.js":    "/js/bracketView.js?v=226",
-    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=226",
-    "/js/characterData.js":  "/js/characterData.js?v=226",
-    "/js/characterFocus.js": "/js/characterFocus.js?v=226",
-    "/js/characterPicker.js": "/js/characterPicker.js?v=226",
-    "/js/characters.js":     "/js/characters.js?v=226",
-    "/js/db.js":             "/js/db.js?v=226",
-    "/js/entries.js":        "/js/entries.js?v=226",
-    "/js/formDraft.js":      "/js/formDraft.js?v=226",
-    "/js/icons.js":          "/js/icons.js?v=226",
-    "/js/imageUrl.js":       "/js/imageUrl.js?v=226",
-    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=226",
-    "/js/playerStats.js":    "/js/playerStats.js?v=226",
-    "/js/players.js":        "/js/players.js?v=226",
-    "/js/profile.js":        "/js/profile.js?v=226",
-    "/js/ranking.js":        "/js/ranking.js?v=226",
-    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=226",
-    "/js/rankingPage.js":    "/js/rankingPage.js?v=226",
-    "/js/reveal.js":         "/js/reveal.js?v=226",
-    "/js/router.js":         "/js/router.js?v=226",
-    "/js/scoreboard.js":     "/js/scoreboard.js?v=226",
-    "/js/seo.js":            "/js/seo.js?v=226",
-    "/js/state.js":          "/js/state.js?v=226",
-    "/js/supabaseClient.js": "/js/supabaseClient.js?v=226",
-    "/js/tournamentState.js": "/js/tournamentState.js?v=226",
-    "/js/tournamentTier.js": "/js/tournamentTier.js?v=226",
-    "/js/util.js":           "/js/util.js?v=226"
+    "/js/auth.js":           "/js/auth.js?v=227",
+    "/js/bracket.js":        "/js/bracket.js?v=227",
+    "/js/bracketView.js":    "/js/bracketView.js?v=227",
+    "/js/bracketZoom.js":    "/js/bracketZoom.js?v=227",
+    "/js/characterData.js":  "/js/characterData.js?v=227",
+    "/js/characterFocus.js": "/js/characterFocus.js?v=227",
+    "/js/characterPicker.js": "/js/characterPicker.js?v=227",
+    "/js/characters.js":     "/js/characters.js?v=227",
+    "/js/db.js":             "/js/db.js?v=227",
+    "/js/entries.js":        "/js/entries.js?v=227",
+    "/js/formDraft.js":      "/js/formDraft.js?v=227",
+    "/js/icons.js":          "/js/icons.js?v=227",
+    "/js/imageUrl.js":       "/js/imageUrl.js?v=227",
+    "/js/inAppBrowser.js":   "/js/inAppBrowser.js?v=227",
+    "/js/playerStats.js":    "/js/playerStats.js?v=227",
+    "/js/players.js":        "/js/players.js?v=227",
+    "/js/profile.js":        "/js/profile.js?v=227",
+    "/js/ranking.js":        "/js/ranking.js?v=227",
+    "/js/rankingEligibility.js": "/js/rankingEligibility.js?v=227",
+    "/js/rankingPage.js":    "/js/rankingPage.js?v=227",
+    "/js/reveal.js":         "/js/reveal.js?v=227",
+    "/js/router.js":         "/js/router.js?v=227",
+    "/js/scoreboard.js":     "/js/scoreboard.js?v=227",
+    "/js/seo.js":            "/js/seo.js?v=227",
+    "/js/state.js":          "/js/state.js?v=227",
+    "/js/supabaseClient.js": "/js/supabaseClient.js?v=227",
+    "/js/tournamentState.js": "/js/tournamentState.js?v=227",
+    "/js/tournamentTier.js": "/js/tournamentTier.js?v=227",
+    "/js/util.js":           "/js/util.js?v=227"
   }
 }
 </script>
@@ -829,31 +834,31 @@
      取ってくる画面では「絵は早く、中身は遅く」という交換になる。承知のうえで入れてある。
      効きが悪ければ、この属性を消すだけで元に戻せる
      （scripts/check-cache-version.mjs の「先読みの優先度」の検査も一緒に外すこと）。 -->
-<link rel="modulepreload" href="/js/auth.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/bracket.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterData.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterFocus.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/characterPicker.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/characters.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/db.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/entries.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/formDraft.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/icons.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/imageUrl.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/inAppBrowser.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/playerStats.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/players.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/profile.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/ranking.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/rankingEligibility.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/rankingPage.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/router.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/seo.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/state.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/supabaseClient.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentState.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/tournamentTier.js?v=226" fetchpriority="low">
-<link rel="modulepreload" href="/js/util.js?v=226" fetchpriority="low">
+<link rel="modulepreload" href="/js/auth.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/bracket.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterData.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterFocus.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/characterPicker.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/characters.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/db.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/entries.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/formDraft.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/icons.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/imageUrl.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/inAppBrowser.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/playerStats.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/players.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/profile.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/ranking.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/rankingEligibility.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/rankingPage.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/router.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/seo.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/state.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/supabaseClient.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentState.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/tournamentTier.js?v=227" fetchpriority="low">
+<link rel="modulepreload" href="/js/util.js?v=227" fetchpriority="low">
 <!-- 【fetchpriority="low" を消さないこと（v170で追加）】
      app.js は、上に並べた静的importが全部そろうまで1行も実行できない。それらは
      v169で「低」に落としてある。だからこの1本だけを「高」で先に届けても、残りを
@@ -869,6 +874,6 @@
      【css/style.css は同じ手では下げられない】残る最大の先客はCSSだが、あちらは
      レンダリングを止める <link> なので優先度が「最高」で、画像より上にいる。
      下げると画面が白いまま待たされる。あちらは分割するしかない。 -->
-<script type="module" src="/js/app.js?v=226" fetchpriority="low"></script>
+<script type="module" src="/js/app.js?v=227" fetchpriority="low"></script>
 </body>
 </html>
