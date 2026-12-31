@@ -93,7 +93,7 @@ worker/index.js        URLをサーバー側で受ける小さなWorker。仕事
 bot/                   Discordボット（サイトとは別のWorker。準備の手順は bot/README.md）
 supabase/
   schema.sql           テーブル・RLS・トリガー・RPC
-  migration-002.sql    構築済みプロジェクトへの差分適用（〜033まで番号順に当てる）
+  migration-002.sql    構築済みプロジェクトへの差分適用（〜034まで番号順に当てる）
   SETUP.md             セットアップ手順
 scripts/
   check-cache-version.mjs デプロイ前にキャッシュ更新の版数を確認する

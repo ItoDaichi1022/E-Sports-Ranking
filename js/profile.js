@@ -61,10 +61,19 @@ const FIELDS = [
       + 'ランキングや配信にそのまま表示されるため、公の場に出せない表現'
       + '（わいせつ・差別的・攻撃的な表現、他人の名前など）は使えません。'
       + '不適切と判断した場合、ランキングへの掲載や配信台での紹介を見送ることがあります。' },
+  { key: 'reading', label: 'ふりがな', required: true, placeholder: '例: ぎゅう',
+    note: 'プレイヤー名の読み方を、ひらがなかカタカナで入れてください。ランキング動画などの読み上げに使います（公開されます）。' },
   { key: 'gameAccountId', label: 'ゲームアカウントID', placeholder: '例: SW-1234-5678-9012' },
   { key: 'snsX', label: 'X', optional: true, placeholder: '@handle または https://x.com/...' },
   { key: 'snsYoutube', label: 'YouTube', optional: true, placeholder: '@handle または https://youtube.com/...' },
 ];
+
+// ふりがなを整える。かな以外が入っていれば null。
+// 使える字はDBの players_reading_kana（supabase/schema.sql）と同じにすること。
+function readingOf(value) {
+  const text = value.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  return text.length <= 64 && /^[ぁ-ゖァ-ー ]*[ぁ-ゖァ-ヺ][ぁ-ゖァ-ー ]*$/.test(text) ? text : null;
+}
 
 // フォームを作り直さずに、現在の入力内容だけを取り出せるようにしておく。
 // 背景の自動更新でフォームごと作り直すと入力が消えるため、呼び出し側が
@@ -297,6 +306,11 @@ export function renderProfileForm(
       setMessage('プレイヤー名を入力してください。', 'error');
       return;
     }
+    const reading = readingOf(form.elements.reading.value);
+    if (!reading) {
+      setMessage('ふりがなは、ひらがなかカタカナだけで入力してください（例: Gyu → ぎゅう）。', 'error');
+      return;
+    }
 
     // SNSは保存する前に確かめる。表示側でも弾いているが、それだけだと
     // 「保存できたのに選手ページに出ない」となり、原因が分からない。
@@ -321,6 +335,7 @@ export function renderProfileForm(
     try {
       await onSubmit({
         currentName: name,
+        reading,
         gameAccountId: form.elements.gameAccountId.value.trim(),
         mainCharacters: charField.get(),
         snsX,

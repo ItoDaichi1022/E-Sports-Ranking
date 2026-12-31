@@ -25,13 +25,15 @@ import { downscaleImage } from './util.js';
 // 【game_account_id はこちら側】プロフィールだけの値に見えるが、選手検索でも使う。
 const PLAYER_LIST_COLUMNS =
   'id, user_id, display_name, past_names, game_account_id, avatar_url, main_characters, role, banned_at, banned_by';
-const PLAYER_DETAIL_COLUMNS = 'id, bio, sns_x, sns_twitch, sns_youtube';
+const PLAYER_DETAIL_COLUMNS = 'id, reading, bio, sns_x, sns_twitch, sns_youtube';
 
 function toPlayer(row) {
   return {
     id: row.id,
     userId: row.user_id,
     currentName: row.display_name,
+    // 名前のふりがな。詳細列なので、一覧用の行では空（下の detailLoaded を参照）
+    reading: row.reading ?? '',
     pastNames: row.past_names ?? [],
     gameAccountId: row.game_account_id ?? '',
     bio: row.bio ?? '',
@@ -44,7 +46,7 @@ function toPlayer(row) {
     snsYoutube: row.sns_youtube ?? '',
     // 詳細列がこの行に入っていたか。
     //
-    // 【空文字と「まだ取っていない」を取り違えないこと】上の4つは、詳細列を
+    // 【空文字と「まだ取っていない」を取り違えないこと】ふりがなと上の4つは、詳細列を
     // 選んでいない行では必ず空になる。その状態で savePlayer を呼ぶと、書かれていた
     // 自己紹介が null で上書きされて消える（下の savePlayer が弾いている）。
     detailLoaded: 'bio' in row,
@@ -61,6 +63,7 @@ function toPlayer(row) {
 function toPlayerUpdate(player) {
   return {
     display_name: player.currentName,
+    reading: player.reading || null,
     past_names: player.pastNames ?? [],
     game_account_id: player.gameAccountId || null,
     bio: player.bio || null,
@@ -818,6 +821,7 @@ export async function ensurePlayerDetail(playerId) {
   if (!data) return;   // 消された選手。控えを作らないので、次に開けばもう一度見に行く
 
   playerDetails.set(playerId, {
+    reading: data.reading ?? '',
     bio: data.bio ?? '',
     snsX: data.sns_x ?? '',
     snsTwitch: data.sns_twitch ?? '',
@@ -1038,7 +1042,7 @@ export async function createOwnPlayer(userId, profile) {
     .from('players')
     .insert({ user_id: userId, ...toPlayerUpdate(profile) })
     // 列を挙げずに .select() とすると、非公開の discord_id まで頼んで弾かれる
-    .select(`${PLAYER_LIST_COLUMNS}, bio, sns_x, sns_twitch, sns_youtube`)
+    .select(`${PLAYER_LIST_COLUMNS}, reading, bio, sns_x, sns_twitch, sns_youtube`)
     .single();
   // 登録画面を開いているあいだに、Discord側で先に登録された場合など
   if (error?.code === '23505') {
@@ -1081,6 +1085,7 @@ export async function savePlayer(player) {
   // 控えも今の値にする。ここを忘れると、保存直後の loadAll が
   // 古い控えを書き戻し、保存したはずの自己紹介が元に戻って見える。
   playerDetails.set(player.id, {
+    reading: player.reading ?? '',
     bio: player.bio ?? '',
     snsX: player.snsX ?? '',
     snsTwitch: player.snsTwitch ?? '',

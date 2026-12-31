@@ -125,7 +125,10 @@ const buttons = {
   },
 
   async enter({ env, i, id, later }) {
-    if (!await findPlayer(env, user(i).id)) return registerModal(i, `enter:${id}`);
+    const player = await findPlayer(env, user(i).id);
+    if (!player) return registerModal(i, `enter:${id}`);
+    // ふりがなの欄ができる前に登録した人には、ここで1度だけ聞く
+    if (!player.reading) return modal(`register:enter:${id}`, 'ふりがなの登録', [READING_FIELD]);
     return enter(env, i, id, later);
   },
 
@@ -142,7 +145,9 @@ const buttons = {
   async rename({ env, i }) {
     const player = await findPlayer(env, user(i).id);
     if (!player) return registerModal(i, '');
-    return modal('rename', '名前を変える', [{ ...NAME_FIELD, value: player.display_name }]);
+    return modal('rename', '名前を変える', [
+      { ...NAME_FIELD, value: player.display_name }, { ...READING_FIELD, value: player.reading },
+    ]);
   },
 
   // --- 試合の部屋（選手） ---
@@ -243,14 +248,16 @@ const modals = {
   // 登録したら、元々やろうとしていた操作に続ける。custom_id は「register:次の操作:大会ID」
   async register({ env, i, later }) {
     const [, next, id] = i.data.custom_id.split(':');
-    await rpc(env, 'bot_register_player', { p_discord_id: user(i).id, p_name: modalValues(i).name });
+    const { name = '', reading } = modalValues(i); // 登録済みの人に聞くのは、ふりがなだけ
+    await rpc(env, 'bot_register_player', { p_discord_id: user(i).id, p_name: name, p_reading: reading });
     if (next === 'enter') return enter(env, i, id, later);
     if (next === 'create') return reply(sheet({ id: NEW, values: {} }));
     return reply('選手登録ができました。');
   },
 
   async rename({ env, i }) {
-    await rpc(env, 'bot_rename_player', { p_discord_id: user(i).id, p_name: modalValues(i).name });
+    const { name, reading } = modalValues(i);
+    await rpc(env, 'bot_rename_player', { p_discord_id: user(i).id, p_name: name, p_reading: reading });
     return reply('名前を変えました。サイトの表示にも反映されます。');
   },
 
@@ -301,9 +308,18 @@ const NAME_FIELD = {
   max_length: 32,
 };
 
+const READING_FIELD = {
+  id: 'reading',
+  label: 'ふりがな',
+  description: '選手名の読み方。ランキング動画などの読み上げに使います（公開されます）',
+  placeholder: '例: Gyu → ぎゅう',
+  min_length: 1,
+  max_length: 64,
+};
+
 function registerModal(i, next) {
   const name = (i.member.nick ?? user(i).global_name ?? user(i).username).slice(0, 32);
-  return modal(`register:${next}`, 'はじめての選手登録', [{ ...NAME_FIELD, value: name }]);
+  return modal(`register:${next}`, 'はじめての選手登録', [{ ...NAME_FIELD, value: name }, READING_FIELD]);
 }
 
 async function enter(env, i, id, later) {

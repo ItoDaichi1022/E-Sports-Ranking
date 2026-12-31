@@ -43,7 +43,7 @@ export function checkConnection(env) {
 
 export async function findPlayer(env, discordId) {
   const rows = await request(env,
-    `players?discord_id=eq.${encodeURIComponent(discordId)}&select=id,display_name`);
+    `players?discord_id=eq.${encodeURIComponent(discordId)}&select=id,display_name,reading`);
   return rows[0] ?? null;
 }
 

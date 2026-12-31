@@ -27,6 +27,8 @@ create table if not exists players (
   -- （players_fill_discord_id）か、ボット（service_role）の書き込みだけ。
   discord_id      text constraint players_discord_id_key unique,
   display_name    text not null,
+  -- 名前のふりがな。動画の読み上げに使う。null = まだ聞いていない選手
+  reading         text,
   -- 名前を変更したときの旧名。戦績はidに紐づくので名前が変わっても分断されない
   past_names      text[] not null default '{}',
   -- プロフィール表示用。本人が自由に記入・変更できる（主キーではない）
@@ -73,6 +75,7 @@ create table if not exists players (
   -- player は一般の選手だが、大会は誰でも作れる（作った大会の運営になる）。
   constraint players_role_check check (role in ('player', 'admin', 'owner')),
   constraint players_display_name_not_blank check (btrim(display_name) <> ''),
+  constraint players_reading_kana check (reading ~ '^[ぁ-ゖァ-ー ]*[ぁ-ゖァ-ヺ][ぁ-ゖァ-ー ]*$' and char_length(reading) <= 64),
   constraint players_discord_id_format check (discord_id ~ '^[0-9]{15,20}$')
 );
 
@@ -894,7 +897,7 @@ revoke all on all tables in schema public from anon, authenticated;
 -- insert / update の GRANT は元から列ごとなので、discord_id は書き込めない。
 grant select (id, user_id, display_name, past_names, game_account_id, bio, avatar_url,
               main_characters, sns_x, sns_twitch, sns_youtube, role, created_at,
-              banned_at, banned_by, search_text)
+              banned_at, banned_by, search_text, reading)
   on players to anon, authenticated;
 
 grant select on tournaments, tournament_teams, tournament_entries, brackets, matches, tournament_rounds, published_rankings, announcements
@@ -910,12 +913,12 @@ grant select on match_room_codes to anon, authenticated;
 
 -- 選手行の作成。idとroleは指定させない（roleは既定値'player'が入る）
 grant insert (user_id, display_name, past_names, game_account_id, bio, avatar_url,
-              main_characters, sns_x, sns_twitch, sns_youtube)
+              main_characters, sns_x, sns_twitch, sns_youtube, reading)
   on players to authenticated;
 
 -- プロフィールの編集。roleとuser_idは意図的に含めない
 grant update (display_name, past_names, game_account_id, bio, avatar_url,
-              main_characters, sns_x, sns_twitch, sns_youtube)
+              main_characters, sns_x, sns_twitch, sns_youtube, reading)
   on players to authenticated;
 
 grant delete on players to authenticated;
@@ -2021,33 +2024,66 @@ begin
 end;
 $$;
 
+-- ふりがなを整える。半角カナは全角に直し、かな以外（漢字・英字・数字など）は断る。
+-- 使える字は players_reading_kana と、サイトの js/profile.js の readingOf にそろえること。
+create or replace function bot_clean_reading(p_reading text) returns text
+  language plpgsql
+  immutable
+  set search_path = public
+as $$
+declare
+  v_reading text := btrim(regexp_replace(normalize(coalesce(p_reading, ''), NFKC), '\s+', ' ', 'g'));
+begin
+  if v_reading !~ '^[ぁ-ゖァ-ー ]*[ぁ-ゖァ-ヺ][ぁ-ゖァ-ー ]*$' or char_length(v_reading) > 64 then
+    raise exception 'ふりがなは、ひらがなかカタカナだけで入力してください（例: Gyu → ぎゅう）。もう一度ボタンを押すと、入れ直せます。'
+      using errcode = 'check_violation';
+  end if;
+  return v_reading;
+end;
+$$;
+
 -- Discord内での新規登録。既に登録済みならその選手をそのまま返す（名前は変えない）。
-create or replace function bot_register_player(p_discord_id text, p_name text) returns uuid
+-- p_reading を渡すと、登録済みの選手でもふりがなを書き込む（ふりがなの欄ができる前に
+-- 登録した選手に、エントリーのときに聞くため）。
+create or replace function bot_register_player(
+  p_discord_id text, p_name text, p_reading text default null
+) returns uuid
   language plpgsql
   security definer
   set search_path = public
 as $$
+declare
+  v_reading text := case when p_reading is not null then bot_clean_reading(p_reading) end;
+  v_id      uuid;
 begin
   if not exists (select 1 from players where discord_id = p_discord_id) then
     insert into players (discord_id, display_name)
       values (p_discord_id, bot_clean_name(p_name))
       on conflict (discord_id) do nothing;
   end if;
-  return bot_player(p_discord_id);
+  v_id := bot_player(p_discord_id);
+  if v_reading is not null then
+    update players set reading = v_reading where id = v_id;
+  end if;
+  return v_id;
 end;
 $$;
 
--- 名前の変更。出ている大会の1回戦が始まってから、その大会が終わるまでは変えられない。
-create or replace function bot_rename_player(p_discord_id text, p_name text) returns void
+-- 名前とふりがなの変更。出ている大会の1回戦が始まってから、その大会が終わるまでは
+-- 名前を変えられない（ふりがなだけなら直せる）。
+create or replace function bot_rename_player(
+  p_discord_id text, p_name text, p_reading text default null
+) returns void
   language plpgsql
   security definer
   set search_path = public
 as $$
 declare
-  v_id   uuid := bot_player(p_discord_id);
-  v_name text := bot_clean_name(p_name);
+  v_id      uuid := bot_player(p_discord_id);
+  v_name    text := bot_clean_name(p_name);
+  v_reading text := case when p_reading is not null then bot_clean_reading(p_reading) end;
 begin
-  if exists (
+  if exists (select 1 from players where id = v_id and display_name <> v_name) and exists (
     select 1
     from tournament_entries e
     join tournaments t on t.id = e.tournament_id and t.status = 'running'
@@ -2061,6 +2097,9 @@ begin
   update players
      set past_names = array_append(past_names, display_name), display_name = v_name
    where id = v_id and display_name <> v_name;
+  if v_reading is not null then
+    update players set reading = v_reading where id = v_id;
+  end if;
 end;
 $$;
 

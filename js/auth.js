@@ -64,7 +64,7 @@ export function accountLabel() {
 // 全列を頼むとリクエストごと権限エラー（42501）になる。
 const OWN_PLAYER_COLUMNS =
   'id, user_id, display_name, past_names, game_account_id, bio, avatar_url, main_characters, '
-  + 'sns_x, sns_twitch, sns_youtube, role, banned_at';
+  + 'sns_x, sns_twitch, sns_youtube, role, banned_at, reading';
 
 function fetchOwnPlayer() {
   return supabase
@@ -104,6 +104,7 @@ async function refreshOwnPlayer() {
         id: data.id,
         userId: data.user_id,
         currentName: data.display_name,
+        reading: data.reading ?? '',
         pastNames: data.past_names ?? [],
         gameAccountId: data.game_account_id ?? '',
         bio: data.bio ?? '',
