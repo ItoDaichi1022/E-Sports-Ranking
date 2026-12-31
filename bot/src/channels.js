@@ -13,20 +13,20 @@ const MARK = '🏆 '; // カテゴリにはトピックを付けられないの�
 const VOICE = 2;
 const CATEGORY = 4;
 
-const VIEW_CHANNEL = 1n << 10n;
+export const VIEW_CHANNEL = 1n << 10n;
 const SEND_MESSAGES = 1n << 11n;
 const EMBED_LINKS = 1n << 14n;
-const READ_HISTORY = 1n << 16n;
+export const READ_HISTORY = 1n << 16n;
 const MANAGE_THREADS = 1n << 34n; // 呼ばれていない部屋（スレッド）も開ける
 const PUBLIC_THREADS = 1n << 35n;
 const PRIVATE_THREADS = 1n << 36n;
 const SEND_IN_THREADS = 1n << 38n;
-const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
+export const BOT_NEEDS = VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | READ_HISTORY
   | MANAGE_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
 
 // 読むだけのチャンネルで禁じること。Discordでは、書き込みを禁じても、投稿からスレッドを作って
 // 書き込める（別の権限）ので、一緒に禁じる
-const WRITING = SEND_MESSAGES | PUBLIC_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
+export const WRITING = SEND_MESSAGES | PUBLIC_THREADS | PRIVATE_THREADS | SEND_IN_THREADS;
 
 // deny: みんなに禁じること。organizers: そのうち運営に許すこと。
 // members: 参加者のロールを持つ人に許すこと。

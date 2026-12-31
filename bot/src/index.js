@@ -62,7 +62,7 @@ async function setup(env, origin) {
     return page(`準備ができました。${app.bot_public
       ? '<p>⚠️ このボットは、いま誰でも自分のサーバーに入れられます。Discordの開発者ページで Public Bot をオフにしてください。</p>'
       : ''}${canRead ? '' : '<p>⚠️ 質問にAIが答えるには、Discordの開発者ページの Bot で Message Content Intent をオンにしてください。</p>'
-    }<p><a href="${invite}">ボットをサーバーに入れる</a></p>`);
+    }<p><a href="${invite}">ボットをサーバーに入れる</a></p><p>入れたら、Discordで <b>/サーバー準備</b> と打ってください。</p>`);
   } catch (err) {
     console.error(err);
     return page(err.status === 401

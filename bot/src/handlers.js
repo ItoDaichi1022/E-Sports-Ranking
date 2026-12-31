@@ -5,7 +5,7 @@
 
 import { rpc, findPlayer, findTournament, UserError } from './db.js';
 import {
-  discord, DiscordError, reply, replyPublic, update, thinkingPublic, editReply, message, user,
+  discord, DiscordError, reply, replyPublic, update, thinking, thinkingPublic, editReply, message, user,
   button, linkButton, row, modal, modalValues, escapeMarkdown, EPHEMERAL, PRIMARY,
 } from './discord.js';
 import { currentMatch, findMatch, openMatches, roomIdOf, soloStart, winsNeeded } from './bracket.js';
@@ -20,6 +20,7 @@ import { setRoomId } from './rooms.js';
 import { postRules, rulesText, writtenText } from './rules.js';
 import { reviewRules } from './review.js';
 import { openLobby } from './lobby.js';
+import { passGate, readModal, setupModal, setupServer } from './server.js';
 import {
   createCategory, createChannel, createMemberRole, listChannels, placesOf, setMember, ROLE_KEYS,
 } from './channels.js';
@@ -31,6 +32,13 @@ export const COMMANDS = [{
   type: 1,
   default_member_permissions: '32', // サーバー管理
   contexts: [0], // サーバーの中だけ（ダイレクトメッセージでは使えない）
+  integration_types: [0],
+}, {
+  name: 'サーバー準備',
+  description: '「はじめに」「ルール」「大会掲示板」を作ります。もう一度使うと、文章や設定を直せます（サーバー管理者用）',
+  type: 1,
+  default_member_permissions: '32',
+  contexts: [0],
   integration_types: [0],
 }];
 
@@ -67,12 +75,19 @@ const ADMINISTRATOR = 1n << 3n;
 const MANAGE_SERVER = (1n << 5n) | ADMINISTRATOR; // 「サーバー管理」か「管理者」
 const POST_NEEDS = (1n << 10n) | (1n << 11n) | (1n << 14n); // 見る・送信・埋め込みリンク
 
+// Discordの側でも止めているが、そちらはサーバーの設定で変えられるので、ここでも確かめる
+function requireManager(i) {
+  if (!(BigInt(i.member.permissions ?? 0) & MANAGE_SERVER)) throw new UserError('「サーバー管理」の権限がある人だけが使えます。');
+}
+
 const commands = {
+  サーバー準備({ env, i }) {
+    requireManager(i);
+    return setupModal(env, i);
+  },
+
   パネル({ env, i }) {
-    // Discordの側でも止めているが、そちらはサーバーの設定で変えられるので、ここでも確かめる
-    if (!(BigInt(i.member.permissions ?? 0) & MANAGE_SERVER)) {
-      return reply('「サーバー管理」の権限がある人だけが使えます。');
-    }
+    requireManager(i);
     // このチャンネルに、あとから募集と結果も投稿する。コマンドへの返事だけは権限が無くても出せるので、先に確かめる
     const allowed = BigInt(i.app_permissions ?? POST_NEEDS);
     if (!(allowed & ADMINISTRATOR) && (allowed & POST_NEEDS) !== POST_NEEDS) {
@@ -101,6 +116,8 @@ async function findWithPlaces(env, i, id) {
 
 const buttons = {
   ...organizer.buttons,
+
+  read: () => readModal(), // 「はじめに」を読んだかの確認
 
   async create({ env, i }) {
     if (!await findPlayer(env, user(i).id)) return registerModal(i, 'create');
@@ -242,6 +259,14 @@ async function findRoomMatch(env, i, id, matchId) {
 
 const modals = {
   ...organizer.modals,
+
+  server({ env, i, later }) {
+    requireManager(i);
+    later(setupServer(env, i).catch((err) => `${errorText(err)}\n直ったら、もう一度 /サーバー準備 と打つと、続きから進みます。`)
+      .then((text) => editReply(env, i, text)));
+    return thinking();
+  },
+  read: async ({ env, i }) => reply(await passGate(env, i)),
 
   // 登録したら、元々やろうとしていた操作に続ける。custom_id は「register:次の操作:大会ID」
   async register({ env, i, later }) {
